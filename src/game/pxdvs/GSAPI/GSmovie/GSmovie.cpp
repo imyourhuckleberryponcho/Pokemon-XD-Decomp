@@ -371,11 +371,10 @@ static inline void _movieStop(u32 id) {
             }
             _movieFreeStream(s);
             if (_movieValidScratch == 1) {
-                u32 i;
                 bool any = false;
-                __GSmovieStreaming* streams = _movieStreaming;
+                u32 i;
                 for (i = 0; i < _maxStreaming; i++) {
-                    if (streams[i].state != 0) {
+                    if (_movieStreaming[i].state != 0) {
                         any = true;
                     }
                 }
@@ -567,7 +566,47 @@ extern "C" void GSmoviePlayWait(u32 id) {
 }
 
 extern "C" void GSmovieStop(u32 id) {
-    _movieStop(id);
+    if (_initFlag != 0) {
+        __GSmovieStreaming* s = _movieGetStream(id);
+        if (s != 0) {
+            THPPlayer* p;
+            GSgfxRenderWaitForDrawComplete();
+            if (s->tex != 0) {
+                _movieLayerDecrementUse();
+            }
+            GSfsysCancel(s->id);
+            p = s->player;
+            if (p->state != 0) {
+                p->internalState = 0;
+                p->state = 0;
+                if (p->audioExist != 0) {
+                    _StreamQuit(s);
+                }
+                p->dvdError = 0;
+                p->videoError = 0;
+            }
+            GSmemFree(s->mem);
+            if (s == _activeMovieStreaming) {
+                _activeMovieStreaming = 0;
+            }
+            _movieFreeStream(s);
+            if (_movieValidScratch == 1) {
+                bool any = false;
+                u32 i;
+                for (i = 0; i < _maxStreaming; i++) {
+                    if (_movieStreaming[i].state != 0) {
+                        any = true;
+                    }
+                }
+                if (!any) {
+                    GSscratchSetValid();
+                    _movieValidScratch = 0;
+                    GSgfxVideoSetVSyncCallback(OldVIPostCallback);
+                    OldVIPostCallback = 0;
+                }
+            }
+        }
+    }
 }
 
 static inline void _moviePauseSet(u32 id, u8 v) {
@@ -706,8 +745,9 @@ extern "C" void GSmovieStreamPostFunc(u32 id, u32 fileId) {
     }
 }
 
-static inline bool _movieStreamCheckComponents(THPPlayer* p) {
+static inline bool _movieStreamCheckComponents(__GSmovieStreaming* s) {
     u32 i;
+    THPPlayer* p = s->player;
     p->audioExist = 0;
     for (i = 0; i < p->compInfo.numComponents; i++) {
         switch (p->compInfo.frameComp[i]) {
@@ -720,24 +760,23 @@ static inline bool _movieStreamCheckComponents(THPPlayer* p) {
             return false;
         }
     }
-    p->internalState = 0;
-    p->state = 0;
+    p->state = p->internalState = 0;
     p->playFlag = 0;
     return true;
 }
 
-static inline u32 _THPPlayerCalcNeedMemory(THPPlayer* p) {
+static inline u32 _THPPlayerCalcNeedMemory(__GSmovieStreaming* s) {
     u32 size;
+    THPPlayer* p = s->player;
     if (p->onMemory != 0) {
         size = (p->header.movieDataSize + 0x1F) & ~0x1F;
     } else {
         size = 0;
     }
-    u32 tex = p->videoInfo.xSize * p->videoInfo.ySize;
     size += ((p->header.bufSize + 0x1F) & ~0x1F) * 10;
-    size += ((tex + 0x1F) & ~0x1F) * 3;
-    size += (((tex >> 2) + 0x1F) & ~0x1F) * 3;
-    size += (((tex >> 2) + 0x1F) & ~0x1F) * 3;
+    size += ((p->videoInfo.xSize * p->videoInfo.ySize + 0x1F) & ~0x1F) * 3;
+    size += ((p->videoInfo.xSize * p->videoInfo.ySize / 4 + 0x1F) & ~0x1F) * 3;
+    size += ((p->videoInfo.xSize * p->videoInfo.ySize / 4 + 0x1F) & ~0x1F) * 3;
     if (p->audioExist != 0) {
         size += ((p->header.audioMaxSamples * 4 + 0x1F) & ~0x1F) * 6;
         size += ((GC_F2U32(0.5f + (f32)(p->audioInfo.sndFrequency * 60) / 1000.0f) + 0x1F) * 2 & ~0x3F) *
@@ -746,17 +785,15 @@ static inline u32 _THPPlayerCalcNeedMemory(THPPlayer* p) {
     return size + 0x1000;
 }
 
-static inline bool _movieStreamPrepareStart(__GSmovieStreaming* s) {
+static inline bool _movieStreamPrepareStart(__GSmovieStreaming* s, bool loop, s32 startOffset) {
     THPPlayer* p = s->player;
-    bool loop = s->loop == 1;
-    u8 startOffset = s->startOffset;
     if (p->state == 0) {
         p->initOffset = p->header.movieDataOffsets;
         p->initReadSize = p->header.firstFrameSize;
         p->initReadFrame = 0;
         p->f806C = p->initReadSize;
         if (p->audioExist != 0) {
-            if ((s32)startOffset < 0 || startOffset >= p->audioInfo.sndNumTracks) {
+            if (startOffset < 0 || startOffset >= p->audioInfo.sndNumTracks) {
                 return false;
             }
             p->curAudioTrack = startOffset;
@@ -770,133 +807,142 @@ static inline bool _movieStreamPrepareStart(__GSmovieStreaming* s) {
     return false;
 }
 
+static inline u32 _movieReadState(__GSmovieStreaming* s) {
+    THPPlayer* p = s->player;
+    if (_readWaitFlag == 0) {
+        return 2;
+    }
+    if (_readBytes >= p->header.movieDataSize) {
+        return 1;
+    }
+    return 0;
+}
+
+static inline bool _movieStreamPlay(__GSmovieStreaming* s) {
+    THPPlayer* p = s->player;
+    if (p->state == 1 || p->state == 4) {
+        p->state = 2;
+        p->prevCount = 0;
+        p->curCount = 0;
+        p->retraceCount = -1;
+        if (OldVIPostCallback == 0) {
+            OldVIPostCallback = GSgfxVideoSetVSyncCallback((void (*)(void))_PlayControl);
+        }
+        return true;
+    }
+    return false;
+}
+
 static void _movieDaemon() {
     u32 i;
+    __GSmovieStreaming* s;
+    THPPlayer* p;
+    u16 w;
+    u16 h;
     for (i = 0; i < _maxStreaming; i++) {
-        __GSmovieStreaming* s = &_movieStreaming[i];
-        if (s->state != 0) {
-            THPPlayer* p = s->player;
-            if (p->f8085 == 1) {
-                p->f8085 = 0;
-                _StreamPlay(s);
-            }
-            _movieStreamPrepareGetData(s);
-            switch (s->state) {
-            case 3: {
-                if (p->header.version != 0x11000) {
-                    _movieStop(s->id);
-                    break;
-                }
-                if (!_movieStreamCheckComponents(s->player)) {
-                }
-                THPPlayer* q = s->player;
-                s->mem = GSmemAllocAlignFromEnd(_THPPlayerCalcNeedMemory(q), 0x20);
-                if (s->mem == 0) {
-                    _movieStop(s->id);
-                    break;
-                }
-                _THPPlayerSetBuffer(s);
-                if (p->audioInfo.sndNumTracks != 1) {
-#ifdef __MWERKS__
-                    s->startOffset = OSGetTick() % p->audioInfo.sndNumTracks;
-#else
-                    s->startOffset = p->audioInfo.sndNumTracks != 0 ? OSGetTick() % p->audioInfo.sndNumTracks : OSGetTick();
-#endif
-                } else {
-                    s->startOffset = 0;
-                }
-                if (s->tex == 0) {
-                    u16 w, h;
-                    GSgfxVideoGetEFBSize(&w, &h);
-                    s->x = (w - p->videoInfo.xSize) >> 1;
-                    s->y = (h - p->videoInfo.ySize) >> 1;
-                    if (_activeMovieStreaming == 0) {
-                        _activeMovieStreaming = s;
-                    }
-                } else {
-                    s->x = 0;
-                    s->y = 0;
-                }
-                if (_movieValidScratch == 0) {
-                    GSscratchSetInvalid();
-                    THPInit();
-                }
-                _movieValidScratch = 1;
-                s->state = 2;
-            }
-            case 2: {
-                bool ok = _movieStreamPrepareStart(s);
-                if (!ok) {
-                    s->state = 10;
-                    break;
-                }
-                if (p->onMemory != 0) {
-                    _readWaitFlag = 0;
-                    _readAddr = (GCsptr)p->movieData;
-                    _readOffset = 0;
-                    _readBytes = 0;
-                    s->state = 6;
-                } else {
-                    s->state = 7;
-                    break;
-                }
-            }
-            case 6: {
-                bool started = _movieReadStart(s);
-                if (started == 1) {
-                    s->state = 5;
-                }
-            }
-            case 5: {
-                u32 r;
-                if (_readWaitFlag == 0) {
-                    r = 2;
-                } else if (_readBytes >= s->player->header.movieDataSize) {
-                    r = 1;
-                } else {
-                    r = 0;
-                }
-                switch (r) {
-                case 0:
-                    s->state = 6;
-                    break;
-                case 1:
-                    s->state = 7;
-                    break;
-                }
-                break;
-            }
-            case 7:
-                _movieStreamDecode(s);
-                if (s->f14 != 0) {
-                    p->state = 1;
-                    p->internalState = 0;
-                    p->dispTextureSet = 0;
-                    p->playAudioBuffer = 0;
-                    if (p->audioExist != 0) {
-                        _StreamInit(s);
-                        _StreamInitFillStreamBuffer(s);
-                    }
-                    if (p->state == 1 || p->state == 4) {
-                        p->prevCount = 0;
-                        p->state = 2;
-                        p->curCount = 0;
-                        p->retraceCount = -1;
-                        if (OldVIPostCallback == 0) {
-                            OldVIPostCallback = GSgfxVideoSetVSyncCallback((void (*)(void))_PlayControl);
-                        }
-                    }
-                    s->state = 9;
-                }
-                break;
-            case 9:
-                _movieStreamDecode(s);
-                break;
-            case 10:
-                s->state = 11;
+        s = &_movieStreaming[i];
+        if (s->state == 0) {
+            continue;
+        }
+        p = s->player;
+        if (p->f8085 == 1) {
+            p->f8085 = 0;
+            _StreamPlay(s);
+        }
+        _movieStreamPrepareGetData(s);
+        switch (s->state) {
+        case 3:
+            if (p->header.version != 0x11000) {
                 _movieStop(s->id);
                 break;
             }
+            _movieStreamCheckComponents(s);
+            s->mem = GSmemAllocAlignFromEnd(_THPPlayerCalcNeedMemory(s), 0x20);
+            if (s->mem == 0) {
+                _movieStop(s->id);
+                break;
+            }
+            _THPPlayerSetBuffer(s);
+            if (p->audioInfo.sndNumTracks != 1) {
+#ifdef __MWERKS__
+                s->startOffset = OSGetTick() % p->audioInfo.sndNumTracks;
+#else
+                s->startOffset = p->audioInfo.sndNumTracks != 0 ? OSGetTick() % p->audioInfo.sndNumTracks : OSGetTick();
+#endif
+            } else {
+                s->startOffset = 0;
+            }
+            if (s->tex == 0) {
+                GSgfxVideoGetEFBSize(&w, &h);
+                s->x = (w - p->videoInfo.xSize) / 2;
+                s->y = (h - p->videoInfo.ySize) / 2;
+                if (_activeMovieStreaming == 0) {
+                    _activeMovieStreaming = s;
+                }
+            } else {
+                s->x = 0;
+                s->y = 0;
+            }
+            if (_movieValidScratch == 0) {
+                GSscratchSetInvalid();
+                THPInit();
+            }
+            _movieValidScratch = 1;
+            s->state = 2;
+        case 2:
+            if (!_movieStreamPrepareStart(s, s->loop == 1, s->startOffset)) {
+                s->state = 10;
+                break;
+            }
+            if (p->onMemory != 0) {
+                _readWaitFlag = 0;
+                _readAddr = (GCsptr)p->movieData;
+                _readOffset = 0;
+                _readBytes = 0;
+                s->state = 6;
+            } else {
+                s->state = 7;
+                break;
+            }
+        case 6:
+            if (_movieReadStart(s) != 1) {
+                break;
+            }
+            s->state = 5;
+        case 5:
+            switch (_movieReadState(s)) {
+            case 0:
+                s->state = 6;
+                break;
+            case 1:
+                s->state = 7;
+                break;
+            case 2:
+                break;
+            }
+            break;
+        case 7:
+            _movieStreamDecode(s);
+            if (s->f14 != 0) {
+                p->state = 1;
+                p->internalState = 0;
+                p->dispTextureSet = 0;
+                p->playAudioBuffer = 0;
+                if (p->audioExist != 0) {
+                    _StreamInit(s);
+                    _StreamInitFillStreamBuffer(s);
+                }
+                _movieStreamPlay(s);
+                s->state = 9;
+            }
+            break;
+        case 9:
+            _movieStreamDecode(s);
+            break;
+        case 10:
+            s->state = 11;
+            _movieStop(s->id);
+            break;
         }
     }
 }

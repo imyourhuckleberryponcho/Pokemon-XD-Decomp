@@ -279,17 +279,14 @@ static inline void reliveEvent(Pokemon* p) {
     heroMoveTermEvent();
 }
 
-static void _sodateyaCallBackFunc(s32, FootStepCounter mode, s32 steps) {
-    u16 i;
-    void* hero = savedataGetStatus(0, 2);
+static inline void updatePartyDp(FootStepCounter mode, s32 steps) {
     Pokemon* p;
-    u16 progress;
-    u32 dark;
+    void* hero = savedataGetStatus(0, 2);
     if (hero != 0) {
-        for (i = 0; i < 6; i++) {
+        for (u16 i = 0; i < 6; i++) {
             p = heroBiosGetPokemonPtr(hero, i);
             if (pokemonCheckValid(p) && p != 0) {
-                dark = getDarkId(p, mode);
+                u16 dark = getDarkId(p, mode);
                 if (dark != 0) {
                     u32 cmpv = pokemonBiosGetDp(p);
                     if (cmpv != 0) {
@@ -319,6 +316,11 @@ static void _sodateyaCallBackFunc(s32, FootStepCounter mode, s32 steps) {
             }
         }
     }
+}
+
+static void _sodateyaCallBackFunc(s32, FootStepCounter mode, s32 steps) {
+    u16 progress;
+    updatePartyDp(mode, steps);
     if (GSflagGet(4) != 0) {
         progress = GSflagGet(5);
         if (progress < 10000) {

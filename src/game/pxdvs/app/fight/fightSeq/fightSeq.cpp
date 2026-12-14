@@ -685,26 +685,28 @@ static u8* _fightSeqSoubiItemCheckTurnSubTasteHpkaihuku(FightOutPokemon* p, u16 
 
 extern "C" {
 u8 fightSeqSoubiItemCheckTurn(FightOutPokemon* p, u8 mode) {
-    u8 kinds[5] = {1, 2, 3, 4, 5};
     u16 hp;
-    u8 result = 0;
-    FIGHT_WAZA* fw;
-    s32 itemId;
-    u16 soubi;
+    u8 pp;
+    Pokemon* moto;
     s32 buff;
-    u8* seq = 0;
+    u8* seq;
     u16 maxHp;
-    s32 list[5] = {-1, -1, -1, -1, -1};
-    Pokemon* pokemon;
+    u16 slot;
+    u16 waza;
     u16 count;
+    Pokemon* pokemon;
+    u8 result = 0;
+    seq = 0;
+    u8 kinds[5] = {1, 2, 3, 4, 5};
+    s32 list[5] = {-1, -1, -1, -1, -1};
 
     if (fightOutPokemonCheckFightOut(p) == 0) {
         return 0;
     }
-    itemId = fightOutPokemonGetSoubiItemDataId(p);
-    soubi = fightOutPokemonGetSoubiItemSoubiDataId(p);
+    s32 itemId = fightOutPokemonGetSoubiItemDataId(p);
+    u16 soubi = fightOutPokemonGetSoubiItemSoubiDataId(p);
     buff = figthOutPokemonGetSoubiItemBuff(p);
-    fw = (FIGHT_WAZA*)fightOutPokemon_GetFightWazaPtr(p);
+    FIGHT_WAZA* fw = (FIGHT_WAZA*)fightOutPokemon_GetFightWazaPtr(p);
     pokemon = fightOutPokemonGetPokemonPtr(p);
     hp = pokemon_GetHp(pokemon);
     maxHp = pokemon_GetMaxHp(pokemon);
@@ -732,27 +734,24 @@ u8 fightSeqSoubiItemCheckTurn(FightOutPokemon* p, u8 mode) {
         break;
     case 7:
         if (mode == 0 || mode == 2) {
-            Pokemon* moto = fightPokemonGetPokemonPtr(fightOutPokemon_GetMotoFightPokemonPtr(p));
-            u16 i;
-            u16 waza;
-            u8 pp;
-            for (i = 0; i < 4; i++) {
-                if (pokemonWazaCheckValid(moto, i)) {
-                    waza = pokemon_GetPokemonWazaDataId(moto, i);
-                    pp = pokemon_GetPokemonWazaPp(moto, i);
+            moto = fightPokemonGetPokemonPtr(fightOutPokemon_GetMotoFightPokemonPtr(p));
+            for (slot = 0; slot < 4; slot++) {
+                if (pokemonWazaCheckValid(moto, slot)) {
+                    waza = pokemon_GetPokemonWazaDataId(moto, slot);
+                    pp = pokemon_GetPokemonWazaPp(moto, slot);
                     if (pp == 0) {
                         break;
                     }
                 }
             }
-            if (i != 4) {
-                u8 maxPP = pokemonWazaGetMaxPP(moto, i);
+            if (slot != 4) {
+                u8 maxPP = pokemonWazaGetMaxPP(moto, slot);
                 u8 newPP = pp + buff;
                 if (pp + buff > maxPP) {
                     newPP = maxPP;
                 }
-                pokemon_SetPokemonWazaPp(moto, i, newPP);
-                fightSeqPpdecMonomane(p, i, 1);
+                pokemon_SetPokemonWazaPp(moto, slot, newPP);
+                fightSeqPpdecMonomane(p, slot, 1);
                 fightMsgctrlSetValue(0xD, (GCuptr)GSmsgGetGSchar(wazaDB_GetName(waza)));
                 result = 3;
                 seq = WAZA_ItemPPKaifuku;
@@ -854,25 +853,28 @@ u8 fightSeqSoubiItemCheckTurn(FightOutPokemon* p, u8 mode) {
     case 21:
         if ((mode == 0 || mode == 2) && fightOutPokemonIsNokoriHpFollowing(p, buff) != 0) {
             count = 0;
-            u16 i;
-            for (i = 0; i < 5; i++) {
+            u8 kind;
+            for (u16 i = 0; i < 5; i++) {
                 list[i] = -1;
             }
-            for (i = 0; i < 5; i++) {
-                u8 kind = kinds[i];
+            for (u16 i = 0; i < 5; i++) {
+                kind = kinds[i];
                 if ((u8)pokemonGetStatus(p, 0, fightSeqCondChgActTypeToPokemonStatusId((s32)kind), 0) < 12) {
                     list[count++] = kind;
                 }
             }
-            if (count >= 1) {
-                s32 pick = list[(u16)((u16)HSD_Rand() % count)];
-                if (pick != -1) {
-                    u8 k = pick;
-                    seq = _fightSeqSoubiItemCheckTurnSubAbiCntUp(p, mode, buff, k, 0x20, k + 0x26);
-                    if (seq) {
-                        result = 5;
-                    }
-                }
+            if (count < 1) {
+                break;
+            }
+            u16 pick = (u16)HSD_Rand() % count;
+            const s32* picks = list;
+            if (picks[pick] == -1) {
+                break;
+            }
+            kind = picks[pick];
+            seq = _fightSeqSoubiItemCheckTurnSubAbiCntUp(p, mode, buff, kind, 0x20, kind + 0x26);
+            if (seq) {
+                result = 5;
             }
         }
         break;
@@ -971,7 +973,9 @@ u8 fightSeqSoubiItemCheckTurn(FightOutPokemon* p, u8 mode) {
         fightFloor_SetAttackPokemonPtr(0, p);
         fightFloor_SetItemPokemonPtr(0, p);
         switch (result) {
-        case 2:
+        case 3:
+        case 4:
+        case 5:
             break;
         case 1:
             fightSeqCheckSetHensinBuffToMotoPokemon(p, 0x7C);

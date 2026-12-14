@@ -660,6 +660,7 @@ void CMenuPokemonLeave::main(CMenuGlobalState& st)
 
 #ifndef __MWERKS__
 extern "C" int (*menuPcBoxChoose)(int box, int place, Pokemon* under);
+extern "C" int (*menuPcBoxActionList)(u32* list, int box, int place, Pokemon* under);
 #endif
 void CMenuPokemonLeave::loop()
 {
@@ -902,9 +903,22 @@ void CMenuPokemonLeave::stateActionMenuMainProc()
     list[3] = 0x3BCB;
     list[4] = 0x3BE8;
     list[5] = 0x3BCC;
+#ifndef __MWERKS__
+    int count = 6;
+    if (menuPcBoxActionList != 0) {
+        int n = menuPcBoxActionList(list, boxIndex, cursor->index, cursorUnderPokemonGetPointer());
+        if (n >= 1 && n <= 6) {
+            count = n;
+        }
+    }
+#endif
     info2.open(0x3BC7, false);
     info2.setMsgCtrlValue(0x32, (GCuptr)currentPokemonGetPointer()->getNicknamePtr());
+#ifdef __MWERKS__
     s32 sel = actionMenu(list, 6, 0x1C6, 0x8A, 0);
+#else
+    s32 sel = actionMenu(list, count, 0x1C6, 0x8A, 0);
+#endif
     actionExecByMsgID(list[sel]);
     info2.close();
 }
@@ -924,6 +938,7 @@ bool CMenuPokemonLeave::confirmWindow(u32 msg, s32 defaultSel)
 extern "C" { int (*menuPcBoxActionFilter)(u32 msg, int box, int place, Pokemon* under, Pokemon* held) = 0; }
 extern "C" { int (*menuPcBoxChoose)(int box, int place, Pokemon* under) = 0; }
 extern "C" { void (*menuPcBoxSlotDraw)(int box, int place, Pokemon* p, short x, short y) = 0; }
+extern "C" { int (*menuPcBoxActionList)(u32* list, int box, int place, Pokemon* under) = 0; }
 #endif
 void CMenuPokemonLeave::actionExecByMsgID(u32 msg)
 {

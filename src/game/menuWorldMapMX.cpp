@@ -1039,57 +1039,64 @@ s8 WorldMap::GetPadIndex3(f32 ang, s32 k, f32 tol) {
     return result;
 }
 
-struct Mtx34 { f32 m[12]; };
-
-static inline f32 iconDistance(void* p0, void* p1) { return PSVECDistance(p0, p1); }
+struct Mtx34 {
+    f32 m[12];
+    Mtx34() {}
+    Mtx34& operator=(const Mtx34& o) {
+        m[0] = o.m[0]; m[1] = o.m[1]; m[2] = o.m[2]; m[3] = o.m[3];
+        m[4] = o.m[4]; m[5] = o.m[5]; m[6] = o.m[6]; m[7] = o.m[7];
+        m[8] = o.m[8]; m[9] = o.m[9]; m[10] = o.m[10]; m[11] = o.m[11];
+        return *this;
+    }
+};
 
 void WorldMap::CalcModel2D(f32 fov, bool init) {
-    void* view;
     WorldMapIconWork* ia;
-    void* camera = GSresGetResource(0, 0);
-    f32 nk;
-    f32 dist;
-    f32 k;
-    s32 b;
-    view = GScameraGetMatrixPtr(camera);
-    s32 i;
+    void* camera;
+    void* view;
     Mtx34 proj;
-    {
-        f32* src = (f32*)GScameraGetProjMatrixPtr(camera);
-        proj.m[0] = src[0]; proj.m[1] = src[1]; proj.m[2] = src[2]; proj.m[3] = src[3];
-        proj.m[4] = src[4]; proj.m[5] = src[5]; proj.m[6] = src[6]; proj.m[7] = src[7];
-        proj.m[8] = src[8]; proj.m[9] = src[9]; proj.m[10] = src[10]; proj.m[11] = src[11];
-    }
     Mtx34 result;
+    f32 k;
+    f32 dist;
+    s32 i;
+    s32 b;
+
+    camera = GSresGetResource(0, 0);
+    view = GScameraGetMatrixPtr(camera);
+    proj = *(Mtx34*)GScameraGetProjMatrixPtr(camera);
     PSMTXConcat(view, &proj, &result);
-    f32 t = (f32)tan(0.017453292f * fov / 2.0f);
+
+    f32 a = 0.017453292f * fov;
+
+    f32 t = (f32)tan(a / 2.0f);
     k = -240.0f / t;
-    nk = -k;
-    i = 0;
-    while (i < GetDataNum()) {
-        WorldMapIconWork* ic = &icons[i];
+    for (i = 0; i < GetDataNum(); i++) {
         GSvec v;
-        PSMTXMultVec(view, &ic->pos, &v);
-        i++;
-        f32 dx = (k * v.x) / v.z;
-        f32 dy = (nk * v.y) / v.z;
-        ic->sx = 320.0f + dx;
-        ic->sy = 240.0f + dy;
-        ic->sz = 0.0f;
-    }
-    i = 0;
-    while (i < GetDataNum()) {
-        b = 0;
+        f32 dx;
+
         ia = &icons[i];
-        while (b < GetDataNum()) {
+
+        PSMTXMultVec(view, &ia->pos, &v);
+        dx = k * v.x / v.z;
+        dist = -k * v.y / v.z;
+        ia->sx = 320.0f + dx;
+        ia->sy = 240.0f + dist;
+        ia->sz = 0.0f;
+    }
+    for (i = 0; i < GetDataNum(); i++) {
+        ia = &icons[i];
+        for (b = 0; b < GetDataNum(); b++) {
             WorldMapIconWork* ib = &icons[b];
+
             if (i != b) {
                 f32 ang;
+
                 if (GetFlagData(i) == 0 || GetFlagData(b) == 0) {
                     dist = 0.0f;
-                    ang = 0.0f;
+                    ang = dist;
                 } else {
-                    dist = iconDistance(&ia->sx, &ib->sx);
+                    f32 d = PSVECDistance(&ia->sx, &ib->sx);
+                    dist = d;
                     ang = (f32)atan2(ib->sy - ia->sy, ib->sx - ia->sx);
                     if (ang < 0.0f) {
                         ang = 6.2831855f + ang;
@@ -1101,9 +1108,7 @@ void WorldMap::CalcModel2D(f32 fov, bool init) {
                 ia->sub[b].dist = 0.0f;
                 ia->sub[b].angle = 0.0f;
             }
-            b++;
         }
-        i++;
     }
     CheckPadIndex(init);
 }

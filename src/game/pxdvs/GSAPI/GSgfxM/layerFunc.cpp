@@ -81,12 +81,9 @@ enum GSgfxLayerID { GSgfxLayerID_draft_dummy };
 enum GSgfxLayerType { GSgfxLayerType_draft_dummy };
 struct GSgfxVF;
 #include <game/gsgfxlayer.h>
+#include <game/gsgfxlayerinl.h>
 
-#ifdef __MWERKS__
-struct GSgfxLayer {
-#else
-struct GSgfxLayer : public GSgfxLayerData {
-#endif
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
     void endSurface();
 public:
@@ -318,134 +315,56 @@ void GSgfxLayer::tgenFunc(unsigned char id, GSgfxTgenFunc func, GSgfxTgenSrc src
 }
 
 extern "C++" {
-struct GSgfxTevColorOpState {
-    s32 op;
-    s32 bias;
-    s32 scale;
-    u8 clamp;
-    s32 outReg;
-};
-
-struct GSgfxTevInState {
-    s32 a;
-    s32 b;
-    s32 c;
-    s32 d;
-};
-
-struct GSgfxLayerTevView {
-#ifdef __MWERKS__
-    u8 unk0[0xF70];
-#endif
-    GSgfxTevInState colorIn[16];
-    GSgfxTevInState alphaIn[16];
-    GSgfxTevColorOpState colorOp[16];
-    GSgfxTevColorOpState alphaOp[16];
-};
-
-#ifdef __MWERKS__
-#define TEV (((GSgfxLayerTevView*)layer))
-#else
-#define TEV (((GSgfxLayerTevView*)layer->hw.colorIn))
-#endif
-
-static inline void tevColorOp(GSgfxLayer* layer, u8 id, s32 op, s32 bias, s32 scale, u8 clamp, s32 outReg) {
-    TEV->colorOp[id].op = op;
-    TEV->colorOp[id].bias = bias;
-    TEV->colorOp[id].scale = scale;
-    TEV->colorOp[id].clamp = clamp;
-    TEV->colorOp[id].outReg = outReg;
-    LAYER_F(layer, u32*, 0x16DC, dirty[0].colorOp) |= 1 << id;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 8;
-    LAYER_F(layer, u32*, 0x1794, dirty[1].colorOp) |= 1 << id;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 8;
-}
-
-static inline void tevColorIn(GSgfxLayer* layer, u8 id, s32 a, s32 b, s32 c, s32 d) {
-    TEV->colorIn[id].a = a;
-    TEV->colorIn[id].b = b;
-    TEV->colorIn[id].c = c;
-    TEV->colorIn[id].d = d;
-    LAYER_F(layer, u32*, 0x16D4, dirty[0].colorIn) |= 1 << id;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 8;
-    LAYER_F(layer, u32*, 0x178C, dirty[1].colorIn) |= 1 << id;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 8;
-}
-
-static inline void tevAlphaOp(GSgfxLayer* layer, u8 id, s32 op, s32 bias, s32 scale, u8 clamp, s32 outReg) {
-    TEV->alphaOp[id].op = op;
-    TEV->alphaOp[id].bias = bias;
-    TEV->alphaOp[id].scale = scale;
-    TEV->alphaOp[id].clamp = clamp;
-    TEV->alphaOp[id].outReg = outReg;
-    LAYER_F(layer, u32*, 0x16E0, dirty[0].alphaOp) |= 1 << id;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 8;
-    LAYER_F(layer, u32*, 0x1798, dirty[1].alphaOp) |= 1 << id;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 8;
-}
-
-static inline void tevAlphaIn(GSgfxLayer* layer, u8 id, s32 a, s32 b, s32 c, s32 d) {
-    TEV->alphaIn[id].a = a;
-    TEV->alphaIn[id].b = b;
-    TEV->alphaIn[id].c = c;
-    TEV->alphaIn[id].d = d;
-    LAYER_F(layer, u32*, 0x16D8, dirty[0].alphaIn) |= 1 << id;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 8;
-    LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= 1 << id;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 8;
-}
-
-#undef TEV
 
 void GSgfxLayer::tunitFunc(unsigned char id, GSgfxTunitFunc func) {
     switch (func) {
     case 0:
-        tevColorOp(this, id, 0, 0, 0, 1, 0);
-        tevColorIn(this, id, 0xf, 0xa, 8, 0xf);
-        tevAlphaOp(this, id, 0, 0, 0, 1, 0);
-        tevAlphaIn(this, id, 7, 5, 4, 7);
+        tunitColorOp(id, 0, 0, 0, 1, 0);
+        tunitColorArg(id, 0xf, 0xa, 8, 0xf);
+        tunitAlphaOp(id, 0, 0, 0, 1, 0);
+        tunitAlphaArg(id, 7, 5, 4, 7);
         break;
     case 1:
-        tevColorOp(this, id, 0, 0, 0, 1, 0);
-        tevColorIn(this, id, 0xa, 8, 9, 0xf);
-        tevAlphaOp(this, id, 0, 0, 0, 1, 0);
-        tevAlphaIn(this, id, 7, 7, 7, 5);
+        tunitColorOp(id, 0, 0, 0, 1, 0);
+        tunitColorArg(id, 0xa, 8, 9, 0xf);
+        tunitAlphaOp(id, 0, 0, 0, 1, 0);
+        tunitAlphaArg(id, 7, 7, 7, 5);
         break;
     case 2:
-        tevColorOp(this, id, 0, 0, 0, 1, 0);
-        tevColorIn(this, id, 0xa, 0xc, 8, 0xf);
-        tevAlphaOp(this, id, 0, 0, 0, 1, 0);
-        tevAlphaIn(this, id, 7, 5, 4, 7);
+        tunitColorOp(id, 0, 0, 0, 1, 0);
+        tunitColorArg(id, 0xa, 0xc, 8, 0xf);
+        tunitAlphaOp(id, 0, 0, 0, 1, 0);
+        tunitAlphaArg(id, 7, 5, 4, 7);
         break;
     case 3:
-        tevColorOp(this, id, 0, 0, 0, 1, 0);
-        tevColorIn(this, id, 8, 0xf, 0xf, 0xf);
-        tevAlphaOp(this, id, 0, 0, 0, 1, 0);
-        tevAlphaIn(this, id, 4, 7, 7, 7);
+        tunitColorOp(id, 0, 0, 0, 1, 0);
+        tunitColorArg(id, 8, 0xf, 0xf, 0xf);
+        tunitAlphaOp(id, 0, 0, 0, 1, 0);
+        tunitAlphaArg(id, 4, 7, 7, 7);
         break;
     case 4:
-        tevColorOp(this, id, 0, 0, 0, 1, 0);
-        tevColorIn(this, id, 0xa, 0xf, 0xf, 0xf);
-        tevAlphaOp(this, id, 0, 0, 0, 1, 0);
-        tevAlphaIn(this, id, 5, 7, 7, 7);
+        tunitColorOp(id, 0, 0, 0, 1, 0);
+        tunitColorArg(id, 0xa, 0xf, 0xf, 0xf);
+        tunitAlphaOp(id, 0, 0, 0, 1, 0);
+        tunitAlphaArg(id, 5, 7, 7, 7);
         break;
     case 5:
-        tevColorOp(this, id, 0, 0, 0, 1, 0);
-        tevColorIn(this, id, 8, 0xf, 0xf, 0);
-        tevAlphaOp(this, id, 0, 0, 0, 1, 0);
-        tevAlphaIn(this, id, 4, 7, 7, 0);
+        tunitColorOp(id, 0, 0, 0, 1, 0);
+        tunitColorArg(id, 8, 0xf, 0xf, 0);
+        tunitAlphaOp(id, 0, 0, 0, 1, 0);
+        tunitAlphaArg(id, 4, 7, 7, 0);
         break;
     case 6:
-        tevColorOp(this, id, 0, 0, 0, 1, 0);
-        tevColorIn(this, id, 0xa, 0xf, 0xf, 0);
-        tevAlphaOp(this, id, 0, 0, 0, 1, 0);
-        tevAlphaIn(this, id, 5, 7, 7, 0);
+        tunitColorOp(id, 0, 0, 0, 1, 0);
+        tunitColorArg(id, 0xa, 0xf, 0xf, 0);
+        tunitAlphaOp(id, 0, 0, 0, 1, 0);
+        tunitAlphaArg(id, 5, 7, 7, 0);
         break;
     case 7:
-        tevColorOp(this, id, 0, 0, 0, 1, 0);
-        tevColorIn(this, id, 0xf, 0xa, 8, 0);
-        tevAlphaOp(this, id, 0, 0, 0, 1, 0);
-        tevAlphaIn(this, id, 7, 5, 4, 0);
+        tunitColorOp(id, 0, 0, 0, 1, 0);
+        tunitColorArg(id, 0xf, 0xa, 8, 0);
+        tunitAlphaOp(id, 0, 0, 0, 1, 0);
+        tunitAlphaArg(id, 7, 5, 4, 0);
         break;
     }
 }
@@ -656,7 +575,4 @@ static_assert(sizeof(GSgfxTgenState) == sizeof(GSgfxLayerTexGen), "texgen view")
 static_assert(offsetof(GSgfxTgenState, unk14) == offsetof(GSgfxLayerTexGen, tex), "texgen view");
 static_assert(sizeof(GSgfxChanState) == sizeof(GSgfxLayerChan), "chan view");
 static_assert(offsetof(GSgfxChanState, lights) == offsetof(GSgfxLayerChan, lights), "chan view");
-static_assert(sizeof(GSgfxTevColorOpState) == sizeof(GSgfxLayerTevOp), "tev op view");
-static_assert(offsetof(GSgfxLayerTevView, alphaOp) ==
-              offsetof(GSgfxLayerHW, alphaOp) - offsetof(GSgfxLayerHW, colorIn), "tev view");
 #endif

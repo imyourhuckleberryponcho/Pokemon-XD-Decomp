@@ -1395,7 +1395,7 @@ bool GsShapeObject::DeformTextureCoord(u32 idx, bool a, const f32* A, const f32*
     f32* out = (f32*)texArray[idx];
     f32 off = 0.0f;
     f32* src = (f32*)data->tex;
-    for (; i < rows; i++, B++, C++) {
+    for (; i < rows; B++, C++, i++) {
         if (b == 1) {
             off = *C;
         }

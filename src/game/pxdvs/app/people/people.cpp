@@ -711,9 +711,6 @@ static bool _getNeck(tagPeopleWork* work, PeopleNeckInfo* info) {
 }
 
 static bool _peopleSideStepCheck() {
-    GSvec heroPos, heroRot, manaPos, manaRot;
-    GSvec p, hit, norm, np, dir, toMana, diff, sum;
-
     if (!g_pHero || !g_pMana) {
         return false;
     }
@@ -731,49 +728,65 @@ static bool _peopleSideStepCheck() {
         return false;
     }
 #endif
+
+    GSvec heroPos;
+    GSvec heroRot;
+    GSvec manaPos;
+    GSvec manaRot;
     peopleBiosGetPos(g_pHero, &heroPos);
     peopleBiosGetPos(g_pMana, &manaPos);
     peopleBiosGetRot(g_pHero, &heroRot);
     peopleBiosGetRot(g_pMana, &manaRot);
+
     f32 heroAngle;
     f32 both;
-    f32 mz;
+    f32 limit;
+    f32 manaAngle;
+    f32 step;
     f32 heroRadius = GScolsys2HumanGetHumanRadius(g_pHero->humanID);
     f32 manaRadius = GScolsys2HumanGetHumanRadius(g_pMana->humanID);
+
     if (g_pMana->followState == 6) {
         f32 dist = PSVECDistance(&heroPos, &manaPos);
-        f32 both = heroRadius + manaRadius;
-        if (dist >= 5.0f + both || dist <= 0.1f + both) {
+        f32 sum = heroRadius + manaRadius;
+        if (dist >= 5.0f + sum || dist <= 0.1f + sum) {
             g_pMana->followState = 0;
         }
     }
-    s32 state = g_pMana->followState;
-    if (state != 0 && state != 3 && state != 5) {
+    if (g_pMana->followState != 0 && g_pMana->followState != 3 && g_pMana->followState != 5) {
         return false;
     }
+
     if (heroPos.x == g_pHero->savedPos.x && heroPos.y == g_pHero->savedPos.y && heroPos.z == g_pHero->savedPos.z) {
         return false;
     }
+
+    GSvec p;
+    GSvec hit;
+    GSvec norm;
+    GSvec np;
     bool found = false;
+    GSvec dir;
     PSVECSubtract(&heroPos, &g_pHero->savedPos, &dir);
     f32 dx = dir.x;
     f32 dz = dir.z;
+    GSvec toMana;
     PSVECSubtract(&manaPos, &heroPos, &toMana);
     f32 mx = toMana.x;
-    mz = toMana.z;
-    heroAngle = atan2(dx, dz);
-    f32 manaAngle = atan2(mx, mz);
+    f32 mz = toMana.z;
+    heroAngle = (f32)atan2(dx, dz);
+    manaAngle = (f32)atan2(mx, mz);
     both = heroRadius + manaRadius;
-    f32 step = 0.0f;
-    f32 limit = 2.0f * both;
-    for (; step <= limit; step += 1.0f) {
-        p.x = heroPos.x;
-        p.y = heroPos.y;
-        p.z = heroPos.z;
-        p.x = step * (f32)sin(heroAngle) + heroPos.x;
-        p.z = step * (f32)cos(heroAngle) + heroPos.z;
+    limit = 2.0f * both;
+
+    f32 dist;
+    for (step = 0.0f; step <= limit; step += 1.0f) {
+        p = heroPos;
+        p.x = heroPos.x + step * (f32)sin(heroAngle);
+        p.z = heroPos.z + step * (f32)cos(heroAngle);
         p.y = GScolsys2HumanGetWalkHeight(&p);
-        if (PSVECDistance(&p, &manaPos) <= both) {
+        dist = PSVECDistance(&p, &manaPos);
+        if (dist <= both) {
             if (step <= 3.0f) {
                 return false;
             }
@@ -782,38 +795,43 @@ static bool _peopleSideStepCheck() {
         }
     }
     if (found) {
-        f32 angle;
+        f32 sideAngle;
         if (_peopleGetDiffAngleFix(heroAngle, manaAngle) < 0.0f) {
-            angle = 1.5707964f + heroAngle;
             g_pMana->followState = 2;
+            sideAngle = heroAngle + 1.5707964f;
         } else {
-            angle = heroAngle - 1.5707964f;
             g_pMana->followState = 1;
+            sideAngle = heroAngle - 1.5707964f;
         }
+
         bool clear = true;
         g_pMana->startPos = manaPos;
-        f32 sideAngle = adjustPIPI(angle);
-        for (f32 i = 0.0f; i <= 8.0f; i += 1.0f) {
-            manaPos.x = i * (f32)sin(sideAngle) + g_pMana->startPos.x;
-            manaPos.z = i * (f32)cos(sideAngle) + g_pMana->startPos.z;
+        sideAngle = adjustPIPI(sideAngle);
+        for (step = 0.0f; step <= 8.0f; step += 1.0f) {
+            manaPos.x = g_pMana->startPos.x + step * (f32)sin(sideAngle);
+            manaPos.z = g_pMana->startPos.z + step * (f32)cos(sideAngle);
             manaPos.y = GScolsys2HumanGetWalkHeight(&manaPos);
-            if (GScolsys2HitNpcCollision(&g_pMana->startPos, &manaPos, manaRadius, 0)) {
+            u8 npcHit = GScolsys2HitNpcCollision(&g_pMana->startPos, &manaPos, manaRadius, 0);
+            if (npcHit) {
                 clear = false;
             }
             if (GScolsys2HumanCollision(g_pMana->humanID, &g_pMana->startPos, &manaPos, &hit) == 6) {
                 clear = false;
             }
         }
+
         if (!clear) {
             g_pMana->followState = 0;
-            f32 dist = PSVECDistance(&heroPos, &manaPos);
+            dist = PSVECDistance(&heroPos, &manaPos);
             if (!(dist < 0.00001f && dist > -0.00001f) && dist <= both) {
+                GSvec diff;
                 PSVECSubtract(&manaPos, &heroPos, &diff);
                 norm.x = diff.x;
                 norm.y = diff.y;
                 norm.z = diff.z;
                 PSVECNormalize(&norm, &norm);
                 PSVECScale(&norm, &norm, dist);
+                GSvec sum;
                 PSVECAdd(&heroPos, &norm, &sum);
                 np.x = sum.x;
                 np.y = sum.y;
@@ -822,6 +840,7 @@ static bool _peopleSideStepCheck() {
             }
             return false;
         }
+
         g_pMana->destPos = manaPos;
         peopleSetFlagOn(g_pMana->groupID, g_pMana->peopleID, 8);
         g_pMana->rotating = 0;

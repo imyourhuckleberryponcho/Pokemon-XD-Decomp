@@ -126,8 +126,10 @@ struct SpriteTab {
 };
 #ifdef __MWERKS__
 #define FL_SPRITE_DEPTH(id) (*(DepthEntry**)((u8*)sprites + (u32)(id) * 8 + 4))
+#define FL_SPRITE_DEPTH_OF(m, id) (*(DepthEntry**)((u8*)(m)->sprites + (u32)(id) * 8 + 4))
 #else
 #define FL_SPRITE_DEPTH(id) (sprites[id].depth)
+#define FL_SPRITE_DEPTH_OF(m, id) ((m)->sprites[id].depth)
 #endif
 
 struct LabelNode {
@@ -204,10 +206,11 @@ struct FlashMenu {
     inline void runTags(u32 frameNo);
     inline u8* fixup(u8*& p, u8* base) {
         if (AT(u32, data, 0x14) == 0 && relocate != 0) {
-            return p = base + (u32)p;
-        } else {
-            return p;
+            u8* value = base + (u32)p;
+            p = value;
+            return value;
         }
+        return p;
     }
 #ifndef __MWERKS__
     inline u8* fixup(fl_slot& p, u8* base) {
@@ -959,8 +962,82 @@ void FlashMenu::DrawSub(GSgfxLayerID id, tagWINDOW_WORK* w, tagSPRITE_WORK* s) {
     }
 }
 
+#define SPD_OF(m) ((DepthEntry*)FL_SPRITE_DEPTH_OF(m, (m)->spriteId))
+static inline u16 GetSpriteDisplayFrame(FlashMenu* m, u16 id) {
+    return m->depth[m->curDepth].names[id];
+}
+
+static inline void RegisterBitmapTexture(FlashMenu* m, u8* t, void* tx, bool c) {
+#ifdef __MWERKS__
+    if (c && GStextureLoad(tx) != 0) {
+#else
+    if (c && (tx = GStextureLoad(tx)) != 0) {
+#endif
+        u16 id = AT(u16, t, 2);
+        for (s32 i = 0; i < 30; ++i) {
+            if (m->tex[i].id == id) {
+                break;
+            }
+            if (m->tex[i].id == 0) {
+                m->tex[i].id = id;
+                m->tex[i].tex = tx;
+                break;
+            }
+        }
+    }
+}
+
+static inline void ParseRemoveObject2Tag(FlashMenu* m) {
+    u16 d = AT(u16, m->data, m->pos);
+    if (m->inSprite != 0) {
+        if (m->spriteFrame <= GetSpriteDisplayFrame(m, (u16)m->spriteId)) {
+            DepthEntry* e = &SPD_OF(m)[d];
+            e->clipDepth = 0;
+            e->place = 0;
+        }
+    } else {
+        m->depth[d].clipDepth = 0;
+        m->depth[d].place = 0;
+    }
+}
+
+static inline void ParseDefineEditTextTag(FlashMenu* m) {
+    u16 id;
+    u16 fl;
+    u8* t = m->data + m->pos;
+    id = AT(u16, t, 8);
+    fl = AT(u16, t, 0xA);
+    m->dict[id].type = 0x10;
+    m->dict[id].data = t;
+    if (fl & 0x80) {
+        fl_u16* s;
+        if (AT(u32, m->data, 0x14) == 0 && m->relocate != 0) {
+            s = (fl_u16*)(t + AT(u32, t, 0x1C));
+            AT(fl_u16*, t, 0x1C) = s;
+        } else {
+            s = AT(fl_u16*, t, 0x1C);
+        }
+        while (1) {
+            if (*s == 0) {
+                break;
+            }
+            s++;
+        }
+    }
+}
+
+static inline void ParseDefineSpriteTag(FlashMenu* m) {
+    u16 id;
+    u8* t = m->data + m->pos;
+    id = AT(u16, t, 0);
+    m->dict[id].type = 4;
+    m->dict[id].data = t;
+    m->inSprite++;
+    m->spriteId = AT(u16, t, 0);
+    m->sprites[m->spriteId].frames = AT(u16, t, 2);
+}
+
 u8 FlashMenu::ParseTag(u32 tag, u32 len, bool a, bool b, bool c) {
-    s32 sid;
     u8* t;
     u8* x;
     u8 done = 0;
@@ -1034,24 +1111,7 @@ u8 FlashMenu::ParseTag(u32 tag, u32 len, bool a, bool b, bool c) {
             } else {
                 tx = AT(void*, t, 0x10);
             }
-#ifdef __MWERKS__
-            if (c != 0 && GStextureLoad(tx) != 0) {
-#else
-            if (c != 0 && (tx = GStextureLoad(tx)) != 0) {
-#endif
-                u16 id = AT(u16, t, 2);
-                for (int i = 0; i < 30; i++) {
-                    if (tex[i].id != id) {
-                        if (tex[i].id == 0) {
-                            tex[i].id = id;
-                            tex[i].tex = tx;
-                        } else {
-                            continue;
-                        }
-                    }
-                    break;
-                }
-            }
+            RegisterBitmapTexture(this, t, tx, c);
         }
         break;
     }
@@ -1064,21 +1124,9 @@ u8 FlashMenu::ParseTag(u32 tag, u32 len, bool a, bool b, bool c) {
     case 26:
         ParsePlaceObject2(c);
         break;
-    case 28: {
-        u16 v = AT(u16, data, pos);
-        if (inSprite != 0) {
-            sid = spriteId;
-            if (spriteFrame <= depth[curDepth].names[(u16)sid]) {
-                DepthEntry* e = (DepthEntry*)((u8*)FL_SPRITE_DEPTH(sid) + FL_DEPTH_BYTES(v));
-                e->clipDepth = 0;
-                e->place = 0;
-            }
-        } else {
-            depth[v].clipDepth = 0;
-            depth[v].place = 0;
-        }
+    case 28:
+        ParseRemoveObject2Tag(this);
         break;
-    }
     case 32:
     {
         _DEFINESHAPE* sh = (_DEFINESHAPE*)(data + pos);
@@ -1103,77 +1151,37 @@ u8 FlashMenu::ParseTag(u32 tag, u32 len, bool a, bool b, bool c) {
             } else {
                 tx = AT(void*, t, 0x10);
             }
-#ifdef __MWERKS__
-            if (c != 0 && GStextureLoad(tx) != 0) {
-#else
-            if (c != 0 && (tx = GStextureLoad(tx)) != 0) {
-#endif
-                u16 id = AT(u16, t, 2);
-                for (int i = 0; i < 30; i++) {
-                    if (tex[i].id != id) {
-                        if (tex[i].id == 0) {
-                            tex[i].id = id;
-                            tex[i].tex = tx;
-                        } else {
-                            continue;
-                        }
-                    }
-                    break;
-                }
-            }
+            RegisterBitmapTexture(this, t, tx, c);
         }
         break;
     }
-    case 37: {
-        u8* t = data + pos;
-        u16 id = AT(u16, t, 8);
-        u16 fl = AT(u16, t, 0xA);
-        dict[id].type = 0x10;
-        dict[id].data = t;
-        if ((fl & 0x80) != 0) {
-            fl_u16* s;
-            if (AT(u32, data, 0x14) == 0 && relocate != 0) {
-                s = (fl_u16*)(t + AT(u32, t, 0x1C));
-                AT(fl_u16*, t, 0x1C) = s;
-            } else {
-                s = AT(fl_u16*, t, 0x1C);
-            }
-            for (;;) {
-                if (*s == 0) break;
-                s++;
-            }
-        }
+    case 37:
+        ParseDefineEditTextTag(this);
         break;
-    }
-    case 39: {
-        u8* t = data + pos;
-        u16 sid = AT(u16, t, 0);
-        dict[sid].type = 4;
-        dict[sid].data = t;
-        inSprite++;
-        spriteId = AT(u16, t, 0);
-        sprites[spriteId].frames = AT(u16, t, 2);
+    case 39:
+        ParseDefineSpriteTag(this);
         break;
-    }
     case 43: {
-        fl_slot* t = (fl_slot*)(data + pos);
-#ifdef __MWERKS__
-        if (AT(u32, data, 0x14) == 0 && relocate != 0) *t += (u32)t;
-#else
-        if (AT(u32, data, 0x14) == 0 && relocate != 0) *t = (u8*)t + (u32)*t;
-#endif
+        t = data + pos;
+        fl_slot* name = (fl_slot*)t;
+        if (AT(u32, data, 0x14) == 0 && relocate != 0) *name = t + (u32)*name;
         if (c != 0) {
             LabelNode* n = labels;
             if (n != 0) {
-                while (n->next != 0) n = n->next;
-                LabelNode* nn = (GC_NEW_NOTE(sizeof(LabelNode), 12) new LabelNode);
-                n->next = nn;
-                nn->frame = frame;
-                nn->name = (char*)*t;
+                while (1) {
+                    if (n->next == 0) {
+                        n->next = (GC_NEW_NOTE(sizeof(LabelNode), 12) new LabelNode);
+                        LabelNode* nn = n->next;
+                        nn->frame = frame;
+                        nn->name = (char*)*name;
+                        break;
+                    }
+                    n = n->next;
+                }
             } else {
                 labels = (GC_NEW_NOTE(sizeof(LabelNode), 12) new LabelNode);
                 labels->frame = frame;
-                labels->name = (char*)*t;
+                labels->name = (char*)*name;
             }
         }
         break;
@@ -1207,23 +1215,30 @@ u16 FlashMenu::GetFrameFromLabel(char* name) {
 }
 
 void FlashMenu::ParaseTextRecord(_DEFINETEXT* t) {
-    u8* rec = fixup(AT(u8*, t, 0x2C), (u8*)t);
+    u8* rec;
+    s32 count;
+    s32 i;
+
+    rec = fixup(AT(u8*, t, 0x2C), (u8*)t);
     while (1) {
         switch (rec[0]) {
         case 0:
             break;
         case 1:
-            if (AT(u32, data, 0x14) == 0 && relocate != 0) AT(u8*, rec, 4) = (u8*)t + AT(u32, rec, 4);
+            fixup(AT(u8*, rec, 4), (u8*)t);
             break;
         case 2: {
-            u8* r = fixup(AT(u8*, rec, 4), (u8*)t);
-            if (AT(u32, data, 0x14) == 0 && relocate != 0) AT(u8*, r, 4) = (u8*)t + AT(u32, r, 4);
-            for (int i = 0; i < r[0]; i++) {}
+            u8* run = fixup(AT(u8*, rec, 4), (u8*)t);
+            fixup(AT(u8*, run, 4), (u8*)t);
+            count = run[0];
+            for (i = 0; i < count; i++) {
+            }
             break;
         }
         }
-        u8* n = AT(u8*, FL_GCCAST(s32, rec), 8);
-        if (n == 0) break;
+        if (AT(u8*, FL_GCCAST(s32, rec), 8) == 0) {
+            return;
+        }
         rec = fixup(AT(u8*, rec, 8), (u8*)t);
     }
 }
@@ -1262,202 +1277,197 @@ void FlashMenu::ParseDefineFont2Sub(_DEFINEFONT2* f) {
     }
 }
 
+static inline void ParseMorphGradient(u8* gradient) {
+    u16 count = gradient[0];
+    for (s32 i = 0; i < count; i++) {
+    }
+}
+
 void FlashMenu::ParseDefineMorphShapeSub(_DEFINEMORPHSHAPE* m) {
-    if (AT(u32, m, 8) != 0) {
-        int i;
-        s32 ro;
-        int k;
-        for (k = 0, ro = 0; k < (s32)AT(u32, m, 8); ro += 0xD4, k++) {
-            u8* base;
-            if (NEEDFIX(this)) {
-                base = (u8*)m + AT(u32, m, 0xC);
-                AT(u8*, m, 0xC) = base;
-            } else {
-                base = AT(u8*, m, 0xC);
-            }
-            u8* r = base + ro;
-            if ((r[0] & 0x10) != 0) {
-                for (i = 0; i < (u8)(r[0x3C]); i++) {}
+    u8* entry;
+    s32 i;
+
+    if ((u32)AT(s32, m, 8) != 0) {
+        for (i = 0; i < AT(s32, m, 8); i++) {
+            entry = fixup(AT(u8*, m, 0xC), (u8*)m) + i * 0xD4;
+            if (entry[0] & 0x10) {
+                ParseMorphGradient(entry + 0x3C);
             }
         }
     }
-    if (NEEDFIX(this)) AT(u8*, m, 0x14) = (u8*)m + AT(u32, m, 0x14);
-    u32 cnt = AT(u32, m, 0x10);
-    if (cnt != 0) {
-        for (s32 i = 0; i < (s32)cnt; i++) {}
+    fixup(AT(u8*, m, 0x14), (u8*)m);
+    if ((u32)AT(s32, m, 0x10) != 0) {
+        for (i = 0; i < AT(s32, m, 0x10); i++) {
+        }
     }
-    if (NEEDFIX(this)) AT(u8*, m, 0x1C) = (u8*)m + AT(u32, m, 0x1C);
-    if (NEEDFIX(this)) AT(u8*, m, 0x24) = (u8*)m + AT(u32, m, 0x24);
-    u8* s;
-    if (NEEDFIX(this)) {
-        s = (u8*)m + AT(u32, m, 0x28);
-        AT(u8*, m, 0x28) = s;
-    } else {
-        s = AT(u8*, m, 0x28);
-    }
-    ParseDefineShapeSub((_DEFINESHAPE*)s);
-    if (NEEDFIX(this)) {
-        s = (u8*)m + AT(u32, m, 0x2C);
-        AT(u8*, m, 0x2C) = s;
-    } else {
-        s = AT(u8*, m, 0x2C);
-    }
-    ParseDefineShapeSub((_DEFINESHAPE*)s);
-    if (NEEDFIX(this)) {
-        s = (u8*)m + AT(u32, m, 0x30);
-        AT(u8*, m, 0x30) = s;
-    } else {
-        s = AT(u8*, m, 0x30);
-    }
-    ParseDefineShapeSub((_DEFINESHAPE*)s);
+    fixup(AT(u8*, m, 0x1C), (u8*)m);
+    fixup(AT(u8*, m, 0x24), (u8*)m);
+    ParseDefineShapeSub((_DEFINESHAPE*)fixup(AT(u8*, m, 0x28), (u8*)m));
+    ParseDefineShapeSub((_DEFINESHAPE*)fixup(AT(u8*, m, 0x2C), (u8*)m));
+    ParseDefineShapeSub((_DEFINESHAPE*)fixup(AT(u8*, m, 0x30), (u8*)m));
     u32 id = AT(u32, m, 0);
     dict[id].type = 1;
     dict[id].data = m;
 }
 
-void FlashMenu::ParsePlaceObject2Sub(_PLACEOBJECT2* p) {
-#define SPD ((DepthEntry*)FL_SPRITE_DEPTH(spriteId))
-    u8 fl = AT(u8, p, 0);
+static inline void ApplyPlacement(FlashMenu* m, _PLACEOBJECT2* p) {
     u32 d = AT(u32, p, 8);
-    if (inSprite != 0) {
-        if (spriteFrame <= depth[curDepth].names[(u16)spriteId]) {
-            DepthEntry* e = &SPD[d];
+    if (m->inSprite != 0) {
+        if (m->spriteFrame <= GetSpriteDisplayFrame(m, (u16)m->spriteId)) {
+            DepthEntry* e = &SPD_OF(m)[d];
             e->clipDepth = 0;
             e->place = (u8*)p;
         }
     } else {
-        depth[d].clipDepth = 0;
-        depth[d].place = (u8*)p;
+        m->depth[d].clipDepth = 0;
+        m->depth[d].place = (u8*)p;
     }
-    if ((fl & 2) != 0) {
-        u16 ch = AT(u32, p, 4);
-        u32 dd = AT(u32, p, 8);
-        if (inSprite != 0) {
-            if (spriteFrame <= depth[curDepth].names[(u16)spriteId]) {
-                SPD[dd].charId = ch;
-            }
-        } else {
-            depth[dd].charId = ch;
+}
+
+static inline void ApplyPlacementCharacter(FlashMenu* m, _PLACEOBJECT2* p) {
+    u16 ch = AT(u32, p, 4);
+    u32 d = AT(u32, p, 8);
+    if (m->inSprite != 0) {
+        if (m->spriteFrame <= GetSpriteDisplayFrame(m, (u16)m->spriteId)) {
+            SPD_OF(m)[d].charId = ch;
         }
+    } else {
+        m->depth[d].charId = ch;
     }
-    if ((fl & 4) != 0) {
-        u32 dd = AT(u32, p, 8);
-        if (inSprite != 0) {
-            if (spriteFrame <= depth[curDepth].names[(u16)spriteId]) {
-                memcpy(SPD[dd].matrix, (u8*)p + 0xC, 0x18);
-            }
-        } else {
-            memcpy(depth[dd].matrix, (u8*)p + 0xC, 0x18);
+}
+
+static inline void ApplyPlacementMatrix(FlashMenu* m, _PLACEOBJECT2* p) {
+    u32 d = AT(u32, p, 8);
+    if (m->inSprite != 0) {
+        if (m->spriteFrame <= GetSpriteDisplayFrame(m, (u16)m->spriteId)) {
+            memcpy(SPD_OF(m)[d].matrix, (u8*)p + 0xC, 0x18);
         }
+    } else {
+        memcpy(m->depth[d].matrix, (u8*)p + 0xC, 0x18);
     }
-    if ((fl & 8) != 0) {
-        u32 dd = AT(u32, p, 8);
-        if (inSprite != 0) {
-            if (spriteFrame <= depth[curDepth].names[(u16)spriteId]) {
-                memcpy(SPD[dd].cxform, (u8*)p + 0x24, 0x10);
-            }
-        } else {
-            memcpy(depth[dd].cxform, (u8*)p + 0x24, 0x10);
+}
+
+static inline void ApplyPlacementColorTransform(FlashMenu* m, _PLACEOBJECT2* p) {
+    u32 d = AT(u32, p, 8);
+    if (m->inSprite != 0) {
+        if (m->spriteFrame <= GetSpriteDisplayFrame(m, (u16)m->spriteId)) {
+            memcpy(SPD_OF(m)[d].cxform, (u8*)p + 0x24, 0x10);
         }
+    } else {
+        memcpy(m->depth[d].cxform, (u8*)p + 0x24, 0x10);
     }
-    if ((fl & 0x10) != 0) {
-        u32 ratio = AT(u32, p, 0x34);
-        u32 dd = AT(u32, p, 8);
-        if (inSprite != 0) {
-            if (spriteFrame <= depth[curDepth].names[(u16)spriteId]) {
-                SPD[dd].ratio = (f32)ratio / 65536.0f;
-            }
-        } else {
-            depth[dd].ratio = (f32)ratio / 65536.0f;
+}
+
+static inline void ApplyPlacementRatio(FlashMenu* m, _PLACEOBJECT2* p) {
+    u32 ratio = AT(u32, p, 0x34);
+    u32 d = AT(u32, p, 8);
+    if (m->inSprite != 0) {
+        if (m->spriteFrame <= GetSpriteDisplayFrame(m, (u16)m->spriteId)) {
+            DepthEntry* e = &SPD_OF(m)[d];
+            e->ratio = (f32)ratio / 65536.0f;
         }
+    } else {
+        m->depth[d].ratio = (f32)ratio / 65536.0f;
     }
-    if ((fl & 0x20) != 0 && NEEDFIX(this)) {
+}
+
+void FlashMenu::ParsePlaceObject2Sub(_PLACEOBJECT2* p) {
+    u8 fl = AT(u8, p, 0);
+    ApplyPlacement(this, p);
+    if (fl & 2) {
+        ApplyPlacementCharacter(this, p);
+    }
+    if (fl & 4) {
+        ApplyPlacementMatrix(this, p);
+    }
+    if (fl & 8) {
+        ApplyPlacementColorTransform(this, p);
+    }
+    if (fl & 0x10) {
+        ApplyPlacementRatio(this, p);
+    }
+    if ((fl & 0x20) && NEEDFIX(this)) {
         AT(u8*, p, 0x38) = (u8*)p + AT(u32, p, 0x38);
     }
 }
-#undef SPD
 
 #pragma push
+static inline bool IsHorizontalEdge(s32 dx, s32 dy) {
+    if (dx != 0 && dy == 0) {
+        return true;
+    }
+    return false;
+}
+
 void FlashMenu::ParseDefineShapeSub(_DEFINESHAPE* s) {
-    enum TsE { TsE0 };
-    u8* d;
-    int n;
-    s32 cnt = AT(s32, s, 4);
-    u8* styles;
-    if (NEEDFIX(this)) {
-        styles = (u8*)s + AT(u32, s, 8);
-        AT(u8*, s, 8) = styles;
-    } else {
-        styles = AT(u8*, s, 8);
-    }
-    u8* st = styles;
-    int hasGrad = *styles & 0x10;
-    for (int i = 0; i < cnt; st += 0x80, i++) {
-        if (hasGrad != 0) {
-            u8 n = st[0x20];
-            for (int j = 0; j < n; j++) {}
-        }
-    }
-    enum TsE nLines = (enum TsE)(s32)(AT(s32, s, 0xC));
-    if (NEEDFIX(this)) AT(u8*, s, 0x10) = (u8*)s + AT(u32, s, 0x10);
-    for (int i = 0; i < nLines; i++) {}
+    s32 hasGrad;
+    s32 gradCount;
+    u8* fill;
+    s32 fillCount;
+    s32 i;
     u8* rec;
-    if (NEEDFIX(this)) {
-        rec = (u8*)s + AT(u32, s, 0x18);
-        AT(u8*, s, 0x18) = rec;
-    } else {
-        rec = AT(u8*, s, 0x18);
+
+    fillCount = AT(s32, s, 4);
+    fill = fixup(AT(u8*, s, 8), (u8*)s);
+    hasGrad = fill[0] & 0x10;
+    for (i = 0; i < fillCount; i++) {
+        if (hasGrad) {
+            s32 j;
+            gradCount = fill[0x20];
+            for (j = 0; j < gradCount; j++) {
+            }
+        }
+        fill += 0x80;
     }
-    u32 id = AT(u32, s, 0);
-    dict[id].type = 2;
-    dict[id].data = s;
+
+    s32 lineCount = AT(s32, s, 0xC);
+    fixup(AT(u8*, s, 0x10), (u8*)s);
+    for (s32 j = 0; j < lineCount; j++) {
+    }
+
+    rec = fixup(AT(u8*, s, 0x18), (u8*)s);
+    {
+        u32 id = AT(u32, s, 0);
+        dict[id].type = 2;
+        dict[id].data = s;
+    }
+
     while (1) {
         if (AT(u8*, rec, 8) == 0) {
             break;
         }
         switch (rec[0]) {
-        case 0:
-            break;
         case 1: {
-            if (NEEDFIX(this)) {
-                d = (u8*)s + AT(u32, rec, 4);
-                AT(u8*, rec, 4) = d;
-            } else {
-                d = AT(u8*, rec, 4);
-            }
-            if ((d[0] & 0x10) != 0) {
-                n = AT(s32, d, 0x10);
-                if (NEEDFIX(this)) AT(u8*, d, 0x14) = (u8*)s + AT(u32, d, 0x14);
-                for (int i = n; i > 0; i--) {}
-                int m = AT(s32, d, 0x18);
-                if (NEEDFIX(this)) AT(u8*, d, 0x1C) = (u8*)s + AT(u32, d, 0x1C);
-                for (int i = 0; i < m; i++) {}
+            u8* d = fixup(AT(u8*, rec, 4), (u8*)s);
+            if (d[0] & 0x10) {
+                s32 j;
+                s32 newFillCount = AT(s32, d, 0x10);
+                fill = fixup(AT(u8*, d, 0x14), (u8*)s);
+                for (j = 0; j < newFillCount; j++, fill += 0x80) {
+                }
+                s32 newLineCount = AT(s32, d, 0x18);
+                fixup(AT(u8*, d, 0x1C), (u8*)s);
+                for (j = 0; j < newLineCount; j++) {
+                }
             }
             break;
         }
         case 2: {
-            u8* d;
-            if (NEEDFIX(this)) {
-                d = (u8*)s + AT(u32, rec, 4);
-                AT(u8*, rec, 4) = d;
-            } else {
-                d = AT(u8*, rec, 4);
+            u8* d = fixup(AT(u8*, rec, 4), (u8*)s);
+            s32 dx = AT(s32, d, 4);
+            s32 dy = AT(s32, d, 8);
+            if (!IsHorizontalEdge(dx, dy)) {
+                break;
             }
-            if (AT(s32, d, 4) != 0 && AT(s32, d, 8) == 0) {}
             break;
         }
+        case 0:
+            break;
         case 3:
-            if (NEEDFIX(this)) AT(u8*, rec, 4) = (u8*)s + AT(u32, rec, 4);
+            fixup(AT(u8*, rec, 4), (u8*)s);
             break;
         }
-        u8* nx;
-        if (NEEDFIX(this)) {
-            nx = (u8*)s + AT(u32, rec, 8);
-            AT(u8*, rec, 8) = nx;
-        } else {
-            nx = AT(u8*, rec, 8);
-        }
-        rec = nx;
+        rec = fixup(AT(u8*, rec, 8), (u8*)s);
     }
 }
 #pragma pop

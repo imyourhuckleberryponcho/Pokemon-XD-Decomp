@@ -201,8 +201,8 @@ void fightFloorSortFightOutPokemonPtrAry(FIGHT_FLOOR*, u8);
 void fightFloorInitFightTarget(FIGHT_FLOOR*);
 u8 fightFloorSetFightResultId(FIGHT_FLOOR*, u16);
 void fightFloorSetTuusinErrorFightResult(FIGHT_FLOOR*);
-FIGHT_SIDE* fightFloorGetValidFightSidePtr(FIGHT_FLOOR*, u32);
-FIGHT_TRAINER* fightSideGetValidFightTrainerPtr(FIGHT_SIDE*, u32);
+FIGHT_SIDE* fightFloorGetValidFightSidePtr(FIGHT_FLOOR*, u16);
+FIGHT_TRAINER* fightSideGetValidFightTrainerPtr(FIGHT_SIDE*, u16);
 u8 fightMenuFightTrainerGcHeroOpenMenu(FIGHT_TRAINER*, u16, u8);
 u8 fightTrainerSelectFightAction(FIGHT_TRAINER*, PCARG(u16, u32));
 
@@ -502,131 +502,114 @@ u32 fightActionFlowHeijou(FightAction* action) {
 }
 
 u32 fightActionFlowSyuuryouPost(FightAction* action) {
-    u16 evoItem;
-    POKEMON_EVOLUTION_INFO info;
-    FIGHT_TRAINER* trainer;
-    Hero* hero;
-    u32 trainerNum;
-    u16 evo;
-    FightPokemon* fightPokemon;
+    u16 linkSideIndex;
+    FIGHT_SIDE* linkSide;
+    u16 linkTrainerIndex;
+    FIGHT_TRAINER* linkTrainer;
     Pokemon* pokemon;
-    u16 j;
+    Hero* menuHero;
+    u16 trainerIndex;
+    Hero* linkMenuHero;
+    u16 slot;
+    FIGHT_TRAINER* trainer;
+    u16 sideIndex;
+    FIGHT_SIDE* side;
+    u8 count;
     Hero* save;
-    trainerNum = (u8)fightFloor_GetFightTypeTrainerNum(0);
+    FightPokemon* fightPokemon;
+    u32 trainerNum = fightFloor_GetFightTypeTrainerNum(0);
     if (fightGetFightResultId() == 1) {
         return 1;
     }
-    trainer = fightFloorGetGcHeroFightTrainerPtr(0);
-    if (trainer != 0 && (hero = fightTrainer_GetHeroPtr(trainer)) != 0) {
-        fightTrainerBackFightPokemonToTemotiPokemon(trainer, 0);
-        if (fightFloorIsGcHeroWin(0, fightGetFightResultId()) == 1) {
-            if (fightFloor_GetFightKindGetExpFlag(0) == 1 && fightTrainerCheckCanGetExp(trainer) == 1) {
-                for (j = 0; j < 6; j++) {
-                    pokemon = (Pokemon*)heroGetStatus(hero, 3, j);
-                    if (!pokemonCheckFightOut(pokemon)) {
-                        continue;
+
+    FIGHT_TRAINER* heroTrainer = fightFloorGetGcHeroFightTrainerPtr(0);
+    if (heroTrainer != 0) {
+        Hero* hero = fightTrainer_GetHeroPtr(heroTrainer);
+        if (hero != 0) {
+            fightTrainerBackFightPokemonToTemotiPokemon(heroTrainer, 0);
+            if (fightFloorIsGcHeroWin(0, fightGetFightResultId()) == 1) {
+                if (fightFloor_GetFightKindGetExpFlag(0) == 1 && fightTrainerCheckCanGetExp(heroTrainer) == 1) {
+                    for (slot = 0; slot < 6; ++slot) {
+                        pokemon = (Pokemon*)heroGetStatus(hero, 3, slot);
+                        if (!pokemonCheckFightOut(pokemon) || pokemonIsDarkPokemon(pokemon) == 1) {
+                            continue;
+                        }
+                        fightPokemon = fightTrainerCheckTemotiPokemonFightEntry(heroTrainer, pokemon);
+                        if (fightPokemon == 0 || !fightPokemonCheckFightOut(fightPokemon) ||
+                            !fightPokemon_GetLevelUpFlag(fightPokemon)) {
+                            continue;
+                        }
+                        u16 evoItem;
+                        POKEMON_EVOLUTION_INFO info;
+                        u16 evo = pokemonEvolutionCheck(pokemon, 0, 0, &evoItem, &info);
+                        if (evo != 0) {
+                            pokemonEvolutionAll(pokemon, evo, evoItem, &info, hero, 1, 1, 0);
+                            fightMainWaitFrameEffect(10);
+                        }
                     }
-                    if (pokemonIsDarkPokemon(pokemon) == 1) {
-                        continue;
-                    }
-                    fightPokemon = fightTrainerCheckTemotiPokemonFightEntry(trainer, pokemon);
-                    if (fightPokemon == 0) {
-                        continue;
-                    }
-                    if (!fightPokemonCheckFightOut(fightPokemon)) {
-                        continue;
-                    }
-                    if (!fightPokemon_GetLevelUpFlag(fightPokemon)) {
-                        continue;
-                    }
-                    evo = pokemonEvolutionCheck(pokemon, 0, 0, &evoItem, &info);
-                    if (evo == 0) {
-                        continue;
-                    }
-                    pokemonEvolutionAll(pokemon, evo, evoItem, &info, hero, 1, 1, 0);
-                    fightMainWaitFrameEffect(10);
                 }
+                if (fightFloor_GetFightKindMonohiroiFlag(0) == 1) {
+                    heroCheckSetMonohiroiAllTemotiPokemon(hero);
+                }
+                fightFloor_GetFightKindGetInfectPokerusFlag(0);
             }
-            if (fightFloor_GetFightKindMonohiroiFlag(0) == 1) {
-                heroCheckSetMonohiroiAllTemotiPokemon(hero);
-            }
-            fightFloor_GetFightKindGetInfectPokerusFlag(0);
-        }
-        if (fightFloor_GetFightKindBackSaveDataFlag(0) == 1) {
-            save = savedataGetStatus(0, 2);
-            if (save != 0) {
-                u8 count = heroBiosGetMeetDarkPokemonCount(save);
-                heroBiosCopy(save, hero);
-                heroBiosSetMeetDarkPokemonCount(save, count);
+            if (fightFloor_GetFightKindBackSaveDataFlag(0) == 1) {
+                save = savedataGetStatus(0, 2);
+                if (save != 0) {
+                    count = heroBiosGetMeetDarkPokemonCount(save);
+                    heroBiosCopy(save, hero);
+                    heroBiosSetMeetDarkPokemonCount(save, count);
+                }
             }
         }
     }
+
     if (menuCBBios_CurrentlyWorkingToolBattle() == 1) {
-        FIGHT_TRAINER* t;
-        Hero* src;
-        u32 k;
-        s32 base;
-        u32 i;
-        FIGHT_SIDE* side;
-        for (i = 0; (u16)i < 2; i++) {
-            side = fightFloorGetValidFightSidePtr(0, i);
-            if (side == 0) {
-                continue;
-            }
-            base = (u16)i * trainerNum;
-            for (k = 0; (u16)k < trainerNum; k++) {
-                t = fightSideGetValidFightTrainerPtr(side, k);
-                if (t == 0) {
-                    continue;
-                }
-                fightTrainerBackFightPokemonToTemotiPokemon(t, 0);
-                src = menuCBBios_GetHeroImmediately(k + base);
-                if (src == 0) {
-                    continue;
-                }
-                Hero* hero2 = fightTrainer_GetHeroPtr(t);
-                if (hero2 == 0) {
-                    continue;
-                }
-                heroBiosCopy(src, hero2);
-            }
-        }
-    }
-    if ((u8)fightFloor_GetFightKind(0) == 6 || (u8)fightFloor_GetFightKind(0) == 7) {
-        FIGHT_SIDE* side;
-        Hero* dst;
-        FIGHT_TRAINER* t;
-        u32 k;
-        Hero* src;
-        u32 i;
-        for (i = 0; (u16)i < 2; i++) {
-            side = fightFloorGetValidFightSidePtr(0, i);
-            if (side == 0) {
-                continue;
-            }
-            for (k = 0; (u16)k < trainerNum; k++) {
-                t = fightSideGetValidFightTrainerPtr(side, k);
-                if (t == 0) {
-                    continue;
-                }
-                if ((u8)fightFloor_GetFightKind(0) == 6 || (u8)fightFloor_GetFightKind(0) == 7) {
-                    if (!fightTrainerIsGcHero(t)) {
-                        continue;
+        for (sideIndex = 0; sideIndex < 2; ++sideIndex) {
+            side = fightFloorGetValidFightSidePtr(0, sideIndex);
+            if (side != 0) {
+                for (trainerIndex = 0; trainerIndex < trainerNum; ++trainerIndex) {
+                    trainer = fightSideGetValidFightTrainerPtr(side, trainerIndex);
+                    if (trainer != 0) {
+                        fightTrainerBackFightPokemonToTemotiPokemon(trainer, 0);
+                        menuHero = menuCBBios_GetHeroImmediately((u8)((u32)trainerIndex + sideIndex * trainerNum));
+                        if (menuHero != 0) {
+                            Hero* trainerHero = fightTrainer_GetHeroPtr(trainer);
+                            if (trainerHero != 0) {
+                                heroBiosCopy(menuHero, trainerHero);
+                            }
+                        }
                     }
                 }
-                fightTrainerBackFightPokemonToTemotiPokemon(t, 0);
-                dst = fightGetMenuCtrlHero();
-                if (dst == 0) {
-                    continue;
-                }
-                src = fightTrainer_GetHeroPtr(t);
-                if (src == 0) {
-                    continue;
-                }
-                heroBiosCopy(dst, src);
             }
         }
     }
+
+    if ((u8)fightFloor_GetFightKind(0) == 6 || (u8)fightFloor_GetFightKind(0) == 7) {
+        for (linkSideIndex = 0; linkSideIndex < 2; ++linkSideIndex) {
+            linkSide = fightFloorGetValidFightSidePtr(0, linkSideIndex);
+            if (linkSide != 0) {
+                for (linkTrainerIndex = 0; linkTrainerIndex < trainerNum; ++linkTrainerIndex) {
+                    linkTrainer = fightSideGetValidFightTrainerPtr(linkSide, linkTrainerIndex);
+                    if (linkTrainer != 0) {
+                        if (((u8)fightFloor_GetFightKind(0) == 6 || (u8)fightFloor_GetFightKind(0) == 7) &&
+                            !fightTrainerIsGcHero(linkTrainer)) {
+                            continue;
+                        }
+                        fightTrainerBackFightPokemonToTemotiPokemon(linkTrainer, 0);
+                        linkMenuHero = fightGetMenuCtrlHero();
+                        if (linkMenuHero != 0) {
+                            Hero* trainerHero = fightTrainer_GetHeroPtr(linkTrainer);
+                            if (trainerHero != 0) {
+                                heroBiosCopy(linkMenuHero, trainerHero);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (fightEnemyTrainerWazaSeqHdl != 0) {
         WazaSequence_Free(fightEnemyTrainerWazaSeqHdl);
     }
@@ -1098,19 +1081,19 @@ u32 fightActionFlowAllFightTrainerSelectFightAction(FightAction* action) {
     FIGHT_SIDE* side;
     u32 trainerNum;
     u16 type;
-    u32 j;
-    u32 i;
+    u16 j;
+    u16 i;
     flag = dbgMenuFightGetAllFightTrainerOperateFlag();
     if (flag == 1) {
         type = fightFloor_GetFightType(0);
         trainerNum = fightFloor_GetFightTypeTrainerNum(0);
-        for (i = 0; (u16)i < 2; i++) {
+        for (i = 0; i < 2; i++) {
         retrySide:
             side = fightFloorGetValidFightSidePtr(0, i);
             if (side == 0) {
                 continue;
             }
-            for (j = 0; (u16)j < trainerNum; j++) {
+            for (j = 0; j < trainerNum; j++) {
             retryTrainer:
                 FIGHT_TRAINER* trainer = fightSideGetValidFightTrainerPtr(side, j);
                 if (trainer == 0) {
@@ -1119,7 +1102,7 @@ u32 fightActionFlowAllFightTrainerSelectFightAction(FightAction* action) {
                 if (fightMenuFightTrainerGcHeroOpenMenu(trainer, type, flag) != 0) {
                     continue;
                 }
-                if ((u16)i == 0) {
+                if (i == 0) {
                     goto retryTrainer;
                 }
                 i--;
@@ -1592,7 +1575,7 @@ s32 fightActionFlowKaisiNyuujouPokemon(FightAction* action) {
         return 0;
     }
     u8 doTrainerCount = fightSideGetDoFightTrainerCount(side);
-    for (u32 i = 0; (u16)i < trainerNum; i++) {
+    for (u16 i = 0; i < trainerNum; i++) {
         trainer = fightSideGetValidFightTrainerPtr(side, i);
         if (trainer != NULL) {
             gridSeq = (Sequence*)fightTrainer_GetSequencePtr(trainer);
@@ -1623,7 +1606,7 @@ s32 fightActionFlowKaisiNyuujouPokemon(FightAction* action) {
         }
     }
     if ((fightFloorIsNowEncountHostEnemyPokemonKime((FIGHT_FLOOR*)(NULL)) == 1) && (fightTargetIsHostSide((void*)(trainer), (u8)fightFloor_GetFightType((FIGHT_FLOOR*)(NULL))) == 0)) {
-        for (u32 i = 0; (u16)i < trainerNum; i++) {
+        for (u16 i = 0; i < trainerNum; i++) {
             for (u32 j = 0; (u16)j < fopNum; j++) {
                 FightOutPokemon* f = fightTrainerGetValidFightOutPokemonPtr(trainer, j);
                 if (f != NULL) {
@@ -1633,7 +1616,7 @@ s32 fightActionFlowKaisiNyuujouPokemon(FightAction* action) {
             }
         }
     } else if (fightFloorIsNowEncountOpeningVirtualBattle((FIGHT_FLOOR*)(NULL)) == 1) {
-        for (u32 i = 0; (u16)i < trainerNum; i++) {
+        for (u16 i = 0; i < trainerNum; i++) {
             trainer = fightSideGetValidFightTrainerPtr(side, i);
             if (trainer != NULL) {
                 for (u32 j = 0; (u16)j < fopNum; j++) {
@@ -1651,7 +1634,7 @@ s32 fightActionFlowKaisiNyuujouPokemon(FightAction* action) {
             }
         }
     } else {
-        for (u32 i = 0; (u16)i < trainerNum; i++) {
+        for (u16 i = 0; i < trainerNum; i++) {
             FIGHT_TRAINER* t = fightSideGetValidFightTrainerPtr(side, i);
             if (t != NULL && !PC_SKIP_SHOW(t)) {
                 for (u32 j = 0; (u16)j < fopNum; j++) {
@@ -1723,7 +1706,7 @@ s32 fightActionFlowKaisiNyuujouPokemon(FightAction* action) {
             }
         }
         fightMenuCloseMsg();
-        for (u32 i = 0; (u16)i < trainerNum; i++) {
+        for (u16 i = 0; i < trainerNum; i++) {
             FIGHT_TRAINER* t = fightSideGetValidFightTrainerPtr(side, i);
             if (t != NULL && !PC_SKIP_SHOW(t)) {
                 for (u32 j = 0; (u16)j < fopNum; j++) {

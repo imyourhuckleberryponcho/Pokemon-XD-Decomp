@@ -22,10 +22,10 @@ struct GSlayerCam {
 
 enum GSgfxLayerID {};
 enum GSgfxLayerType {};
-#include <game/gsgfxlayer.h>
+#include <game/gsgfxlayerinl.h>
 #include <game/ppcops.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
     void setRenderStateAndSelect(struct GSgfxVF* vf);
     void beginSurface(u16 count);
@@ -249,54 +249,14 @@ void fadeFluidDisp(GStexture* tex, f32 progress, f32 blend) {
     alpha = (enum TsE)((s32)(255.0f * interpolated.x));
     alpha = (enum TsE)((s32)((f32)alpha * (1.0f - progress)));
     spriteSetEnv(7);
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 4, 0, 0, 1, 5, 1, 1, 4));
-    if ((*(void**)&layer->dirty[0].tex[0]) != tex || (*(void**)&layer->dirty[1].tex[0]) != tex || tex->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = tex;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = tex;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->texSelect(0, tex);
+    layer->primitiveType(0x98);
     FadeFluidWork* work = &_fadeFluidWork;
     u32 stride = work->columns + 1;
     f32 xScale = work->xScale;

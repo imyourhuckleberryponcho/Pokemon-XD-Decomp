@@ -696,30 +696,11 @@ GStexture* GStextureCreate(u16 width, u16 height, s32 format, s32 tlutFormat, u8
     return tex;
 }
 
-GStexture* GStextureLoad(GStexture* tex)
+static inline void _textureApplyFilter(GStexture* tex)
 {
-    s32 i;
-    int j;
     GXTexFilter min;
+    GXTexFilter mag;
 
-#ifdef __MWERKS__
-    for (i = 0; i < tex->mipLevels; i++) {
-        tex->mipData[i] = (u8*)tex + (u32)tex->mipData[i];
-    }
-    for (j = tex->mipLevels; j < 8; j++) {
-        tex->mipData[j] = 0;
-    }
-    if (tex->tlutData != 0) {
-        tex->tlutData = (u8*)tex + (u32)tex->tlutData;
-    }
-#else
-    tex = _textureFromDisc((GStextureDisc*)tex);
-    if (tex == 0) {
-        return 0;
-    }
-#endif
-    _textureInitObjs(tex);
-    _textureApplyWrap(tex);
     switch (tex->mipFilter) {
     case 0:
         if (tex->minFilter == 2) {
@@ -743,9 +724,35 @@ GStexture* GStextureLoad(GStexture* tex)
         }
         break;
     }
-    GXInitTexObjLOD(&tex->texObj, min, (GXTexFilter)(tex->magFilter == 2 ? 1 : 0), 0.0f, (f32)(tex->mipLevels - 1), 0.0f, 0, 0,
-                    (GXAnisotropy)0);
+    mag = tex->magFilter == 2 ? GX_LINEAR : GX_NEAR;
+    GXInitTexObjLOD(&tex->texObj, min, mag, 0.0f, (f32)(tex->mipLevels - 1), 0.0f, 0, 0, (GXAnisotropy)0);
     tex->dirty = 1;
+}
+
+GStexture* GStextureLoad(GStexture* tex)
+{
+    s32 i;
+    int j;
+
+#ifdef __MWERKS__
+    for (i = 0; i < tex->mipLevels; i++) {
+        tex->mipData[i] = (u8*)tex + (u32)tex->mipData[i];
+    }
+    for (j = tex->mipLevels; j < 8; j++) {
+        tex->mipData[j] = 0;
+    }
+    if (tex->tlutData != 0) {
+        tex->tlutData = (u8*)tex + (u32)tex->tlutData;
+    }
+#else
+    tex = _textureFromDisc((GStextureDisc*)tex);
+    if (tex == 0) {
+        return 0;
+    }
+#endif
+    _textureInitObjs(tex);
+    _textureApplyWrap(tex);
+    _textureApplyFilter(tex);
     tex->dirty = 1;
     tex->memHandle = 0;
     DCStoreRange(tex->mipData[0], tex->totalSize);

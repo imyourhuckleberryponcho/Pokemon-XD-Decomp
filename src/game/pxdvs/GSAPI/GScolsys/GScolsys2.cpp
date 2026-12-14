@@ -307,12 +307,16 @@ static void _offsetCCD(CCD_FILEHEAD* head) {
 
 extern "C" {
 
-s32 GScolsys2LoadCCD(CCD_FILEHEAD* head) {
+s32 GScolsys2LoadCCD(void* resource) {
+    CCD_FILEHEAD* head;
+    CCD_FILEHEAD* ccd;
     GSCOLSYS2_FLOOR* floor;
     CCD_RECORD* src;
     GSCOLSYS2_OBJ* dst;
     u32 i;
 
+    head = (CCD_FILEHEAD*)resource;
+    ccd = (CCD_FILEHEAD*)resource;
     if (GScolsys2.cur < 0) {
         return 0;
     }
@@ -320,7 +324,7 @@ s32 GScolsys2LoadCCD(CCD_FILEHEAD* head) {
     for (int k = 0; k < 48; k++) {
         floor->attrs[k].flags &= ~1;
     }
-    _offsetCCD(head);
+    _offsetCCD(ccd);
     GScolsys2.head = head;
     if (head != 0) {
         src = head->records;

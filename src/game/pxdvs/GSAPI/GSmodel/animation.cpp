@@ -701,65 +701,112 @@ struct GSmodelAnimEndInfo {
 
 typedef void (*GSmodelAnimEndedCallback)(_GSmodel* model, GSmodelAnimEndInfo* info);
 
-static inline void modelNotifyAnimEnded(_GSmodel* model, u32 kind, s32 type, u32 index, bool part) {
-    bool loop = type == 1;
+static inline void modelNotifyAnimEnded(_GSmodel* model, u32 index, u32 kind, s32 loop, u8 part) {
     if (model->animEndedCallback != 0) {
         GSmodelAnimEndInfo info;
         info.flags = 0;
         info.flags |= kind;
-        if (loop == true) {
+        if ((u8)loop == 1) {
             info.flags |= 4;
         }
-        if (part) {
+        info.index = index;
+        if (part == 1) {
             info.flags |= 8;
         }
-        info.index = index;
         info.arg = model->animEndedCallbackArg;
         ((GSmodelAnimEndedCallback)model->animEndedCallback)(model, &info);
     }
 }
 
-static inline void modelCheckPartAnimEnded(_GSmodel* model, GSmodelPartMix* mix, u32 kind) {
-    if (mix->aobj != 0 && mix->frame >= mix->endFrame - 0.0001f && !(model->flags2 & 0x10)) {
-        if (mix->type == 0) {
-            mix->aobj = 0;
-        }
-        modelNotifyAnimEnded(model, kind, mix->type, mix->index, true);
-    }
-}
-
-static inline void modelAnimEnded(_GSmodel* model, s32 type, u32 stopFlag, u32 loopFlag, u32 kind, u32 index, bool part) {
-    switch (type) {
-    case 0:
-        model->flags &= ~stopFlag;
-        break;
-    case 1:
-        model->flags &= ~loopFlag;
-        break;
-    }
-    modelNotifyAnimEnded(model, kind, type, index, part);
-}
-
-static inline void modelAdvanceFrame(_GSmodel* model, f32* frame, f32 step, s32* type, f32* end, u32 endFlag) {
-    if (step) {
-        *frame += step;
-        switch (*type) {
-        case 0:
-            if (*frame >= *end) {
-                *frame = *end;
-                model->flags |= endFlag;
+static inline void modelCheckPartAnimsEnded(_GSmodel* model) {
+    if (model->unk21C == 1) {
+        for (s32 i = 0; i < 8; i++) {
+            if (model->partMix[i].aobj != 0 && model->partMix[i].frame >= model->partMix[i].endFrame - 0.0001f &&
+                !(model->flags2 & 0x10)) {
+                if (model->partMix[i].type == 0) {
+                    model->partMix[i].aobj = 0;
+                }
+                s32 loop = model->partMix[i].type == 1 ? 1 : 0;
+                u32 index = model->partMix[i].index;
+                modelNotifyAnimEnded(model, index, 1, loop, 1);
             }
+        }
+    }
+}
+
+static inline void modelCheckPartTexAnimsEnded(_GSmodel* model) {
+    if (model->texAnimDirty == 1) {
+        for (s32 i = 0; i < 4; i++) {
+            if (model->partMix[i + 8].aobj != 0 && model->partMix[i + 8].frame >= model->partMix[i + 8].endFrame - 0.0001f &&
+                !(model->flags2 & 0x10)) {
+                if (model->partMix[i + 8].type == 0) {
+                    model->partMix[i + 8].aobj = 0;
+                }
+                s32 loop = model->partMix[i + 8].type == 1 ? 1 : 0;
+                u32 index = model->partMix[i + 8].index;
+                modelNotifyAnimEnded(model, index, 2, loop, 1);
+            }
+        }
+    }
+}
+
+static inline void modelNotifyEndedAnims(_GSmodel* model) {
+    if (model->flags & 0x4000) {
+        u32 loopFlag;
+        u32 stopFlag;
+        u32 index;
+        s32 type;
+        if (!(model->flags & 0x80)) {
+            index = model->animIndex;
+            loopFlag = 0x4000;
+            type = model->animType;
+            stopFlag = 0x20;
+        } else {
+            index = model->blendAnimIndex;
+            loopFlag = 0x4000;
+            type = model->blendAnimType;
+            stopFlag = 0x20;
+        }
+        switch (type) {
+        case 0:
+            model->flags &= ~stopFlag;
             break;
         case 1:
-            if (*frame >= *end - 0.001f) {
-                *frame = *frame - *end;
-                if (*frame < 0.0f) {
-                    *frame = 0.0f;
-                }
-                model->flags |= endFlag;
-            }
+            model->flags &= ~loopFlag;
             break;
         }
+        s32 loop = type == 1 ? 1 : 0;
+        modelNotifyAnimEnded(model, index, 1, loop, 0);
+    }
+    if (model->flags & 0x8000) {
+        u32 loopFlag;
+        u32 stopFlag;
+        s32 type;
+        u32 index;
+#ifndef __MWERKS__
+
+
+        index = 0;
+        type = -1;
+        stopFlag = 0x40;
+        loopFlag = 0x8000;
+#endif
+        if (!(model->flags & 0x80)) {
+            index = model->texAnimIndex;
+            type = model->texAnimType;
+            stopFlag = 0x40;
+            loopFlag = 0x8000;
+        }
+        switch (type) {
+        case 0:
+            model->flags &= ~stopFlag;
+            break;
+        case 1:
+            model->flags &= ~loopFlag;
+            break;
+        }
+        s32 loop = type == 1 ? 1 : 0;
+        modelNotifyAnimEnded(model, index, 2, loop, 0);
     }
 }
 
@@ -1266,66 +1313,78 @@ void GSmodelAdvanceAnimation(_GSmodel* model, f32 dt) {
     if (model->flags & 0x100) {
         return;
     }
-    if (model->flags & 0x4000) {
-        s32 animType;
-        u32 animIndex;
-        u32 animStopFlag;
-        u32 animLoopFlag;
-
-        if (!(model->flags & 0x80)) {
-            animIndex = model->animIndex;
-            animType = model->animType;
-            animLoopFlag = 0x4000;
-            animStopFlag = 0x20;
-        } else {
-            animIndex = model->blendAnimIndex;
-            animType = model->blendAnimType;
-            animLoopFlag = 0x4000;
-            animStopFlag = 0x20;
-        }
-        modelAnimEnded(model, animType, animStopFlag, animLoopFlag, 1, animIndex, false);
-    }
-    if (model->flags & 0x8000) {
-        u32 index;
-        s32 type;
-        u32 stopFlag;
-        u32 loopFlag;
-
-#ifndef __MWERKS__
-
-
-        index = 0;
-        type = -1;
-        stopFlag = 0x40;
-        loopFlag = 0x8000;
-#endif
-        if (!(model->flags & 0x80)) {
-            index = model->texAnimIndex;
-            type = model->texAnimType;
-            stopFlag = 0x40;
-            loopFlag = 0x8000;
-        }
-        modelAnimEnded(model, type, stopFlag, loopFlag, 2, index, false);
-    }
-    if (model->unk21C == 1) {
-        for (int i = 0; i < 8; i++) {
-            modelCheckPartAnimEnded(model, &model->partMix[i], 1);
-        }
-    }
-    if (model->texAnimDirty == 1) {
-        for (int i = 0; i < 4; i++) {
-            modelCheckPartAnimEnded(model, &model->partMix[i + 8], 2);
-        }
-    }
+    modelNotifyEndedAnims(model);
+    modelCheckPartAnimsEnded(model);
+    modelCheckPartTexAnimsEnded(model);
     if (model->flags & 0x20) {
-        modelAdvanceFrame(model, &model->animFrame, model->animRate * dt, &model->animType, &model->animEndFrame, 0x4000);
+        f32 step = model->animRate * dt;
+        if (0.0f != step) {
+            model->animFrame += step;
+            switch (model->animType) {
+            case 0:
+                if (model->animFrame >= model->animEndFrame) {
+                    model->animFrame = model->animEndFrame;
+                    model->flags |= 0x4000;
+                }
+                break;
+            case 1:
+                if (model->animFrame >= model->animEndFrame - 0.001f) {
+                    model->animFrame -= model->animEndFrame;
+                    if (model->animFrame < 0.0f) {
+                        model->animFrame = 0.0f;
+                    }
+                    model->flags |= 0x4000;
+                }
+                break;
+            }
+        }
         GSboundSetAnimFrame(model->bound, model->animFrame);
         if (model->flags & 0x80) {
-            modelAdvanceFrame(model, &model->blendAnimFrame, model->blendAnimRate * dt, &model->blendAnimType, &model->blendAnimEndFrame, 0x4000);
+            step = model->blendAnimRate * dt;
+            if (0.0f != step) {
+                model->blendAnimFrame += step;
+                switch (model->blendAnimType) {
+                case 0:
+                    if (model->blendAnimFrame >= model->blendAnimEndFrame) {
+                        model->blendAnimFrame = model->blendAnimEndFrame;
+                        model->flags |= 0x4000;
+                    }
+                    break;
+                case 1:
+                    if (model->blendAnimFrame >= model->blendAnimEndFrame - 0.001f) {
+                        model->blendAnimFrame -= model->blendAnimEndFrame;
+                        if (model->blendAnimFrame < 0.0f) {
+                            model->blendAnimFrame = 0.0f;
+                        }
+                        model->flags |= 0x4000;
+                    }
+                    break;
+                }
+            }
         }
     }
     if (model->flags & 0x40) {
-        modelAdvanceFrame(model, &model->texAnimFrame, model->texAnimRate * dt, &model->texAnimType, &model->texAnimEndFrame, 0x8000);
+        f32 step = model->texAnimRate * dt;
+        if (0.0f != step) {
+            model->texAnimFrame += step;
+            switch (model->texAnimType) {
+            case 0:
+                if (model->texAnimFrame >= model->texAnimEndFrame) {
+                    model->texAnimFrame = model->texAnimEndFrame;
+                    model->flags |= 0x8000;
+                }
+                break;
+            case 1:
+                if (model->texAnimFrame >= model->texAnimEndFrame - 0.001f) {
+                    model->texAnimFrame -= model->texAnimEndFrame;
+                    if (model->texAnimFrame < 0.0f) {
+                        model->texAnimFrame = 0.0f;
+                    }
+                    model->flags |= 0x8000;
+                }
+                break;
+            }
+        }
     }
 }
 

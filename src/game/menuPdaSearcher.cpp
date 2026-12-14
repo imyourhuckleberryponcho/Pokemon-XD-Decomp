@@ -37,9 +37,10 @@ struct MenuSpriteVal2 {
 
 enum GSgfxLayerID {};
 enum GSgfxLayerType {};
-#include <game/gsgfxlayer.h>
+#include <dolphin/mtx.h>
+#include <game/gsgfxlayerinl.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
     void cunitChannelGen(u8 chan, GSgfxCunitAlpha alpha, GSgfxCunitSrc src0, GSgfxCunitSrc src1, u32 lights,
                          GSgfxLight** light, GSgfxLightType lightType, GSgfxDiffuseFunc diffuse);
@@ -233,26 +234,24 @@ static void _updateTimer(u16 id)
 
 static void _animCursor(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id)
 {
-    MenuSpriteVal2* val;
-    f32 scale;
-    u16 xs;
-    void* tex;
-    u16 ys;
-    void* spr;
-    f32 v;
-    f32 radius;
     f32 s;
-    GSgfxLayer* layer;
-    f32 angle;
+    f32 c;
     f32 t;
-    f32 tc[4][3];
-    f32 u0;
-    f32 u1;
-    f32 v0;
-    f32 v1;
+    f32 v;
+    f32 scale;
     f32 cx;
+    f32 angle;
     f32 cy;
+    f32 radius;
+    u16 xs;
+    u16 ys;
+    s32 i;
+    GSgfxLayer* layer;
+    MenuSpriteVal2* val;
+    void* tex;
+    Vec tc[4];
     GSgfxVF* vf;
+    u8 alpha;
     _updateTimer(id);
 
     t = _esaTimer[id] / 6.2831855f;
@@ -261,141 +260,61 @@ static void _animCursor(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id)
     if (v >= 255.0f) {
         v = 255.0f;
     }
-    sp->alpha = (u8)(w->alpha * (u8)(s32)v / 255);
+    sp->alpha = w->alpha * (u8)v / 255;
+
     scale = GSlerpGetLinearInterpolationFloat(_maxscale[0], _maxscale[1], t);
     layer = GSgfxLayerFindByID(winSpriteGetLayerID(w, sp));
-    spr = menuSpriteBiosGetPtr(0x2de);
-    val = menuSpriteBiosGetValPtr(spr);
+    val = menuSpriteBiosGetValPtr(menuSpriteBiosGetPtr(0x2de));
     tex = GSresGetResourceAllGroup(val->res);
     xs = GStextureGetXsize(tex);
     ys = GStextureGetYsize(tex);
-    radius = scale * (f32)(val->w / 2);
+
     angle = _startangle;
+    radius = scale * (f32)(val->w / 2);
     menuItemBiosGetPtr(w->menuID, sp->id);
-    u0 = (f32)val->x / (f32)xs;
+
     cx = (f32)(val->w / 2);
     cy = (f32)(val->h / 2);
-    u1 = (f32)(val->x + val->w) / (f32)xs;
-    v0 = (f32)val->y / (f32)ys;
-    v1 = (f32)(val->y + val->h) / (f32)ys;
-    tc[3][0] = u0;
-    tc[0][0] = u0;
-    tc[2][0] = u1;
-    tc[1][0] = u1;
-    tc[1][1] = v0;
-    tc[0][1] = v0;
-    tc[3][1] = v1;
-    tc[2][1] = v1;
+    tc[0].x = tc[3].x = (f32)val->x / (f32)xs;
+    tc[1].x = tc[2].x = (f32)(val->x + val->w) / (f32)xs;
+    tc[0].y = tc[1].y = (f32)val->y / (f32)ys;
+    tc[2].y = tc[3].y = (f32)(val->y + val->h) / (f32)ys;
 
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 0;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    layer->mark(0x40, 0x170c, 4);
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 7;
-    layer->mark(0x40, 0x170c, 8);
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    layer->mark(0x40, 0x170c, 1);
-#ifdef __MWERKS__
-    U8_AT_L(layer, 0xc70) = 1;
-    layer->mark(1, 0x16ac, 1);
+    layer->pixelMode(true, false, false);
+    layer->zCompare(false, 7);
+    layer->blendMode(1, 4, 5, true);
+    layer->tgenUnitCount(1);
     layer->tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
-    (*(u8*)&layer->hw.nChans) = 1;
-    layer->mark(4, 0x16bc, 1);
+    layer->cunitChannelCount(1);
     layer->cunitChannelGen(0, (GSgfxCunitAlpha)2, (GSgfxCunitSrc)1, (GSgfxCunitSrc)1, 0, 0, (GSgfxLightType)2,
                            (GSgfxDiffuseFunc)0);
-    U8_AT_L(layer, 0xeac) = 1;
-    layer->mark(8, 0x16cc, 1);
-    U32_AT_L(layer, 0xeb0) = 0;
-    U32_AT_L(layer, 0xeb4) = 0;
-    U32_AT_L(layer, 0xeb8) = 4;
-    layer->mark(8, 0x16d0, 1);
-    U32_AT_L(layer, 0x1170) = 0;
-    U32_AT_L(layer, 0x1174) = 0;
-    U32_AT_L(layer, 0x1178) = 0;
-    U8_AT_L(layer, 0x117c) = 1;
-    U32_AT_L(layer, 0x1180) = 0;
-    layer->mark(8, 0x16dc, 1);
-    U32_AT_L(layer, 0xf70) = 0xF;
-    U32_AT_L(layer, 0xf74) = 0xF;
-    U32_AT_L(layer, 0xf78) = 0xF;
-    U32_AT_L(layer, 0xf7c) = 8;
-    layer->mark(8, 0x16d4, 1);
-    U32_AT_L(layer, 0x12b0) = 0;
-    U32_AT_L(layer, 0x12b4) = 0;
-    U32_AT_L(layer, 0x12b8) = 0;
-    U8_AT_L(layer, 0x12bc) = 1;
-    U32_AT_L(layer, 0x12c0) = 0;
-    layer->mark(8, 0x16e0, 1);
-    U32_AT_L(layer, 0x1070) = 7;
-    U32_AT_L(layer, 0x1074) = 5;
-    U32_AT_L(layer, 0x1078) = 4;
-    U32_AT_L(layer, 0x107c) = 7;
-#else
-    (*(u8*)&layer->hw.nTexGens) = 1;
-    layer->mark(1, 0x16ac, 1);
-    layer->tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
-    (*(u8*)&layer->hw.nChans) = 1;
-    layer->mark(4, 0x16bc, 1);
-    layer->cunitChannelGen(0, (GSgfxCunitAlpha)2, (GSgfxCunitSrc)1, (GSgfxCunitSrc)1, 0, 0, (GSgfxLightType)2,
-                           (GSgfxDiffuseFunc)0);
-    (*(u8*)&layer->hw.nTevStages) = 1;
-    layer->mark(8, 0x16cc, 1);
-    (*(u32*)&layer->hw.tevOrder[0][0]) = 0;
-    (*(u32*)&layer->hw.tevOrder[0][1]) = 0;
-    (*(u32*)&layer->hw.tevOrder[0][2]) = 4;
-    layer->mark(8, 0x16d0, 1);
-    (*(u32*)&layer->hw.colorOp[0].op) = 0;
-    (*(u32*)&layer->hw.colorOp[0].bias) = 0;
-    (*(u32*)&layer->hw.colorOp[0].scale) = 0;
-    (*(u8*)&layer->hw.colorOp[0].clamp) = 1;
-    (*(u32*)&layer->hw.colorOp[0].reg) = 0;
-    layer->mark(8, 0x16dc, 1);
-    (*(u32*)&layer->hw.colorIn[0][0]) = 0xF;
-    (*(u32*)&layer->hw.colorIn[0][1]) = 0xF;
-    (*(u32*)&layer->hw.colorIn[0][2]) = 0xF;
-    (*(u32*)&layer->hw.colorIn[0][3]) = 8;
-    layer->mark(8, 0x16d4, 1);
-    (*(u32*)&layer->hw.alphaOp[0].op) = 0;
-    (*(u32*)&layer->hw.alphaOp[0].bias) = 0;
-    (*(u32*)&layer->hw.alphaOp[0].scale) = 0;
-    (*(u8*)&layer->hw.alphaOp[0].clamp) = 1;
-    (*(u32*)&layer->hw.alphaOp[0].reg) = 0;
-    layer->mark(8, 0x16e0, 1);
-    (*(u32*)&layer->hw.alphaIn[0][0]) = 7;
-    (*(u32*)&layer->hw.alphaIn[0][1]) = 5;
-    (*(u32*)&layer->hw.alphaIn[0][2]) = 4;
-    (*(u32*)&layer->hw.alphaIn[0][3]) = 7;
-#endif
-    layer->mark(8, 0x16d8, 1);
-    (*(u32*)&layer->unk1998) = 0x80;
+    layer->tunitStageCount(1);
+    layer->tunitMapping(0, 0, 0, 0);
+    layer->tunitColorOp(0, 0, 0, 0, true, 0);
+    layer->tunitColorArg(0, 0xF, 0xF, 0xF, 8);
+    layer->tunitAlphaOp(0, 0, 0, 0, true, 0);
+    layer->tunitAlphaArg(0, 7, 5, 4, 7);
+    layer->primitiveType(0x80);
     vf = GSgfxVFGetPredef(7);
-    (*(u32*)&layer->unk1998) = 0xa0;
+    layer->primitiveType(0xA0);
     layer->setRenderStateAndSelect(vf);
-    if ((*(GStexture**)&layer->dirty[0].tex[0]) != (GStexture*)tex || (*(GStexture**)&layer->dirty[1].tex[0]) != (GStexture*)tex || ((u8*)tex)[7] != 0) {
-        (*(GStexture**)&layer->dirty[0].tex[0]) = (GStexture*)tex;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(GStexture**)&layer->dirty[1].tex[0]) = (GStexture*)tex;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->texSelect(0, (GStexture*)tex);
     layer->beginSurface(4);
-    for (s32 i = 0; i < 4; i++) {
+
+    for (i = 0; i < 4; i++) {
         s = (f32)sin(angle);
-        f32 c = (f32)cos(angle);
-        f32 tu = tc[i][0];
-        f32 tv = tc[i][1];
+        c = (f32)cos(angle);
+
+        GXWGFifo.u16 = (u16)(radius * s + cx);
+        GXWGFifo.u16 = (u16)(radius * c + cy);
+        alpha = sp->alpha;
+        GXWGFifo.u8 = 255;
+        GXWGFifo.u8 = 255;
+        GXWGFifo.u8 = 255;
+        GXWGFifo.u8 = alpha;
+        GXWGFifo.f32 = tc[i].x;
+        GXWGFifo.f32 = tc[i].y;
         angle += 1.5707964f;
-        GXWGFifo.s16 = (s16)(radius * s + cx);
-        GXWGFifo.s16 = (s16)(radius * c + cy);
-        GXColor4u8(0xFF, 0xFF, 0xFF, sp->alpha);
-        GXTexCoord2f32(tu, tv);
     }
     layer->endSurface();
 }

@@ -401,6 +401,17 @@ static u8 _expRecover(Pokemon* pokemon, u32 addExp) {
 
 extern "C++" {
 #pragma push
+static inline void _reliveWaitWaza(WazaSequence* waza) {
+    f32 t = 0.0f;
+    while (WazaSequence_IsActive(waza)) {
+        GSthreadSwitch();
+        t += timeGetLastFrameSec();
+        if (t > 4.0f) {
+            break;
+        }
+    }
+}
+
 static inline void reliveShowPokemon(Pokemon* pokemon) {
     Sequence* seq;
     loadSequence(&seq, pokemon, &noWazaSeqTbl, 1);
@@ -413,14 +424,7 @@ static inline void reliveShowPokemon(Pokemon* pokemon) {
         if (pokemon->getPokemonDataId() == 0x15C) {
             Sequence_DoAnimation(seq, menuModelGetPokemonAnimationIndexByPointer(pokemon));
         }
-        f32 t = 0.0f;
-        while (WazaSequence_IsActive(waza)) {
-            GSthreadSwitch();
-            t += timeGetLastFrameSec();
-            if (t > 4.0f) {
-                break;
-            }
-        }
+        _reliveWaitWaza(waza);
         WazaSequence_Free(waza);
     }
     if (pokemon->getPokemonDataId() == 0x15C) {
@@ -445,14 +449,7 @@ static inline bool reliveStartNormal(Pokemon* pokemon) {
                 if (pokemon->getPokemonDataId() == 0x15C) {
                     Sequence_DoAnimation(seq0, menuModelGetPokemonAnimationIndexByPointer(pokemon));
                 }
-                f32 t = 0.0f;
-                while (WazaSequence_IsActive(waza)) {
-                    GSthreadSwitch();
-                    t += timeGetLastFrameSec();
-                    if (t > 4.0f) {
-                        break;
-                    }
-                }
+                _reliveWaitWaza(waza);
                 WazaSequence_Free(waza);
             }
         }

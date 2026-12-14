@@ -2072,7 +2072,6 @@ static void _particleUpdateAttachment(_GSparticleGen* p0) {
 }
 
 extern "C++" {
-#pragma optimize_for_size on
 static inline GScamera* _genGetCamera(_GSparticleGen* gen) {
     _GSparticleGenData* data = gen->data;
     if (data == NULL) {
@@ -2191,7 +2190,6 @@ static void _particlePreUpdate(float frames) {
     GSgfxPerfbarCPUEntry(perf);
 }
 
-#pragma optimize_for_size reset
 }
 
 extern "C++" {

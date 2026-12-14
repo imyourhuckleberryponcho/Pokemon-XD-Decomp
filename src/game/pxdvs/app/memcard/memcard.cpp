@@ -148,7 +148,7 @@ static u8 _memcardStatusBuf[0x210] __attribute__((aligned(8)));
 static u16 _memcard_encrypt_key[4];
 static u8 _memcardInitializeFlag;
 static u8 _memcard_new_saveDataCrateFlag;
-static MemcardStatus* _memcardStatusPtr;
+static volatile MemcardStatus* _memcardStatusPtr;
 static u8 _memcard_anySaveOFF_Flag;
 static u8 _memcard_gba2mode;
 static void _memcardJobMain(u32, u32);
@@ -774,21 +774,22 @@ static inline bool _memcardHeaderValid(u8* h)
 
 static inline void _memcardDecryptHeader(u8* pack)
 {
+    u16* data = (u16*)(pack + 8);
+    int size = (0x200 - 8) / sizeof(u16);
+    int j;
     int i;
-    int k;
-    int n = 4;
-    int off = 8;
-    int cnt = 0x3E;
-    u16* d = (u16*)(pack + 8);
-    _memcard_encrypt_key[0] = *(u16*)(pack + 8);
-    _memcard_encrypt_key[1] = *(u16*)(pack + 10);
-    _memcard_encrypt_key[2] = *(u16*)(pack + 12);
-    _memcard_encrypt_key[3] = *(u16*)(pack + 14);
-    for (i = 4; i < 0xFC; i += 4) {
-        for (k = 0; k < 4; k++) {
-            d[i + k] -= _memcard_encrypt_key[k];
+
+    for (i = 0; i < 4; i++) {
+        _memcard_encrypt_key[i] = data[i];
+    }
+    for (i = 4; i < size; i += 4) {
+        u16* key = _memcard_encrypt_key;
+        for (j = 0; j < 4; j++) {
+            u16 k = key[j];
+            k = data[i + j] - k;
+            data[i + j] = k;
         }
-        _memcardKeyStep(_memcard_encrypt_key);
+        _memcardKeyStep(key);
     }
 }
 
@@ -1105,7 +1106,7 @@ static inline u8 _memcardIsOwnFile(s32 result, CARDStat* stat) {
 }
 
 static inline s32 _memcardSearchFile(void) {
-    CARDFileInfo* info = &_memcardStatusPtr->fileInfo;
+    CARDFileInfo* info = &((MemcardStatus*)_memcardStatusPtr)->fileInfo;
     s32 chan = _memcardStatusPtr->arg14;
     s32 result;
     s32 i;
@@ -1353,35 +1354,46 @@ u32 fn_801CC508() {
 }
 static s32 _memcardExamineHeader()
 {
-    s32 bestCount = 0;
-    s32 best = -1;
-    s32 i;
+    u8* h;
     s32 off = 0x28000;
-    for (i = 0; i < 2; i++, off += 0x200) {
-        u8 ok = 0;
-        u8* h = (u8*)_memcardStatusPtr->buf50 + off;
-        if (h[0] == 1 && h[1] == 1 && h[2] == 1) {
-            ok = 1;
-        }
-        if (ok == 0) {
-            _memcardStatusPtr->msgType = 0x13;
+    u8* pack;
+    MemcardStatus* status;
+    u64 myId;
+    u64 saveId;
+    s32 bestCount = 0;
+    s32 count;
+    s32 i;
+    s32 best = -1;
+
+    for (i = 0; i < 2; i++) {
+        bool ok;
+
+        status = (MemcardStatus*)_memcardStatusPtr;
+        h = (u8*)status->buf50 + off;
+        ok = h[0] == 1 && h[1] == 1 && h[2] == 1;
+        if (!ok) {
+            status->msgType = 0x13;
             return 0x2B;
         }
-        if (*(s32*)(h + 4) > bestCount) {
-            bestCount = *(s32*)(h + 4);
+        count = *(s32*)(h + 4);
+        if (count > bestCount) {
+            bestCount = count;
             best = i;
-            if (*(s32*)(h + 4) > _memcardStatusPtr->f30) {
-                _memcardStatusPtr->f30 = *(s32*)(h + 4);
+            if (count > status->f30) {
+                status->f30 = count;
             }
         }
+        off += 0x200;
     }
     _memcardStatusPtr->f20 = best;
+
     switch (_memcardStatusPtr->kind) {
     case 10:
     case 11:
         _memcardDuplicateSaveData_multi((u8*)_memcardStatusPtr->buf50 + 8);
         _memcardStatusPtr->f2c = _memcardStatusPtr->f30;
         return 0x25;
+
     case 1:
     case 2:
     case 3:
@@ -1392,10 +1404,10 @@ static s32 _memcardExamineHeader()
         if (best == -1) {
             if (_memcardStatusPtr->f30 > 0) {
                 switch (_memcardStatusPtr->kind) {
-                case 3:
-                    break;
                 case 9:
                     return 0xB;
+                case 3:
+                    break;
                 default:
                     _memcardStatusPtr->msgType = 0x11;
                     return 0x2B;
@@ -1411,45 +1423,53 @@ static s32 _memcardExamineHeader()
                     return 0x11;
                 }
                 return 0x2C;
+            default:
+                memset(_memcardStatusPtr->buf50, 0, 0x28000);
+                u8* image = (u8*)_memcardStatusPtr->buf50 + 8;
+                _memcard_new_saveDataCrateFlag = 0;
+                _memcardDuplicateSaveData_multi(image);
+                _memcard_new_saveDataCrateFlag = 1;
+                _memcardStatusPtr->f2c = 0;
+                _memcardStatusPtr->f20 = -1;
+                return 0x24;
             }
-            memset(_memcardStatusPtr->buf50, 0, 0x28000);
-            _memcard_new_saveDataCrateFlag = 0;
-            _memcardDuplicateSaveData_multi((u8*)_memcardStatusPtr->buf50 + 8);
-            _memcard_new_saveDataCrateFlag = 1;
-            _memcardStatusPtr->f2c = 0;
-            _memcardStatusPtr->f20 = -1;
-            return 0x24;
-        } else {
-            return 0x20;
         }
-        break;
+        return 0x20;
+
     case 4:
     case 6:
     case 8:
-        if (best != -1 && bestCount <= _memcardStatusPtr->f2c) {
-            u8* pack = (u8*)_memcardStatusPtr->buf50 + 0x30000 - 0x8000 + (best << 9);
-            u64 myId;
-            u64 saveId;
-            myId = gamedatasaveBiosGetMemcardID(gamedatasaveBiosGetPtr(savedataGetStatus(0, 1)));
-            _memcardDecryptHeader(pack);
-            if (pack + 8 == 0) {
-                saveId = gamedatasaveBiosGetMemcardID(gamedatasaveBiosGetPtr(savedataGetStatus(pack + 8, 1)));
-            } else {
-                saveId = gamedatasaveBiosGetMemcardID((GamedataSave*)((u8*)_memcardGetMultiSaveDataToSTRUCT(pack + 8, 1) + 8));
-            }
-            if (myId == saveId) {
-                if (_memcardStatusPtr->kind == 6) {
-                    _memcardStatusPtr->f20 = best;
-                    return 0x20;
-                }
-                _memcardDuplicateSaveData_multi((u8*)_memcardStatusPtr->buf50 + 8);
-                return 0x25;
-            }
+        if (best == -1) {
+            break;
         }
-    default:
-        _memcardStatusPtr->msgType = 0x13;
-        return 0x2B;
+        if (bestCount > _memcardStatusPtr->f2c) {
+            break;
+        }
+        pack = best * 0x200 + 0x28000 + (u8*)_memcardStatusPtr->buf50;
+        myId = gamedatasaveBiosGetMemcardID(gamedatasaveBiosGetPtr(savedataGetStatus(0, 1)));
+        _memcardDecryptHeader(pack);
+        if (pack + 8 == 0) {
+            saveId = gamedatasaveBiosGetMemcardID(gamedatasaveBiosGetPtr(savedataGetStatus(pack + 8, 1)));
+        } else {
+            saveId = gamedatasaveBiosGetMemcardID((GamedataSave*)((u8*)_memcardGetMultiSaveDataToSTRUCT(pack + 8, 1) + 8));
+        }
+        if (myId != saveId) {
+            break;
+        }
+        if (_memcardStatusPtr->kind == 6) {
+            _memcardStatusPtr->f20 = best;
+            return 0x20;
+        }
+        _memcardDuplicateSaveData_multi((u8*)_memcardStatusPtr->buf50 + 8);
+        return 0x25;
+
+    case 0:
+    case 12:
+        break;
     }
+
+    _memcardStatusPtr->msgType = 0x13;
+    return 0x2B;
 }
 
 static s32 _memcardExamineDataPack()
@@ -1464,9 +1484,12 @@ static s32 _memcardExamineDataPack()
     }
     if (ok) {
         if (_memcardStatusPtr->kind != 3) {
+            s32 counter;
+
             _memcardStatusPtr->f2c = *(s32*)(pack + 4);
-            if (_memcardStatusPtr->f30 > _memcardStatusPtr->f2c) {
-                _memcardStatusPtr->f2c = _memcardStatusPtr->f30;
+            counter = _memcardStatusPtr->f30;
+            if (counter > _memcardStatusPtr->f2c) {
+                _memcardStatusPtr->f2c = counter;
                 _memcardStatusPtr->msgType = 5;
                 switch (_memcardStatusPtr->kind) {
                 case 1:
@@ -1496,9 +1519,10 @@ static s32 _memcardExamineDataPack()
             return 0x24;
         }
     }
-    s32 rf_t = _memcardStatusPtr->f20;
-    s32 idx = rf_t;
-    ((_MemcardSector*)((u8*)_memcardStatusPtr->buf50 + 0x28004))[idx].v = 0;
+    s32 slot = ((MemcardStatus*)_memcardStatusPtr)->f20;
+    _MemcardSector* header = (_MemcardSector*)(slot * 0x200 + 0x28004 + (u8*)_memcardStatusPtr->buf50);
+
+    header->v = 0;
     return 0x1f;
 }
 
@@ -1809,12 +1833,12 @@ static inline s32 _memcardCheckLastWrite(void)
         _memcardStatusPtr->writeTicks--;
         if (_memcardStatusPtr->f3d == 0) {
             if (gbaCommandIsConnected(2) == 0) {
-                CARDCancel(&_memcardStatusPtr->fileInfo);
+                CARDCancel(&((MemcardStatus*)_memcardStatusPtr)->fileInfo);
                 return 0x2B;
             }
             if ((s32)_memcardStatusPtr->writeTicks < 3) {
                 if (gbaCommandChangePokemonEnd(2) != 0) {
-                    CARDCancel(&_memcardStatusPtr->fileInfo);
+                    CARDCancel(&((MemcardStatus*)_memcardStatusPtr)->fileInfo);
                     return 0x2B;
                 }
                 _memcardStatusPtr->f3d = 1;
@@ -1841,7 +1865,7 @@ static inline s32 _memcardEndAccess(void)
 
     if (_memcardStatusPtr->f3e != 0) {
         CARDGetSerialNo(_memcardStatusPtr->arg14, &serial);
-        CARDClose(&_memcardStatusPtr->fileInfo);
+        CARDClose(&((MemcardStatus*)_memcardStatusPtr)->fileInfo);
         _memcardStatusPtr->f3e = 0;
     }
     CARDUnmount(_memcardStatusPtr->arg14);
@@ -1939,8 +1963,8 @@ static void _memcardJobMain(u32, u32)
             break;
 
         case 1:
-            status = CARDProbeEx(_memcardStatusPtr->arg14, &_memcardStatusPtr->sectorSize,
-                                 &_memcardStatusPtr->memSize);
+            status = CARDProbeEx(_memcardStatusPtr->arg14, &((MemcardStatus*)_memcardStatusPtr)->sectorSize,
+                                 &((MemcardStatus*)_memcardStatusPtr)->memSize);
             _memcardSetRequestResult(status);
             switch (status) {
             case -1:
@@ -2109,12 +2133,12 @@ static void _memcardJobMain(u32, u32)
             switch (pokecoloGetCountryCode()) {
             case 0:
                 created = CARDCreateAsync(_memcardStatusPtr->arg14, "PokemonXD", 0x56000,
-                                          &_memcardStatusPtr->fileInfo, NULL);
+                                          &((MemcardStatus*)_memcardStatusPtr)->fileInfo, NULL);
                 break;
             case 1:
             case 2:
                 created = CARDCreateAsync(_memcardStatusPtr->arg14, "PokemonXD", 0x56000,
-                                          &_memcardStatusPtr->fileInfo, NULL);
+                                          &((MemcardStatus*)_memcardStatusPtr)->fileInfo, NULL);
                 break;
             }
             _memcardSetRequestResult(created);
@@ -2173,11 +2197,14 @@ static void _memcardJobMain(u32, u32)
             _memcardStatusPtr->state = fn_801CC508();
             break;
 
-        case 18:
-            _memcardSetRequestResult(CARDWriteAsync(&_memcardStatusPtr->fileInfo, _memcardStatusPtr->buf50,
-                                                    _memcardStatusPtr->f40 != 0 ? 0x4000 : 0x6000, 0, NULL));
+        case 18: {
+            u8 shortHeader = _memcardStatusPtr->f40;
+            CARDFileInfo* fileInfo = (CARDFileInfo*)&_memcardStatusPtr->fileInfo;
+            void* image = _memcardStatusPtr->buf50;
+            _memcardSetRequestResult(CARDWriteAsync(fileInfo, image, shortHeader != 0 ? 0x4000 : 0x6000, 0, NULL));
             _memcardStatusPtr->state = 19;
             break;
+        }
 
         case 19:
             result = _memcardPollResult();
@@ -2213,11 +2240,13 @@ static void _memcardJobMain(u32, u32)
             break;
         }
 
-        case 21:
-            _memcardSetRequestResult(CARDWriteAsync(&_memcardStatusPtr->fileInfo, _memcardStatusPtr->buf50, 0x2000,
-                                                    _memcardSaveOffset(_memcardStatusPtr->f20), NULL));
+        case 21: {
+            MemcardStatus* status = (MemcardStatus*)_memcardStatusPtr;
+            s32 offset = _memcardSaveOffset(status->f20);
+            _memcardSetRequestResult(CARDWriteAsync(&status->fileInfo, status->buf50, 0x2000, offset, NULL));
             _memcardStatusPtr->state = 22;
             break;
+        }
 
         case 22:
             result = _memcardPollResult();
@@ -2244,7 +2273,7 @@ static void _memcardJobMain(u32, u32)
             s32 i;
 
             result = CARDGetStatus(_memcardStatusPtr->arg14, _memcardStatusPtr->fileInfo.fileNo,
-                                   &_memcardStatusPtr->stat);
+                                   &((MemcardStatus*)_memcardStatusPtr)->stat);
             if (result == 0) {
                 CARDSetCommentAddress(&_memcardStatusPtr->stat, 0);
                 CARDSetIconAddress(&_memcardStatusPtr->stat, 0x40);
@@ -2256,7 +2285,7 @@ static void _memcardJobMain(u32, u32)
                 }
                 _memcardSetRequestResult(CARDSetStatusAsync(_memcardStatusPtr->arg14,
                                                             _memcardStatusPtr->fileInfo.fileNo,
-                                                            &_memcardStatusPtr->stat, NULL));
+                                                            &((MemcardStatus*)_memcardStatusPtr)->stat, NULL));
                 next = 24;
             } else {
                 _memcardStatusPtr->msgType = result;
@@ -2297,7 +2326,7 @@ static void _memcardJobMain(u32, u32)
             break;
 
         case 26:
-            _memcardSetRequestResult(CARDReadAsync(&_memcardStatusPtr->fileInfo, _memcardStatusPtr->buf50, 0x4000, 0,
+            _memcardSetRequestResult(CARDReadAsync(&((MemcardStatus*)_memcardStatusPtr)->fileInfo, _memcardStatusPtr->buf50, 0x4000, 0,
                                                    NULL));
             _memcardStatusPtr->state = 27;
             break;
@@ -2310,13 +2339,15 @@ static void _memcardJobMain(u32, u32)
             _memcardStatusPtr->state = _memcardBeginHeaderRead();
             break;
 
-        case 29:
-            _memcardSetRequestResult(CARDReadAsync(&_memcardStatusPtr->fileInfo,
-                                                   (u8*)_memcardStatusPtr->buf50 +
-                                                       (_memcardStatusPtr->f20 * 0x200 + 0x28000),
-                                                   0x200, _memcardSaveOffset(_memcardStatusPtr->f20), NULL));
+        case 29: {
+            MemcardStatus* status = (MemcardStatus*)_memcardStatusPtr;
+            s32 slot;
+            s32 offset = (slot = status->f20) * 0x28000 + 0x6000;
+            _memcardSetRequestResult(CARDReadAsync(&status->fileInfo, (u8*)status->buf50 + (slot * 0x200 + 0x28000), 0x200,
+                                                   offset, NULL));
             _memcardStatusPtr->state = 30;
             break;
+        }
 
         case 30:
             result = _memcardPollResult();
@@ -2347,11 +2378,13 @@ static void _memcardJobMain(u32, u32)
             _memcardStatusPtr->state = 33;
             break;
 
-        case 33:
-            _memcardSetRequestResult(CARDReadAsync(&_memcardStatusPtr->fileInfo, _memcardStatusPtr->buf50, 0x28000,
-                                                   _memcardSaveOffset(_memcardStatusPtr->f20), NULL));
+        case 33: {
+            MemcardStatus* status = (MemcardStatus*)_memcardStatusPtr;
+            s32 offset = _memcardSaveOffset(status->f20);
+            _memcardSetRequestResult(CARDReadAsync(&status->fileInfo, status->buf50, 0x28000, offset, NULL));
             _memcardStatusPtr->state = 34;
             break;
+        }
 
         case 34:
             result = _memcardPollResult();
@@ -2386,8 +2419,9 @@ static void _memcardJobMain(u32, u32)
             s32 length = _memcardStatusPtr->kind == 8 ? 0x26000 : 0x28000;
 
             GSgfxResetDisable();
-            _memcardSetRequestResult(CARDWriteAsync(&_memcardStatusPtr->fileInfo, _memcardStatusPtr->buf50, length,
-                                                    _memcardSaveOffset(_memcardStatusPtr->f20), NULL));
+            s32 offset = _memcardSaveOffset(_memcardStatusPtr->f20);
+            _memcardSetRequestResult(CARDWriteAsync((CARDFileInfo*)&_memcardStatusPtr->fileInfo, _memcardStatusPtr->buf50,
+                                                    length, offset, NULL));
             _memcardStatusPtr->writeTicks = 0;
             _memcardStatusPtr->state = 0x27;
             break;
@@ -2412,9 +2446,10 @@ static void _memcardJobMain(u32, u32)
             if (gbaCommandIsConnected(2) == 0) {
                 next = 0x2B;
             } else {
-                _memcardSetRequestResult(CARDWriteAsync(&_memcardStatusPtr->fileInfo,
-                                                        (u8*)_memcardStatusPtr->buf50 + 0x26000, 0x2000,
-                                                        _memcardSaveOffset(_memcardStatusPtr->f20) + 0x26000,
+                s32 offset = _memcardStatusPtr->f20 * 0x28000 + 0x6000;
+
+                _memcardSetRequestResult(CARDWriteAsync((CARDFileInfo*)&_memcardStatusPtr->fileInfo,
+                                                        (u8*)_memcardStatusPtr->buf50 + 0x26000, 0x2000, offset + 0x26000,
                                                         NULL));
                 _memcardStatusPtr->writeTicks /= 19;
                 _memcardStatusPtr->writeTicks++;
@@ -2498,8 +2533,8 @@ static void _memcard_Encryption(void* data)
         u16* encKey = _memcard_encrypt_key;
         for (j = 0; j < 4; j++) {
             u16 k = encKey[j];
-            k = d[i + j] + k;
-            d[i + j] = k;
+            s32 word = d[i + j];
+            d[i + j] = word + k;
         }
         _memcardKeyStep(encKey);
     }

@@ -93,37 +93,32 @@ static inline bool checkSegTri(GSvec* start, GSvec* end, GSvec* tri, GSvec* norm
     return true;
 }
 
-static inline int checkMeshArray(bool* hits, GSvec* start, GSvec* ends, u32 num, ColMesh* mesh, GSmtx mtx, GSmtx rot,
-                                  GSvec* normal, GSvec* verts) {
+extern "C" {
+
+static inline int getMdlSunArray(bool* hits, GSvec* start, GSvec* ends, u32 num, ColMesh* mesh, GSmtx mtx, GSmtx rot) {
+    GSvec verts[3];
+    GSvec normal;
+    ColTri* tri;
     u32 j;
-    ColTri* tri = mesh->tris;
-    int result = 0;
+    s32 k;
+    int result;
+
+    result = 0;
+    tri = mesh->tris;
     for (j = 0; j < mesh->numTris; j++, tri++) {
-        int k;
-        int res;
-        PSMTXMultVec(rot, GC_VEC3P(GSvec, &tri->normal), normal);
+        PSMTXMultVec(rot, GC_VEC3P(GSvec, &tri->normal), &normal);
         for (k = 0; k < 3; k++) {
             PSMTXMultVec(mtx, GC_VEC3P(GSvec, &tri->v[k]), &verts[k]);
         }
-        res = getCpSegPolyArray(hits, start, ends, num, verts, normal);
+        int res = getCpSegPolyArray(hits, start, ends, num, verts, &normal);
         if (res < 0) {
-            return -1;
-        }
-        if (res > 0) {
+            result = -1;
+            break;
+        } else if (res > 0) {
             result = 1;
         }
     }
     return result;
-}
-
-extern "C" {
-
-static inline ColMesh * colObjMesh(ColObj * p) { return p->mesh; }
-
-static inline int getMdlSunArray(bool* hits, GSvec* start, GSvec* ends, u32 num, ColMesh* mesh, GSmtx mtx, GSmtx rot) {
-    GSvec normal;
-    GSvec verts[3];
-    return checkMeshArray(hits, start, ends, num, mesh, mtx, rot, &normal, verts);
 }
 
 static inline bool getSunArrayList(bool* hits, GSvec* start, GSvec* ends, u32 num) {
@@ -135,7 +130,6 @@ static inline bool getSunArrayList(bool* hits, GSvec* start, GSvec* ends, u32 nu
     GSmtx mtx;
     GSmtx rot;
     bool enable;
-    int result;
 
     found = false;
     head = GScolsys2GetCCDFileHead();
@@ -145,18 +139,17 @@ static inline bool getSunArrayList(bool* hits, GSvec* start, GSvec* ends, u32 nu
         if (!enable) {
             continue;
         }
-        mesh = colObjMesh(obj);
+        mesh = obj->mesh;
         if (mesh == NULL) {
             continue;
         }
         GScolsys2GetObjMatrix(mtx, i);
         GScolsys2GetObjRotMatrix(rot, i);
-        result = getMdlSunArray(hits, start, ends, num, mesh, mtx, rot);
+        int result = getMdlSunArray(hits, start, ends, num, mesh, mtx, rot);
         if (result < 0) {
             found = true;
             break;
-        }
-        if (result > 0) {
+        } else if (result > 0) {
             found = true;
         }
     }

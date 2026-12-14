@@ -152,7 +152,7 @@ char* heroBiosGetNamePtr(void*);
 u32 heroBiosGetRnd(void*);
 s32 GScharCmp(const char*, const char*);
 char* GSmsgGetGSchar(u32);
-s32 zokuseiBiosGetSpriteID(u16);
+u16 zokuseiBiosGetSpriteID(u16);
 u16 windowGetKeyTrg(void);
 u32 windowGetKeyRepeat(void);
 void menuPlaySe(s32, s32);
@@ -163,7 +163,7 @@ void* windowSearchID(s32);
 void msgctrlSetValue(s32, GCuptr);
 s32 winSpriteGetLayerID(tagWINDOW_WORK*, tagSPRITE_WORK*);
 void GSmsgPrintRect(s32, s32, s32, s32, s32, u32, s32);
-void windowDrawSprite(s16, s16, tagWINDOW_WORK*, s32, s32, s32);
+void windowDrawSprite(s16, s16, tagWINDOW_WORK*, u16, s32, s32);
 u32 getRibbonCnt(void);
 s32 getRibbonMsgID(s32);
 u8 exribbonGetNo(s32);
@@ -176,7 +176,7 @@ u8 menuModelCheck(MENU_MODEL*, s32);
 void menuModelRender(MENU_MODEL*);
 void menuModelSetAngle(MENU_MODEL*, f32*);
 void menuModelSetSize(MENU_MODEL*, PCARG(s16, s32), PCARG(s16, s32), PCARG(s16, s32), PCARG(s16, s32));
-s32 menuPokemonGetJoutaiSpriteID(Pokemon*, s32);
+PCRET(u16) menuPokemonGetJoutaiSpriteID(Pokemon*, u8);
 u8 menuSubGetPokemonSexForDisp(Pokemon*);
 u8 pokemonBiosGetCatchBallId(Pokemon*);
 u8 pokemonCheckRare(Pokemon*);
@@ -867,7 +867,7 @@ void menuPokemonStatusButton(tagWINDOW_WORK* win) {
 }
 }
 
-static s32 _menuPokemonStatusGetZokuseiSpriteID(u16 id) {
+static u16 _menuPokemonStatusGetZokuseiSpriteID(u16 id) {
     return zokuseiBiosGetSpriteID(id);
 }
 
@@ -1034,7 +1034,7 @@ void menuPokemonStatusDrawTitle(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
     }
     case 0x804: {
         u8 v = pokemonGetStatus(pk, 0, 0xB5, 0);
-        s32 id;
+        u16 id;
         if (v & 0xF) {
             id = 0x84;
         } else if (v != 0) {
@@ -1046,14 +1046,14 @@ void menuPokemonStatusDrawTitle(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
         break;
     }
     case 0x805: {
-        name = menuPokemonGetJoutaiSpriteID(pk, 1);
-        windowDrawSprite(0, 0, win, name, 0, winSpriteGetLayerID(win, sprite));
+        u16 joutai = menuPokemonGetJoutaiSpriteID(pk, 1);
+        windowDrawSprite(0, 0, win, joutai, 0, winSpriteGetLayerID(win, sprite));
         break;
     }
     case 0x25D: {
-        u16 item = pokemonGetSoubiItemDataId(pk);
-        if (item != 0) {
-            msgctrlSetValue(0x2D, item);
+        name = (u16)pokemonGetSoubiItemDataId(pk);
+        if (name != 0) {
+            msgctrlSetValue(0x2D, name);
             GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x3AE7);
         } else {
             msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(0x3C1A));
@@ -1551,12 +1551,39 @@ static s32 NotDarkWaza(s32 id) {
     return 0;
 }
 
+static inline u16 _menuPokemonStatusGetSlotWaza(Pokemon* pk, u16 idx) {
+    return _menuPokemonStatusGetWazaDataID(pk, idx);
+}
+
+static inline u32 _menuPokemonStatusGetWazaIcon(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite, Pokemon* pk, u16 idx) {
+    u16 waza = _menuPokemonStatusGetSlotWaza(pk, idx);
+    u32 icon;
+    switch (NotDarkWaza(waza)) {
+    case 0:
+        return 0;
+    case 0x176:
+        return XG(0x7B, 0);
+    default:
+        break;
+    }
+    icon = _menuPokemonStatusGetZokuseiSpriteID((u16)wazaGetStatus(0, waza, 3, 0));
+    if (_menuStatus.dark[idx] != 0 && idx != 0) {
+        windowDrawSprite(7, 0x14, win, 0xF8, 0, winSpriteGetLayerID(win, sprite));
+        pk->getDarkPokemon()->setWazaNew((u8)(idx - 1), true);
+    }
+    return icon;
+}
+
 extern "C" {
 void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+    s32 color;
     Pokemon* pk = _menuStatus.pokemon;
+    s16 half;
+    u16 waza;
     u16 idx;
+    u16 wid;
+    u32 msg = 0;
     s32 n = 0;
-    u32 color;
     if (!pk) {
         return;
     }
@@ -1586,13 +1613,12 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
             }
             break;
         }
-        break;
+        return;
     case 0x200:
     case 0x201:
     case 0x202:
     case 0x203:
-    case 0x204: {
-        u16 waza;
+    case 0x204:
         if (_menuStatus.sel == 0) {
             if (sprite->itemId == 0x204) {
                 return;
@@ -1633,36 +1659,17 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
                 break;
             }
         }
-        waza = _menuPokemonStatusGetWazaDataID(pk, idx);
-        switch (NotDarkWaza(waza)) {
-        case 0:
-            waza = 0;
-            break;
-        case 0x176:
-            waza = XG(0x7B, 0);
-            break;
-        default:
-            waza = _menuPokemonStatusGetZokuseiSpriteID((u16)wazaGetStatus(0, waza, 3, 0));
-            if (_menuStatus.dark[idx] != 0) {
-                if (idx != 0) {
-                    windowDrawSprite(7, 0x14, win, 0xF8, 0, winSpriteGetLayerID(win, sprite));
-                    pk->getDarkPokemon()->setWazaNew((u8)(idx - 1), true);
-                }
-            }
-            break;
+        msg = _menuPokemonStatusGetWazaIcon(win, sprite, pk, idx);
+        if (msg == 0) {
+            return;
         }
-        if (waza != 0) {
-            windowDrawSprite(0, 0, win, waza, 0, winSpriteGetLayerID(win, sprite));
-        }
-        break;
-    }
+        windowDrawSprite(0, 0, win, (u16)msg, 0, winSpriteGetLayerID(win, sprite));
+        return;
     case 0x24F:
     case 0x250:
     case 0x251:
     case 0x252:
-    case 0x253: {
-        u16 idx;
-        u16 waza;
+    case 0x253:
         if (_menuStatus.sel == 0) {
             if (sprite->itemId == 0x253) {
                 return;
@@ -1700,7 +1707,7 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
                 break;
             }
         }
-        waza = _menuPokemonStatusGetWazaDataID(pk, idx);
+        waza = _menuPokemonStatusGetSlotWaza(pk, idx);
         if (waza == 0) {
             GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x3AF4);
             return;
@@ -1713,16 +1720,12 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
             msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(name));
             GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4277);
         }
-        break;
-    }
+        return;
     case 0x254:
     case 0x255:
     case 0x256:
     case 0x257:
-    case 0x258: {
-        u16 idx;
-        u16 waza;
-        s16 half;
+    case 0x258:
         if (_menuStatus.sel == 0) {
             if (sprite->itemId == 0x258) {
                 return;
@@ -1760,38 +1763,48 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
                 break;
             }
         }
-        waza = _menuPokemonStatusGetWazaDataID(pk, idx);
-        half = (sprite->w - (s16)(GSmsgGetRect(0x3AE8) >> 16)) / 2;
+        waza = _menuPokemonStatusGetSlotWaza(pk, idx);
+        half = (s16)((sprite->w - (s16)(GSmsgGetRect(0x3AE8) >> 16)) / 2);
         GSmsgPrint2(winSpriteGetLayerID(win, sprite), half, 0, color, 0x3AE8);
-        switch (NotDarkWaza(waza)) {
+        msg = NotDarkWaza(waza);
+        switch (msg) {
         case 0:
             GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, half, sprite->h, color, 0x3AF5);
             GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x3AF5);
-            break;
+            return;
         case 0x176:
             GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, half, sprite->h, color, 0x3AD1);
             GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x3AD1);
-            break;
+            return;
         default:
-            msgctrlSetValue(0x34, idx == 4 ? wazaGetStatus(0, waza, 2, 0) : pokemonGetStatus(pk, 0, 0x80, idx));
-            GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, half, sprite->h, color, 0x427B);
-            msgctrlSetValue(0x34, idx == 4 ? wazaGetStatus(0, waza, 2, 0) : (u8)pokemonWazaGetMaxPP(pk, idx));
-            GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x427B);
             break;
         }
-        break;
-    }
-    case 0x24C: {
+        if (idx == 4) {
+            msg = wazaGetStatus(0, waza, 2, 0);
+        } else {
+            msg = pokemonGetStatus(pk, 0, 0x80, idx);
+        }
+        msgctrlSetValue(0x34, msg);
+        GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, half, sprite->h, color, 0x427B);
+        if (idx == 4) {
+            msg = wazaGetStatus(0, waza, 2, 0);
+        } else {
+            msg = pokemonWazaGetMaxPP(pk, idx);
+        }
+        msgctrlSetValue(0x34, msg);
+        GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x427B);
+        return;
+    case 0x24C:
+        waza = _menuPokemonStatusGetSlotWaza(pk, _menuStatus.cursor);
         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color,
-                       wazaGetStatus(0, _menuPokemonStatusGetWazaDataID(pk, _menuStatus.cursor), 0x22, 0));
-        break;
-    }
+                       wazaGetStatus(0, waza, 0x22, 0));
+        return;
     case 0x24D:
         switch (_menuStatus.state) {
         case 3:
         case 4:
         case 7: {
-            u32 v = wazaGetStatus(0, _menuPokemonStatusGetWazaDataID(pk, _menuStatus.cursor), 6, 0);
+            u32 v = wazaGetStatus(0, _menuPokemonStatusGetSlotWaza(pk, _menuStatus.cursor), 6, 0);
             if (v <= 1) {
                 GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x3AF6);
             } else {
@@ -1805,13 +1818,13 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
             winSpriteSetDisp(sprite, 0);
             break;
         }
-        break;
+        return;
     case 0x24E:
         switch (_menuStatus.state) {
         case 3:
         case 4:
         case 7: {
-            u32 v = wazaGetStatus(0, _menuPokemonStatusGetWazaDataID(pk, _menuStatus.cursor), 7, 0);
+            u32 v = wazaGetStatus(0, _menuPokemonStatusGetSlotWaza(pk, _menuStatus.cursor), 7, 0);
             if (v <= 1) {
                 GSmsgPrintRight(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x3AF6);
             } else {
@@ -1825,14 +1838,14 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
             winSpriteSetDisp(sprite, 0);
             break;
         }
-        break;
+        return;
     case 0x1FD:
         if (_menuStatus.sel == 0) {
             winSpriteSetDisp(sprite, 0);
         } else {
             winSpriteSetDisp(sprite, 1);
         }
-        break;
+        return;
     case 0x388:
     case 0x389:
     case 0x38A:
@@ -1842,9 +1855,9 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
         } else {
             winSpriteSetDisp(sprite, 0);
         }
-        break;
+        return;
     case 0x1E8:
-        n++;
+        n = 1;
     case 0x1E9:
         n++;
     case 0x1EB:
@@ -1875,95 +1888,92 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
         n++;
     case 0x1F7:
         n++;
-    case 0x1F8: {
-        u16 wid = _menuPokemonStatusGetWazaDataID(pk, _menuStatus.cursor);
+    case 0x1F8:
+        wid = _menuPokemonStatusGetSlotWaza(pk, _menuStatus.cursor);
         switch (wazaDB_GetCompatible(wid)) {
-        case 1: {
-            u16 id;
+        case 1:
             switch (zokuseiBiosGetWazaJoutai((u16)wazaGetStatus(0, wid, 3, 0), (u16)n)) {
             case 0x3F:
-                id = 0x35D;
+                color = 0x35D;
                 break;
             case 0x41:
-                id = 0x35F;
+                color = 0x35F;
                 break;
             case 0x42:
-                id = 0x360;
+                color = 0x360;
                 break;
             case 0x43:
-                id = 0x35E;
+                color = 0x35E;
                 break;
             }
-            windowDrawSprite(0, 0, win, id, 0, winSpriteGetLayerID(win, sprite));
-            break;
-        }
+            windowDrawSprite(0, 0, win, (u16)color, 0, winSpriteGetLayerID(win, sprite));
+            return;
         case 4:
             if (n == 7) {
                 windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
             } else {
                 windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
             }
-            break;
+            return;
         case 5:
             if (n == 0xC) {
                 windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
             } else {
                 windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
             }
-            break;
+            return;
         case 6:
             if (n == 3 || n == 8) {
                 windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
             } else {
                 windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
             }
-            break;
+            return;
         case 7:
             if (n == 4) {
                 windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
             } else {
                 windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
             }
-            break;
+            return;
         case 8:
             if (n == 2) {
                 windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
             } else {
                 windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
             }
-            break;
+            return;
         case 9:
             if (n == 0) {
                 windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
             } else {
                 windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
             }
-            break;
+            return;
         case 10:
         case 11:
         case 14:
             windowDrawSprite(0, 0, win, 0x376, 0, winSpriteGetLayerID(win, sprite));
-            break;
+            return;
         case 12:
             if (n == 0x11) {
                 windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
             } else {
                 windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
             }
-            break;
+            return;
         case 13:
             if (n == 0xA) {
                 windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
             } else {
                 windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
             }
-            break;
+            return;
         case 15:
             windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
-            break;
+            return;
         }
-        break;
-    }
+        return;
     }
 }
 }

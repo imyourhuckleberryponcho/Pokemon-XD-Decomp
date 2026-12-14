@@ -92,14 +92,14 @@ struct InputDevice {
  u8 outRX;
  u8 outRY;
  s32 motorMode;
- u32 motorValue;
+ volatile u32 motorValue;
  u32 motorFrames;
  u8 motorStep;
 };
 
 static InputDevice _inputData[4];
-static s32 _padMotorLevel[4];
-static u32 _padRumble[4];
+static volatile s32 _padMotorLevel[4];
+static volatile u32 _padRumble[4];
 static u8 _padMotorFlag = 1;
 static s32 _padCallbackCount;
 static u32 _padResetBits;
@@ -401,7 +401,7 @@ void GSinputInit(void)
     }
     PADSetAnalogMode(0);
     PADInit();
-    PADControlAllMotors(_padRumble);
+    PADControlAllMotors((u32*)_padRumble);
     PADRecalibrate(_padResetBits);
     SISetSamplingRate(11);
     PADSetSamplingCallback((PADSamplingCallback) _inputPadCallback);
@@ -493,7 +493,7 @@ static void _inputUpdateMotors(void)
         }
     }
     if (changed) {
-        PADControlAllMotors(_padRumble);
+        PADControlAllMotors((u32*)_padRumble);
     }
 }
 

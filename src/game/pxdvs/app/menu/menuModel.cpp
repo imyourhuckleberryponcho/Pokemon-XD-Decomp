@@ -434,8 +434,7 @@ static s32 _menuModelAdjustCamera2(MENU_MODEL* a, MENU_MODEL* b) {
     Col col;
     GCuptr modelA;
     GCuptr modelB;
-    f32 width;
-    f32 depth;
+    Vec3 extent;
     f32 sizeScale;
     f32 mid;
     f32 dispScale;
@@ -480,9 +479,9 @@ static s32 _menuModelAdjustCamera2(MENU_MODEL* a, MENU_MODEL* b) {
         GSboundGetMinMax(bound, b->min, b->max, 0, 0, 0, 0);
         b->sizeValid = 1;
     }
-    width = a->size[0] + b->size[0];
-    depth = (a->size[1] >= b->size[1]) ? a->size[1] : b->size[1];
-    mid = -b->size[0] + width / 2.0f;
+    extent.x = a->size[0] + b->size[0];
+    extent.y = (a->size[1] >= b->size[1]) ? a->size[1] : b->size[1];
+    mid = -b->size[0] + extent.x / 2.0f;
     GSmodelGetPosition(modelA, &spos);
     spos.y = 0.0f;
     spos.x = -(a->size[0] / 2.0f) + mid;
@@ -514,11 +513,11 @@ static s32 _menuModelAdjustCamera2(MENU_MODEL* a, MENU_MODEL* b) {
         dispScale = 1.0f;
         break;
     }
-    width = (width > depth) ? width : depth;
+    f32 maxExtent = (extent.x > extent.y) ? extent.x : extent.y;
     f32 t = (f32)tan(0.017453292f * fov / 2.0f);
-    f32 d = (0.8f * (width / sizeScale)) / t;
+    f32 d = (0.8f * (maxExtent / sizeScale)) / t;
     camPos.z = ((d * scale) / dispScale) / a->zoom;
-    target2.y = 0.75f * depth;
+    target2.y = 0.75f * extent.y;
     camPos.x = 0.0f;
     camPos.y = 0.0f;
     PSMTXRotRad(mtxA, 0x58, a->camRot[0]);

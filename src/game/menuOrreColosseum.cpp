@@ -100,6 +100,16 @@ public:
     }
     void Release();
     void Main();
+    GCsptr GetStatusContext() { return (GCsptr)&m_cursor; }
+    u8 AppendSelected() {
+        u8 full;
+        m_sel[m_count++] = m_cursor;
+        full = 0;
+        if (m_count >= 4) {
+            full = 1;
+        }
+        return full;
+    }
     void Init();
     void InitSub();
     s32 Hook(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite);
@@ -186,7 +196,7 @@ s32 menuOpenCustom(s32, ...);
 void menuClose(s32);
 void menuCloseSync(s32, s32);
 MenuItem* menuItemBiosGetPtr(s32, PCARG(s16, u32));
-s32 menuPokemonStatusOpenFromPokemonChange(void*, Pokemon* (*)(Pokemon*, MENU_POKEMON_CB_TYPE, GCsptr), u16*);
+s32 menuPokemonStatusOpenFromPokemonChange(void*, Pokemon* (*)(Pokemon*, MENU_POKEMON_CB_TYPE, GCsptr), GCsptr);
 s32 menuSubOpenSelect2(s32, void*, s32, s32, s32, s32, s32, s32);
 s8 menuSubOpenYesNo(s32, s32, s32, s32);
 u8 menuSubGetPokemonSexForFightDisp(void*);
@@ -685,8 +695,8 @@ static inline void _initParty(menuOrre* work, void* hero) {
 }
 
 void menuOrre::Main() {
+    GCsptr statusCtx;
     u8 full;
-    u16* cursorPtr;
     u8 ok = 1;
     u16 k;
     u16 i;
@@ -698,10 +708,10 @@ void menuOrre::Main() {
         GSthreadSwitch();
     } while (!FlashSystemIsLastFrame(0x1F5C3000));
     playLabel(0x1F5B3000, 0);
-    cursorPtr = &m_cursor;
     for (;;) {
-        m_wait = 1.0f;
+        statusCtx = GetStatusContext();
         u8 cont = 1;
+        m_wait = 1.0f;
         playLabel(0x1F5A3000, 0);
         do {
             s32 cursor = m_cursor;
@@ -747,12 +757,7 @@ void menuOrre::Main() {
                         }
                         ok = r;
                     } else {
-                        full = 0;
-                        u16 cur = m_cursor;
-                        m_sel[m_count++] = cur;
-                        if (m_count >= 4) {
-                            full = 1;
-                        }
+                        full = AppendSelected();
                         playLabel(0x1F5A3000, m_count);
                         if (full == 1) {
                             cont = 0;
@@ -762,7 +767,7 @@ void menuOrre::Main() {
                 }
                 case 1:
                     menuPokemonStatusOpenFromPokemonChange(GetTemochiPokemonPtr(m_cursor),
-                                                           _PokemonStatusDisp_CallBack, cursorPtr);
+                                                           _PokemonStatusDisp_CallBack, statusCtx);
                     fadeSet(2, 0.5f);
                     break;
                 case 2:

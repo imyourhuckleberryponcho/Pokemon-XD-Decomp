@@ -2064,7 +2064,7 @@ void fightTrainerAiSortFirstSelectPokemonAry(FIGHT_TRAINER* trainer, Hero* hero,
     DeckTrainer* deck;
     u8 ai;
     u16 aceCount;
-    u16 n;
+    u16 n = 0;
     u16 i;
     u16 j;
     u16 k;
@@ -2090,7 +2090,6 @@ void fightTrainerAiSortFirstSelectPokemonAry(FIGHT_TRAINER* trainer, Hero* hero,
     for (i = 0; i < count; i++) {
         list[i] = NULL;
     }
-    n = 0;
     for (i = 0; i < 6; i++) {
         key[i] = 0;
     }
@@ -2226,7 +2225,7 @@ extern "C++" {
 
 static u16 _fightTrainerAiSortFirstSelectPokemonArySubSelect(FIGHT_TRAINER* trainer, Hero* hero, Pokemon** list, unsigned short count, unsigned char mode, Pokemon** out) {
     u16 i;
-    u16 n;
+    u16 n = 0;
     u16 j;
     u16 k;
     Pokemon* p;
@@ -2250,7 +2249,6 @@ static u16 _fightTrainerAiSortFirstSelectPokemonArySubSelect(FIGHT_TRAINER* trai
     FIGHT_POKEMON_SAVE_COPY(&save1, (FightPokemonSave*)fp1)
     for (i = 0; i < count; i++) {
     }
-    n = 0;
     for (j = 0; j < 6; j++) {
         p = (Pokemon*)heroGetStatus(hero, 3, j);
         if (p != 0 && pokemonCheckValid(p) && pokemonCheckFightOut(p)) {

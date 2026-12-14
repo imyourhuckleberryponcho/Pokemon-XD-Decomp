@@ -689,6 +689,11 @@ void GSboundGetMinMax(GSbound* b, Vec* min, Vec* max, bool scale, bool rot, bool
     }
 }
 
+static inline f32 boundRowMag(const f32* row)
+{
+    return PSVECMag((const Vec*) row);
+}
+
 void GSboundGetSize(GSbound* b, Vec* size, bool scale, bool rot)
 {
     Mtx m;
@@ -699,10 +704,11 @@ void GSboundGetSize(GSbound* b, Vec* size, bool scale, bool rot)
     Quaternion q;
     Vec diff;
     Vec orig;
-    f32 sz;
-    f32 sy;
+    f32 (*data)[4];
     f32 sx;
-    s32 i;
+    f32 sy;
+    f32 sz;
+    int i;
 
     GSboundGetMinMax(b, &mn, &mx, scale, false, false, false);
     PSVECSubtract(&mx, &mn, &diff);
@@ -735,10 +741,11 @@ void GSboundGetSize(GSbound* b, Vec* size, bool scale, bool rot)
         m[0][3] = 0.0f;
         m[1][3] = 0.0f;
         m[2][3] = 0.0f;
-        f32 (*src)[4] = (f32(*)[4]) b->data;
-        f32 a = PSVECMag((Vec*) &src[0][0]);
-        f32 c = PSVECMag((Vec*) &src[1][0]);
-        PSMTXScale(sm, a, c, PSVECMag((Vec*) &src[2][0]));
+        data = (f32(*)[4]) b->data;
+        sx = boundRowMag(data[0]);
+        sy = boundRowMag(data[1]);
+        sz = boundRowMag(data[2]);
+        PSMTXScale(sm, sx, sy, sz);
         PSMTXInverse(sm, sm);
         PSMTXConcat(sm, m, m);
         break;
@@ -751,10 +758,9 @@ void GSboundGetSize(GSbound* b, Vec* size, bool scale, bool rot)
     }
     orig = *size;
     PSMTXMultVec(m, size, size);
-    for (s32 i_loop = 0; i_loop < 3; i_loop++) {
-        f32* p = &v.x + i_loop;
+    for (i = 0; i < 3; i++) {
         v = orig;
-        *p *= -1.0f;
+        ((f32*) &v)[i] *= -1.0f;
         PSMTXMultVec(m, &v, &v);
         if (v.x < 0.0f) {
             v.x = -v.x;

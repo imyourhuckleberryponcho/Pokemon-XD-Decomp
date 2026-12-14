@@ -290,24 +290,22 @@ void peContainer::MoveNode(peNode* node, peNode* after) {
 peRenderContainer::peRenderContainer(peEmitterNode* e, u32 nodeSize, u16 max, GSgfxVF* vf, GSgfxPrimType prim,
                                      u8 vertsPerNode, u8 bytesPerVert, bool dbl)
     : peContainer(e, nodeSize, max) {
-    u32 aligned;
     swapPending = 0;
-    u32 total = max * bytesPerVert;
     cur = 0;
     bufSize = 0;
+    u32 total = max * bytesPerVert;
     memset(&dl[0], 0, sizeof(dl[0]));
     memset(&dl[1], 0, sizeof(dl[1]));
     bufA = 0;
     bufB = 0;
     tokens[0] = 0;
     tokens[1] = 0;
-    aligned = (total + 31) & ~31;
+    u32 aligned = (total + 31) & ~31;
     u8* mem = (u8*)GSmemAllocAlignClr(dbl ? aligned * 2 : aligned, 0x20);
     if (!mem) {
         return;
     }
-    u32 verts = max * vertsPerNode;
-    GSgfxDLCreate(&dl[0], prim, vf, verts);
+    GSgfxDLCreate(&dl[0], prim, vf, max * vertsPerNode);
     if (!dl[0].valid()) {
         if (mem) {
             GSmemFree(mem);
@@ -315,17 +313,17 @@ peRenderContainer::peRenderContainer(peEmitterNode* e, u32 nodeSize, u16 max, GS
         return;
     }
     if (dbl) {
-        GSgfxDLCreate(&dl[1], prim, vf, verts);
+        GSgfxDLCreate(&dl[1], prim, vf, max * vertsPerNode);
     }
     u32 sz = GSmemGetSize(mem);
     g_particle_debug_stats.dlMem += dl[0].size + dl[1].size;
     g_particle_debug_stats.bufMem += sz;
-    g_particle_debug_stats.total = g_particle_debug_stats.total + (dl[0].size + dl[1].size) + sz;
+    g_particle_debug_stats.total += sz + dl[0].size + dl[1].size;
     if (dl[1].valid()) {
-        DCFlushRange(mem, aligned * 2);
-        u8* p = mem + 0x40000000;
-        bufA = p;
-        bufB = p + aligned;
+        DCFlushRange(mem, ((total + 31) & ~31) * 2);
+        mem = mem + 0x40000000;
+        bufA = mem;
+        bufB = mem + aligned;
     } else {
         DCFlushRange(mem, total);
         bufA = mem + 0x40000000;

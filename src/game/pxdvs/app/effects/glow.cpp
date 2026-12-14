@@ -3,6 +3,7 @@
 #endif
 #include <dolphin/types.h>
 #include <dolphin/gx/GXVert.h>
+#include <dolphin/gx/GXEnum.h>
 #include <libc/string.h>
 
 #pragma pool_strings off
@@ -27,6 +28,9 @@ enum GSgfxLightType {};
 enum GSgfxDiffuseFunc {};
 enum GSgfxTgenFunc {};
 enum GSgfxTgenSrc {};
+enum GlowTunitScale { GLOW_SCALE_ONE = 0, GLOW_SCALE_HALF = 3 };
+enum GlowTunitCArg { GLOW_C_PREV = 0, GLOW_C_ZERO = 0xF };
+enum GlowTunitAArg { GLOW_A_PREV = 0, GLOW_A_ZERO = 7 };
 
 struct GSmtx44 {
     f32 m[4][4];
@@ -43,14 +47,9 @@ struct BlendState {
 
 #define LF(type, off) (*(type*)((u8*)this + (off)))
 
-#include <game/gsgfxlayer.h>
-#ifdef __MWERKS__
-#define GLOW_HW(T, p, off, m) (*(T*)(p + (off)))
-#else
-#define GLOW_HW(T, p, off, m) (*(T*)&layer->hw.m)
-#endif
+#include <game/gsgfxlayerinl.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
     void cunitChannelGen(u8 chan, GSgfxCunitAlpha alpha, GSgfxCunitSrc src0, GSgfxCunitSrc src1, u32 lights,
                          GSgfxLight** light, GSgfxLightType lightType, GSgfxDiffuseFunc diffuse);
@@ -289,122 +288,36 @@ static inline void _glowTex2(f32 a, f32 b) {
 }
 
 void glowEffect::_renderOffset(GSgfxLayer* layer) {
-    u32 stage;
     f32 weights[2];
     weights[0] = 0.24197073f;
     weights[1] = 0.053990968f;
     f32 size = 0.25f * OSu8tof32(m_samples);
     f32 zero = 0.0f;
     f32 one = 1.0f;
-    u8 i;
-    u32 j;
 
     (*(GSgfxVF**)&layer->curVF) = GSgfxVFBuildTemp(0, 2, 0, 0, 1, 5, 4, 1, 4);
-    LAYER_F(layer, u8*, 0xDB8, hw.nChans) = 1;
-    LAYER_F(layer, u32*, 0x16BC, dirty[0].lightDirty) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 4;
-    LAYER_F(layer, u32*, 0x1774, dirty[1].lightDirty) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 4;
+    layer->cunitChannelCount(1);
     layer->cunitChannelGen(0, (GSgfxCunitAlpha)1, (GSgfxCunitSrc)1, (GSgfxCunitSrc)1, 0, 0, (GSgfxLightType)2,
                            (GSgfxDiffuseFunc)0);
-    LAYER_F(layer, u8*, 0xC70, hw.nTexGens) = 4;
-    (*(u32*)&layer->dirty[0].geom) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    LAYER_F(layer, u8*, 0xEAC, hw.nTevStages) = 4;
-    LAYER_F(layer, u32*, 0x16CC, dirty[0].tev) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 8;
-    LAYER_F(layer, u32*, 0x1784, dirty[1].tev) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 8;
-    for (i = 0; i < 4; i++) {
-        stage = i;
-        bool last;
-        u32 bit;
-        u32 v;
-        u8* a;
-        u8* b;
-        u8* c;
-        layer->tgenFunc(i, (GSgfxTgenFunc)1, (GSgfxTgenSrc)(stage + 4), 0, false, 0);
-        last = false;
-        if (m_flag != 0) {
-            if (i == 3) {
-                last = true;
-            }
-        }
-        v = 0;
-        if (last) {
-            v = 3;
-        }
-        a = (u8*)layer + i * 0x14;
-        GLOW_HW(u32, a, 0x1178, colorOp[i].scale) = v;
-        bit = 1 << stage;
-        GLOW_HW(u32, a, 0x1174, colorOp[i].bias) = 0;
-        GLOW_HW(u32, a, 0x1170, colorOp[i].op) = 0;
-        GLOW_HW(u8, a, 0x117c, colorOp[i].clamp) = (i == 3);
-        GLOW_HW(u32, a, 0x1180, colorOp[i].reg) = 0;
-        LAYER_F(layer, u32*, 0x16DC, dirty[0].colorOp) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x1794, dirty[1].colorOp) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
-        last = false;
-        if (m_flag != 0) {
-            if (i == 3) {
-                last = true;
-            }
-        }
-        v = 0;
-        if (last) {
-            v = 3;
-        }
-        GLOW_HW(u32, a, 0x12b0, alphaOp[i].op) = 0;
-        GLOW_HW(u32, a, 0x12b8, alphaOp[i].scale) = v;
-        GLOW_HW(u32, a, 0x12b4, alphaOp[i].bias) = 0;
-        GLOW_HW(u8, a, 0x12bc, alphaOp[i].clamp) = (i == 3);
-        GLOW_HW(u32, a, 0x12c0, alphaOp[i].reg) = 0;
-        LAYER_F(layer, u32*, 0x16E0, dirty[0].alphaOp) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x1798, dirty[1].alphaOp) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
-        b = (u8*)layer + i * 16;
-        GLOW_HW(u32, b, 0xf70, colorIn[i][0]) = 8;
-        GLOW_HW(u32, b, 0xf74, colorIn[i][1]) = 0xf;
-        GLOW_HW(u32, b, 0xf78, colorIn[i][2]) = 0xf;
-        v = 0xf;
-        if (i != 0) {
-            v = 0;
-        }
-        GLOW_HW(u32, b, 0xf7c, colorIn[i][3]) = v;
-        LAYER_F(layer, u32*, 0x16D4, dirty[0].colorIn) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x178C, dirty[1].colorIn) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
-        GLOW_HW(u32, b, 0x1070, alphaIn[i][0]) = 7;
-        GLOW_HW(u32, b, 0x1074, alphaIn[i][1]) = 5;
-        GLOW_HW(u32, b, 0x1078, alphaIn[i][2]) = 4;
-        v = 7;
-        if (i != 0) {
-            v = 0;
-        }
-        GLOW_HW(u32, b, 0x107c, alphaIn[i][3]) = v;
-        LAYER_F(layer, u32*, 0x16D8, dirty[0].alphaIn) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
-        c = (u8*)layer + stage * 12;
-        GLOW_HW(u32, c, 0xeb0, tevOrder[stage][0]) = stage;
-        GLOW_HW(u32, c, 0xeb4, tevOrder[stage][1]) = 0;
-        GLOW_HW(u32, c, 0xeb8, tevOrder[stage][2]) = 4;
-        LAYER_F(layer, u32*, 0x16D0, dirty[0].tevOrder) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x1788, dirty[1].tevOrder) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
+    layer->tgenUnitCount(4);
+    layer->tunitStageCount(4);
+
+    for (u8 stage = 0; stage < 4; stage++) {
+        layer->tgenFunc(stage, (GSgfxTgenFunc)1, (GSgfxTgenSrc)(stage + 4), 0, false, 0);
+        layer->tunitColorOp(stage, 0, 0, (m_flag && stage == 3) ? GLOW_SCALE_HALF : GLOW_SCALE_ONE, stage == 3, 0);
+        layer->tunitAlphaOp(stage, 0, 0, (m_flag && stage == 3) ? GLOW_SCALE_HALF : GLOW_SCALE_ONE, stage == 3, 0);
+        layer->tunitColorArg(stage, 8, 0xF, 0xF, stage != 0 ? GLOW_C_PREV : GLOW_C_ZERO);
+        layer->tunitAlphaArg(stage, 7, 5, 4, stage != 0 ? GLOW_A_PREV : GLOW_A_ZERO);
+        layer->tunitMapping(stage, GX_TEXCOORD0 + stage, GX_TEXMAP0, 0);
     }
-    layer->beginSurface((u16)((m_passes * 4) * (m_passes + 1)));
-    for (i = 0; i < m_passes; i++) {
-        f32 dx = 0.0015625f * (size * OSu8tof32((u8)(i + 1)));
-        f32 dy = 0.0020833334f * (size * OSu8tof32((u8)(i + 1)));
-        u8 alpha = OSf32tou8(0.25f * (255.0f * (m_strength * weights[i])) + 0.5f);
+
+    layer->beginSurface((u16)((m_passes << 2) * (m_passes + 1)));
+
+    for (u8 i = 0; i < m_passes; i++) {
+        f32 dx = size * OSu8tof32(i + 1) * 0.0015625f;
+        f32 dy = size * OSu8tof32(i + 1) * 0.0020833334f;
+        u8 alpha = __OSf32tou8(0.25f * (m_strength * weights[i] * 255.0f) + 0.5f);
+
         _glowHead(0, 0, alpha);
         _glowTex2(-dx, zero);
         _glowTex2(zero, -dy);
@@ -425,31 +338,34 @@ void glowEffect::_renderOffset(GSgfxLayer* layer) {
         _glowTex2(zero, one - dy);
         _glowTex2(dx, one);
         _glowTex2(zero, one + dy);
-        for (j = 0; (u8)j < m_passes; j++) {
-            u32 alphaj = OSf32tou8(0.25f * (255.0f * ((m_strength * weights[i]) * weights[(u8)j])) + 0.5f);
-            f32 dyj = 0.0020833334f * (size * OSu8tof32((u8)(j + 1)));
-            _glowHead(0, 0, alphaj);
-            _glowTex2(-dx, -dyj);
-            _glowTex2(-dx, dyj);
-            _glowTex2(dx, -dyj);
-            _glowTex2(dx, dyj);
-            _glowHead(640, 0, alphaj);
-            _glowTex2(one - dx, -dyj);
-            _glowTex2(one - dx, dyj);
-            _glowTex2(one + dx, -dyj);
-            _glowTex2(one + dx, dyj);
-            _glowHead(640, 480, alphaj);
-            _glowTex2(one - dx, one - dyj);
-            _glowTex2(one - dx, one + dyj);
-            _glowTex2(one + dx, one - dyj);
-            _glowTex2(one + dx, one + dyj);
-            _glowHead(0, 480, alphaj);
-            _glowTex2(-dx, one - dyj);
-            _glowTex2(-dx, one + dyj);
-            _glowTex2(dx, one - dyj);
-            _glowTex2(dx, one + dyj);
+
+        for (u8 j = 0; j < m_passes; j++) {
+            alpha = __OSf32tou8(0.25f * (m_strength * weights[i] * weights[j] * 255.0f) + 0.5f);
+            f32 dy2 = size * OSu8tof32(j + 1) * 0.0020833334f;
+
+            _glowHead(0, 0, alpha);
+            _glowTex2(-dx, -dy2);
+            _glowTex2(-dx, dy2);
+            _glowTex2(dx, -dy2);
+            _glowTex2(dx, dy2);
+            _glowHead(640, 0, alpha);
+            _glowTex2(one - dx, -dy2);
+            _glowTex2(one - dx, dy2);
+            _glowTex2(one + dx, -dy2);
+            _glowTex2(one + dx, dy2);
+            _glowHead(640, 480, alpha);
+            _glowTex2(one - dx, one - dy2);
+            _glowTex2(one - dx, one + dy2);
+            _glowTex2(one + dx, one - dy2);
+            _glowTex2(one + dx, one + dy2);
+            _glowHead(0, 480, alpha);
+            _glowTex2(-dx, one - dy2);
+            _glowTex2(-dx, one + dy2);
+            _glowTex2(dx, one - dy2);
+            _glowTex2(dx, one + dy2);
         }
     }
+
     layer->endSurface();
 }
 
@@ -460,119 +376,40 @@ void glowEffect::_renderScale(GSgfxLayer* layer) {
     weights[2] = 0.0647588f;
     weights[3] = 0.026995484f;
     f32 size = 0.25f * OSu8tof32(m_samples);
-    u32 stage;
-    u8 i;
 
     (*(GSgfxVF**)&layer->curVF) = GSgfxVFBuildTemp(0, 2, 0, 0, 1, 5, 2, 1, 4);
-    LAYER_F(layer, u8*, 0xDB8, hw.nChans) = 1;
-    LAYER_F(layer, u32*, 0x16BC, dirty[0].lightDirty) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 4;
-    LAYER_F(layer, u32*, 0x1774, dirty[1].lightDirty) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 4;
+    layer->cunitChannelCount(1);
     layer->cunitChannelGen(0, (GSgfxCunitAlpha)1, (GSgfxCunitSrc)1, (GSgfxCunitSrc)1, 0, 0, (GSgfxLightType)2,
                            (GSgfxDiffuseFunc)0);
-    LAYER_F(layer, u8*, 0xC70, hw.nTexGens) = 2;
-    (*(u32*)&layer->dirty[0].geom) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    LAYER_F(layer, u8*, 0xEAC, hw.nTevStages) = 2;
-    LAYER_F(layer, u32*, 0x16CC, dirty[0].tev) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 8;
-    LAYER_F(layer, u32*, 0x1784, dirty[1].tev) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 8;
-    for (i = 0; i < 2; i++) {
-        stage = i;
-        u32 v;
-        bool last;
-        u8* c;
-        u8* a;
-        u32 bit;
-        u8* b;
-        layer->tgenFunc(i, (GSgfxTgenFunc)1, (GSgfxTgenSrc)(stage + 4), 0, false, 0);
-        last = false;
-        if (m_flag != 0) {
-            if (i == 1) {
-                last = true;
-            }
-        }
-        v = 0;
-        if (last) {
-            v = 3;
-        }
-        a = (u8*)layer + i * 0x14;
-        bit = 1 << stage;
-        GLOW_HW(u32, a, 0x1170, colorOp[i].op) = 0;
-        GLOW_HW(u32, a, 0x1178, colorOp[i].scale) = v;
-        GLOW_HW(u32, a, 0x1174, colorOp[i].bias) = 0;
-        GLOW_HW(u8, a, 0x117c, colorOp[i].clamp) = (i == 1);
-        GLOW_HW(u32, a, 0x1180, colorOp[i].reg) = 0;
-        LAYER_F(layer, u32*, 0x16DC, dirty[0].colorOp) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x1794, dirty[1].colorOp) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
-        last = false;
-        if (m_flag != 0 && i == 1) {
-            last = true;
-        }
-        v = 0;
-        if (last) {
-            v = 3;
-        }
-        GLOW_HW(u32, a, 0x12b0, alphaOp[i].op) = 0;
-        GLOW_HW(u32, a, 0x12b4, alphaOp[i].bias) = 0;
-        GLOW_HW(u32, a, 0x12b8, alphaOp[i].scale) = v;
-        GLOW_HW(u8, a, 0x12bc, alphaOp[i].clamp) = (i == 1);
-        GLOW_HW(u32, a, 0x12c0, alphaOp[i].reg) = 0;
-        LAYER_F(layer, u32*, 0x16E0, dirty[0].alphaOp) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x1798, dirty[1].alphaOp) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
-        b = (u8*)layer + i * 16;
-        GLOW_HW(u32, b, 0xf70, colorIn[i][0]) = 8;
-        GLOW_HW(u32, b, 0xf74, colorIn[i][1]) = 0xf;
-        GLOW_HW(u32, b, 0xf78, colorIn[i][2]) = 0xf;
-        v = 0xf;
-        if (i != 0) {
-            v = 0;
-        }
-        GLOW_HW(u32, b, 0xf7c, colorIn[i][3]) = v;
-        LAYER_F(layer, u32*, 0x16D4, dirty[0].colorIn) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x178C, dirty[1].colorIn) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
-        GLOW_HW(u32, b, 0x1078, alphaIn[i][2]) = 4;
-        GLOW_HW(u32, b, 0x1074, alphaIn[i][1]) = 5;
-        GLOW_HW(u32, b, 0x1070, alphaIn[i][0]) = 7;
-        v = 7;
-        if (i != 0) {
-            v = 0;
-        }
-        GLOW_HW(u32, b, 0x107c, alphaIn[i][3]) = v;
-        LAYER_F(layer, u32*, 0x16D8, dirty[0].alphaIn) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
-        c = (u8*)layer + i * 12;
-        GLOW_HW(u32, c, 0xeb0, tevOrder[i][0]) = stage;
-        GLOW_HW(u32, c, 0xeb4, tevOrder[i][1]) = 0;
-        GLOW_HW(u32, c, 0xeb8, tevOrder[i][2]) = 4;
-        LAYER_F(layer, u32*, 0x16D0, dirty[0].tevOrder) |= bit;
-        (*(u32*)&layer->dirty[0].groups) |= 8;
-        LAYER_F(layer, u32*, 0x1788, dirty[1].tevOrder) |= bit;
-        (*(u32*)&layer->dirty[1].groups) |= 8;
+    layer->tgenUnitCount(2);
+    layer->tunitStageCount(2);
+
+    for (u8 stage = 0; stage < 2; stage++) {
+        layer->tgenFunc(stage, (GSgfxTgenFunc)1, (GSgfxTgenSrc)(stage + 4), 0, false, 0);
+        layer->tunitColorOp(stage, 0, 0, (m_flag && stage == 1) ? GLOW_SCALE_HALF : GLOW_SCALE_ONE, stage == 1, 0);
+        layer->tunitAlphaOp(stage, 0, 0, (m_flag && stage == 1) ? GLOW_SCALE_HALF : GLOW_SCALE_ONE, stage == 1, 0);
+        layer->tunitColorArg(stage, 8, 0xF, 0xF, stage != 0 ? GLOW_C_PREV : GLOW_C_ZERO);
+        layer->tunitAlphaArg(stage, 7, 5, 4, stage != 0 ? GLOW_A_PREV : GLOW_A_ZERO);
+        layer->tunitMapping(stage, GX_TEXCOORD0 + stage, GX_TEXMAP0, 0);
     }
-    layer->beginSurface((u16)(m_passes * 8));
-    for (i = 0; i < m_passes * 2; i++) {
-        f32 ox = 0.0015625f * (size * OSu8tof32((u8)(i + 1)));
-        f32 oy = 0.0020833334f * (size * OSu8tof32((u8)(i + 1)));
-        u32 alpha = OSf32tou8(255.0f * (m_strength * weights[i]) + 0.5f);
+
+    layer->beginSurface(m_passes * 8);
+
+    for (u8 i = 0; i < 2 * m_passes; i++) {
+        f32 oy;
+        f32 ox;
+        ox = size * OSu8tof32(i + 1) * 0.0015625f;
+        oy = size * OSu8tof32(i + 1) * 0.0020833334f;
+        u8 alpha = __OSf32tou8(255.0f * (m_strength * weights[i]) + 0.5f);
+
         _glowHead(0, 0, alpha);
         _glowTex2(-ox, -oy);
         _glowTex2(ox, oy);
         _glowHead(640, 0, alpha);
-        _glowTex2(1.0f + ox, -oy);
-        _glowTex2(1.0f - ox, oy);
+        f32 t = 1.0f + ox;
+        _glowTex2(t, -oy);
+        t = 1.0f - ox;
+        _glowTex2(t, oy);
         _glowHead(640, 480, alpha);
         _glowTex2(1.0f + ox, 1.0f + oy);
         _glowTex2(1.0f - ox, 1.0f - oy);
@@ -580,6 +417,7 @@ void glowEffect::_renderScale(GSgfxLayer* layer) {
         _glowTex2(-ox, 1.0f + oy);
         _glowTex2(ox, 1.0f - oy);
     }
+
     layer->endSurface();
 }
 

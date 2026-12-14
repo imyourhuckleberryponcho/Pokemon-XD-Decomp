@@ -1120,6 +1120,8 @@ void menuPokemonDrawItem(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
     s16 i;
     s16 width;
     s16 x;
+    s16 tutorIndex;
+    u32 moveId;
     u32 msg;
     u16 idx;
     s8 side;
@@ -1179,8 +1181,6 @@ void menuPokemonDrawItem(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
         switch (sp->id) {
         case 0x137:
         case 0x142: {
-            u16 waza;
-            s16 i;
             pokemon = _menuPokemonGetPokemonPtr(idx);
             if (pokemonIsDarkPokemon(pokemon)) {
                 msg = 0x3AC9;
@@ -1189,19 +1189,19 @@ void menuPokemonDrawItem(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
             } else {
                 u8 tbl[12] = {7, 10, 2, 0, 5, 1, 4, 3, 6, 9, 11, 8};
 #ifndef __MWERKS__
-                waza = wazaoshie_data[_menuPokemon.itemSel < 12 ? tbl[_menuPokemon.itemSel] : _menuPokemon.itemSel].id;
+                moveId = wazaoshie_data[_menuPokemon.itemSel < 12 ? tbl[_menuPokemon.itemSel] : _menuPokemon.itemSel].id;
                 if (PortXD_IsXG()) {
-                    waza = wazaoshie_data[_menuPokemon.itemSel].id;
+                    moveId = wazaoshie_data[_menuPokemon.itemSel].id;
                 }
 #else
-                waza = wazaoshie_data[tbl[_menuPokemon.itemSel]].id;
+                moveId = wazaoshie_data[tbl[_menuPokemon.itemSel]].id;
 #endif
-                for (i = 0; i < 4; i++) {
-                    if (waza == pokemonBiosGetPokemonWazaDataId(pokemon, i)) {
+                for (tutorIndex = 0; tutorIndex < 4; tutorIndex++) {
+                    if (moveId == pokemonBiosGetPokemonWazaDataId(pokemon, tutorIndex)) {
                         break;
                     }
                 }
-                if (i < 4) {
+                if (tutorIndex < 4) {
                     msg = 0x3C3C;
                 } else {
                     msg = 0x3AC8;

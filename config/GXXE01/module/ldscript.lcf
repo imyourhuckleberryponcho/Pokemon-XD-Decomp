@@ -38,6 +38,25 @@ FORCEACTIVE
     evolutionExit
     evolutionMain
     evolutionInit
+    menuWorldMapMXExit
+    menuWorldMapMXInit
+    menuPokemonMain
+    menuPocketMain
+    menuScriptPdaAddFuncExit
+    menuScriptPdaAddFuncMain
+    menuScriptPdaAddFuncInit
+    menuScriptMailOpenExit
+    menuScriptMailOpenMain
+    menuScriptMailOpenInit
+    menuScriptSetMailOpen
+    fn_8006A84C
+    menuBattleDiskExit
+    menuBattleDiskMain
+    menuBattleDiskInit
+    menuOrreExit
+    menuOrreMain
+    menuOrreInit
+    preReliveInit
     // relglobal.c: unnamed .sbss used only by REL modules
     relglobal_unk48
     relglobal_unk270

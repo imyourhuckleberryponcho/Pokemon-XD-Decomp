@@ -236,7 +236,7 @@ void* fightTrainerBiosGetHeroPtr(void* trainer);
 u8 GSfloorPush(u32 id);
 void floorWaitForChange(void);
 void menuPocketBattleDiskMain(s32 a, void* trainer, Hero* hero);
-s32 menuPocketCologne(s32 a);
+PCRET(u16) menuPocketCologne(s32 a);
 }
 
 void menuPtPlaySe(u32 id);
@@ -2037,9 +2037,9 @@ namespace {
 #pragma optimize_for_size on
 int _execActionMenu(int tab, u16 item, int pos, u16* out)
 {
-    s32 cologne;
+    SActionMenuItem menu[4];
     int dec;
-    SActionMenuItem menu[5];
+    int count;
     *out = 0;
     if (Data.mode == 0) {
         if (item == 0x215) {
@@ -2049,18 +2049,18 @@ int _execActionMenu(int tab, u16 item, int pos, u16* out)
         }
         if (item == 0x200) {
             _setExplanationMsgID(0x3AB8);
-            cologne = menuPocketCologne(-1);
-            item = cologne;
-            if (item == 0) {
+            u16 cologne = menuPocketCologne(-1);
+            u32 cologneID = cologne;
+            if (cologneID == 0) {
                 return 1;
             }
             *out = cologne;
-            UseFunc f = _getUseFunc(item);
+            UseFunc f = _getUseFunc(cologneID);
             if (f == 0) {
                 _infoBeep(0xC374);
                 return 0;
             }
-            if (f(item, &dec) == 2) {
+            if (f(cologneID, &dec) == 2) {
                 if (dec > 0) {
                     _decItem(cologne, 6, -1, dec);
                 }
@@ -2069,7 +2069,7 @@ int _execActionMenu(int tab, u16 item, int pos, u16* out)
             return 1;
         }
     }
-    int count = _makeActMenu(menu, 4, tab, pos);
+    count = _makeActMenu(menu, 4, tab, pos);
     _setExplanationMsgID(0x4296);
     int sel = _actionMenuOpen(menu, count);
     if (sel < 0) {
@@ -2093,9 +2093,8 @@ int _execActionMenu(int tab, u16 item, int pos, u16* out)
             _decItem(item, TabTbl[Data.tab].kind, pos, dec);
         }
         return 2;
-    default:
-        return 0;
     }
+    return 0;
 }
 #pragma pop
 }

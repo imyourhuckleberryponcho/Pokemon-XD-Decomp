@@ -59,32 +59,6 @@ struct tagSPRITE_WORK {
     u8 unk74;
     u8 unk75;
     u8 unk76;
-    void copy(const tagSPRITE_WORK& o) {
-        next = o.next;
-        kind = o.kind;
-        flags = o.flags;
-        id = o.id;
-        unk8 = o.unk8;
-        body = o.body;
-        unk48 = o.unk48;
-        unk4C = o.unk4C;
-        x = o.x;
-        y = o.y;
-        w = o.w;
-        h = o.h;
-        tex = o.tex;
-        sx = o.sx;
-        sy = o.sy;
-        sw = o.sw;
-        sh = o.sh;
-        unk64 = o.unk64;
-        unk68 = o.unk68;
-        unk6C = o.unk6C;
-        unk70 = o.unk70;
-        unk74 = o.unk74;
-        unk75 = o.unk75;
-        unk76 = o.unk76;
-    }
 };
 
 typedef Pokemon* (*FaceFn)(void*);
@@ -430,7 +404,7 @@ static s32 _menuFaceDispFromID3(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id, G
     if (tex == 0) {
         return 0;
     }
-    sprite_work.copy(*sp);
+    sprite_work = *sp;
     sprite_work.tex = texID;
     if (b != 0) {
         sprite_work.x = b->x;
@@ -470,7 +444,7 @@ static s32 _menuFaceDispFromID(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id, GS
     if (tex == 0) {
         return 0;
     }
-    sprite_work.copy(*sp);
+    sprite_work = *sp;
     sprite_work.tex = texID;
     if (ofs != 0) {
         sprite_work.x = ofs->x;
@@ -595,51 +569,30 @@ s8 menuFaceSearchEnable(u16 id) {
 }
 
 static s32 _menuFaceAddList(u16 id, FaceFn fn, void* arg) {
+    FaceEntry work;
     u32 tex;
     s32 n;
     s32 idx;
     s32 i;
-    FaceEntry* d;
-    u8 fState;
-    u32 fTex;
-    FaceFn fFn;
-    void* fArg;
-    u16 fFace;
-    s8 fIdx;
-    u32 eTex;
-    u16 eFace;
-    u8 eState;
-    s8 eIdx;
-    FaceFn eFn;
-    void* eArg;
+
     tex = menuFaceGetTexID(id);
     if (tex == 0) {
         return -2;
     }
+
     n = _menuFaceGetListNum();
     idx = _menuFaceSearchList(id);
     if (idx < 0) {
         if (n == _menuFaceListNum) {
-            fArg = pMenuFaceList[0].arg;
-            fFace = pMenuFaceList[0].faceId;
-            fIdx = pMenuFaceList[0].texIdx;
-            fFn = pMenuFaceList[0].fn;
-            fState = pMenuFaceList[0].state;
-            fTex = pMenuFaceList[0].texID;
-            if (fState == 2) {
-                GSresFreeResource(0x5C0, fTex);
+            work = pMenuFaceList[0];
+            if (pMenuFaceList[0].state == 2) {
+                GSresFreeResource(0x5C0, pMenuFaceList[0].texID);
             }
             for (i = 0; i < n - 1; i++) {
                 pMenuFaceList[i] = pMenuFaceList[i + 1];
             }
             n = _menuFaceListNum - 1;
-            d = &pMenuFaceList[n];
-            d->texID = fTex;
-            d->faceId = fFace;
-            d->state = fState;
-            d->texIdx = fIdx;
-            d->fn = fFn;
-            d->arg = fArg;
+            pMenuFaceList[n] = work;
         }
         pMenuFaceList[n].texID = tex;
         pMenuFaceList[n].faceId = id;
@@ -648,23 +601,12 @@ static s32 _menuFaceAddList(u16 id, FaceFn fn, void* arg) {
         pMenuFaceList[n].arg = arg;
         return n;
     }
-    d = &pMenuFaceList[idx];
-    eTex = d->texID;
-    eFace = d->faceId;
-    eState = d->state;
-    eIdx = d->texIdx;
-    eFn = d->fn;
-    eArg = d->arg;
+
+    work = pMenuFaceList[idx];
     for (; idx < n - 1; idx++) {
         pMenuFaceList[idx] = pMenuFaceList[idx + 1];
     }
-    d = &pMenuFaceList[idx];
-    d->texID = eTex;
-    d->faceId = eFace;
-    d->state = eState;
-    d->texIdx = eIdx;
-    d->fn = eFn;
-    d->arg = eArg;
+    pMenuFaceList[idx] = work;
     return idx;
 }
 

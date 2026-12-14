@@ -223,7 +223,7 @@ char* GSmsgGetGSchar(u32 msg);
 void GSmsgPrintRect(s32, s32, s32, s32, s32, u32, u32);
 void GSmsgPrint2(s32, s32, s32, u32, s32);
 void windowDrawSprite(s16 x, s16 y, void* ctx, u16 key, u32 flags, s32 layer);
-void windowDrawSprite2(s16 x, s16 y, s16 w, s16 h, u32 color, void* ctx, u16 key, u32 flags, s32 layer);
+void windowDrawSprite2(s16 x, s16 y, s16 w, s16 h, u32 color, void* ctx, u16 key, u32 flags, u32 layer);
 u32 FlashSystemGetNowFrame(u32);
 u32 FlashSystemGetEndFrame(u32);
 void spriteSetScissor(s32, s32, s32, s32, s32);
@@ -1270,47 +1270,87 @@ void menuBattleDiskExit(void) {
 }
 
 static inline void tsLoopHelper1309() {
-    for (int i = 0; i < 15; i++) {
+    for (s32 i = 0; i < 15; ++i) {
         menuItemBiosSetSelectFlag(0x109, cBattleDisk::mContentsCurIdx[i], 0);
     }
 }
 
-void menuBattleDiskMain(void) {
-    int arg1 = 0;
-    int arg2;
+static inline void setPanelFlags() {
     bool ok;
-    Hero* hero0;
-    int sel;
-    Hero* hero1;
-    int faceOut;
-    int i;
-    bool running;
-    running = true;
+    for (s32 i = 0; i < 15; ++i) {
+        ok = true;
+        if (getPanelIdx(i, gBDisk.pokeNum) == -1) {
+            ok = false;
+        } else {
+            u32 p = getPanelIdx(i, gBDisk.pokeNum);
+            if (p < 6) {
+                if (heroGetPokeomCount(&gBDisk.hero[0]) <= p) {
+                    ok = false;
+                }
+            } else if (heroGetPokeomCount(&gBDisk.hero[1]) <= p - 6) {
+                ok = false;
+            }
+        }
+        if (ok) {
+            switch (i) {
+            case 1:
+                if (gBDisk.pokeNum != 2) ok = false;
+                break;
+            case 2:
+                if (gBDisk.pokeNum != 1) ok = false;
+                break;
+            case 7:
+                if (gBDisk.pokeNum == 2) {
+                    s32 n = heroGetPokeomCount(&gBDisk.hero[1]);
+                    if (n == 1) ok = false;
+                }
+                break;
+            case 8: {
+                s32 n;
+                if (gBDisk.pokeNum != 2 || (n = heroGetPokeomCount(&gBDisk.hero[1])) != 1) ok = false;
+                break;
+            }
+            case 9:
+                if (menuItemBiosGetSelectFlag(0x109, cBattleDisk::mContentsCurIdx[8])) ok = false;
+                else if (gBDisk.pokeNum != 2) ok = false;
+                break;
+            case 10:
+                if (menuItemBiosGetSelectFlag(0x109, cBattleDisk::mContentsCurIdx[8])) ok = false;
+                else if (gBDisk.pokeNum != 1) ok = false;
+                break;
+            }
+        }
+        menuItemBiosSetSelectFlag(0x109, cBattleDisk::mContentsCurIdx[i], ok);
+    }
+}
+
+void menuBattleDiskMain(void) {
+    s32 arg1 = 0;
+    s32 arg2;
+    u8 running = 1;
     switch (gBDisk.mode) {
     case 0: {
-        hero0 = &gBDisk.hero[0];
-        hero1 = &gBDisk.hero[1];
         while (running) {
             arg1 = gBDisk.savedCursor;
-            sel = menuOpenCustom(0xE7, 0, &arg1, 0, 1, 0, 0);
+            s32 sel = menuOpenCustom(0xE7, 0, &arg1, 0, 1, 0, 0);
             if (sel == -1) {
                 menuClose(0xE7);
-                running = false;
+                running = 0;
                 gBDisk.selectId = 0;
                 gBDisk.result = 0;
                 continue;
             }
             gBDisk.savedCursor = sel;
-            for (i = 0; i < 6; i++) {
+            for (s32 i = 0; i < 6; ++i) {
                 GSthreadSwitch();
             }
             sel += gBDisk.row;
-            int res = menuOpen(0xE8, 1);
+            s32 res = menuOpen(0xE8, 1);
             u8 id = gBDisk.disks[sel].id;
-            faceOut = 0;
+            s32 faceOut = 0;
             fightEncountDataBiosSetDiskId(fightEncountDataBiosGetPtr(0xE), id);
-            fightTrainerCreateFightTrainerDataIdToHero((u8)deckDataVirtualDB_GetAllyDeck(id), 0, hero0, 0xE);
-            fightTrainerCreateFightTrainerDataIdToHero((u8)deckDataVirtualDB_GetEnemyDeck(id), 0, hero1, 0xE);
+            fightTrainerCreateFightTrainerDataIdToHero((u8)deckDataVirtualDB_GetAllyDeck(id), 0, &gBDisk.hero[0], 0xE);
+            fightTrainerCreateFightTrainerDataIdToHero((u8)deckDataVirtualDB_GetEnemyDeck(id), 0, &gBDisk.hero[1], 0xE);
             menuFaceLoad(0, loadPkmFace, &faceOut);
             gBDisk.pokeNum = deckDataVirtualDB_GetPokemonNum(id);
             gBDisk.selectId = id;
@@ -1322,7 +1362,7 @@ void menuBattleDiskMain(void) {
             menuClose(0xE8);
             switch (res) {
             case 0:
-                running = false;
+                running = 0;
                 break;
             case 1: {
                 gBDisk.timer = 0.0f;
@@ -1332,74 +1372,32 @@ void menuBattleDiskMain(void) {
                     gBDisk.timer += timeGetLastFrameSec();
                 }
                 menuClose(0xEB);
-                for (i = 0; i < 15; i++) {
-                    ok = true;
-                    if (getPanelIdx(i, gBDisk.pokeNum) == -1) {
-                        ok = false;
-                    } else {
-                        u32 p = getPanelIdx(i, gBDisk.pokeNum);
-                        if (p < 6) {
-                            if (heroGetPokeomCount(hero0) <= p) ok = false;
-                        } else {
-                            if (heroGetPokeomCount(hero1) <= p - 6) ok = false;
-                        }
-                    }
-                    if (ok) {
-                        switch (i) {
-                        case 1:
-                            if (gBDisk.pokeNum != 2) ok = false;
-                            break;
-                        case 2:
-                            if (gBDisk.pokeNum != 1) ok = false;
-                            break;
-                        case 7:
-                            if (gBDisk.pokeNum == 2 && (s32)heroGetPokeomCount(hero1) == 1) ok = false;
-                            break;
-                        case 8:
-                            if (gBDisk.pokeNum != 2 || (s32)heroGetPokeomCount(hero1) != 1) ok = false;
-                            break;
-                        case 9:
-                            if (menuItemBiosGetSelectFlag(0x109, cBattleDisk::mContentsCurIdx[8])) {
-                                ok = false;
-                            } else if (gBDisk.pokeNum != 2) {
-                                ok = false;
-                            }
-                            break;
-                        case 10:
-                            if (menuItemBiosGetSelectFlag(0x109, cBattleDisk::mContentsCurIdx[8])) {
-                                ok = false;
-                            } else if (gBDisk.pokeNum != 1) {
-                                ok = false;
-                            }
-                            break;
-                        }
-                    }
-                    menuItemBiosSetSelectFlag(0x109, cBattleDisk::mContentsCurIdx[i], ok);
-                }
+                setPanelFlags();
                 menuOpen(0x109, 0);
-                int inner = true;
+                s32 inner = 1;
                 while (inner) {
                     GSthreadSwitch();
                     if (windowGetKeyInfo()->trg & 0x10) {
                         gBDisk.cursor = windowSearchID(0x109)->cursor;
                         menuOpen(0xEC, 0);
-                        while (1) {
-                            u32 c = gBDisk.cursor;
-                            if (c < heroGetPokeomCount(hero0)) {
+                        while (true) {
+                            s32 c = gBDisk.cursor;
+                            if ((u32)c < heroGetPokeomCount(&gBDisk.hero[0])) {
                                 gBDisk.f4 = 0x131;
                                 gBDisk.f6 = 0;
                             } else {
                                 gBDisk.f4 = 0;
                                 gBDisk.f6 = 0;
                             }
-                            menuSetPosition(0xEC, gBDisk.f0, gBDisk.f2);
+                            const s16 x = gBDisk.f0;
+                            menuSetPosition(0xEC, x, gBDisk.f2);
                             GSthreadSwitch();
                             if (!(windowGetKeyInfo()->trg & 0x10)) {
                                 fn_8009E6B8(windowSearchID(0x109), true);
                             }
                             if (gBDisk.cursor != windowSearchID(0x109)->cursor) {
                                 windowCreateCursorSprite(windowSearchID(0x109));
-                                s16 cc = windowSearchID(0x109)->cursor;
+                                const s16 cc = windowSearchID(0x109)->cursor;
                                 windowSearchID(0x109)->prevCursor = cc;
                                 gBDisk.cursor = cc;
                                 menuPlaySe((void*)0x109, 1);
@@ -1411,7 +1409,7 @@ void menuBattleDiskMain(void) {
                         menuCloseSync(0xEC, 1);
                         menuOpen(0x109, 0);
                     } else if (windowGetKeyInfo()->trg & 0x20) {
-                        inner = false;
+                        inner = 0;
                     }
                 }
                 menuClose(0x109);

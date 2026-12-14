@@ -24,9 +24,9 @@ extern "C" {
 extern "C" {
 enum GSgfxLayerID {};
 enum GSgfxLayerType {};
-#include <game/gsgfxlayer.h>
+#include <game/gsgfxlayerinl.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 };
 
 extern "C" {
@@ -38,7 +38,11 @@ struct GSgfxLayer* GSgfxLayerFindByID(GCsint id);
 void GSgfxRenderPause(void);
 void GSgfxRenderUnpause(void);
 void GSprimDraw2DQuad(GXColor color, f32 x, f32 y, f32 w, f32 h);
+#ifdef __MWERKS__
+s32 GSprimDraw2DTexQuad(f32, f32, f32, f32, void* tex, GXColor color);
+#else
 s32 GSprimDraw2DTexQuad(void* tex, GXColor color, f32, f32, f32, f32);
+#endif
 void GSprint(s32 layer, s32 x, s32 y, s32 color, const char* fmt, ...);
 void* GSresGetResourceAllGroup(u32 id);
 s32 GSthreadExecuteGroup(s32);
@@ -72,6 +76,30 @@ static u32 _vtrGSgappHdlList[0xA];
 }
 }
 
+static inline void _vtrBlockGapps(void) {
+    u32 i;
+    u32* hdl;
+
+    hdl = _vtrGSgappHdlList;
+    for (i = 0; i < _vtrGSgappCount; i++, hdl++) {
+        if (*hdl != 0) {
+            GSgappBlock(*hdl);
+        }
+    }
+}
+
+static inline void _vtrUnblockGapps(void) {
+    u32 i;
+    u32* hdl;
+
+    hdl = _vtrGSgappHdlList;
+    for (i = 0; i < _vtrGSgappCount; i++, hdl++) {
+        if (*hdl != 0) {
+            GSgappUnblock(*hdl);
+        }
+    }
+}
+
 extern "C++" {
 #pragma optimize_for_size on
 #pragma defer_codegen on
@@ -91,22 +119,15 @@ static void _vtrTexDispFunc() {
         return;
     }
     GSprimSetup2DRender(layer);
-    if (LAYER_F(layer, s32 *, 0x1994, curPass) != 1) {
-        LAYER_F(layer, s32 *, 0x1994, curPass) = 1;
-        LAYER_F(layer, u8 **, 0x1990, curFifo) = LAYER_CUR_PASS(layer);
-    }
-    LAYER_F(layer, s32 *, 0x1644, hw.blend[0]) = 1;
-    LAYER_F(layer, s32 *, 0x164C, hw.blend[2]) = 0;
-    LAYER_F(layer, s32 *, 0x1650, hw.blend[3]) = 5;
-    LAYER_F(layer, u32 *, 0x170C, dirty[0].pe) |= 1;
-    LAYER_F(layer, s32 *, 0x1648, hw.blend[1]) = 1;
-    LAYER_F(layer, u32 *, 0x16A8, dirty[0].groups) |= 0x40;
-    LAYER_F(layer, u32 *, 0x17C4, dirty[1].pe) |= 1;
-    LAYER_F(layer, u32 *, 0x1760, dirty[1].groups) |= 0x40;
+    layer->blendMode(1, 1, 0, true);
     if (_vtrTexDispBorder != 0) {
         GSprimDraw2DQuad(border, 6.0f, 24.0f, 634.0f, 68.0f);
     }
+#ifdef __MWERKS__
+    GSprimDraw2DTexQuad(12.0f, 28.0f, 628.0f, 64.0f, _vtrTex, white);
+#else
     GSprimDraw2DTexQuad(_vtrTex, white, 12.0f, 28.0f, 628.0f, 64.0f);
+#endif
     switch ((s32)_vtrState) {
     case 0:
         GSprint(LAYER_F(layer, s32 *, 0x28, id), 0x230, 0x2C, -1, "???");
@@ -140,8 +161,6 @@ static void _vtrTexDispFunc() {
 extern "C++" {
 static void _vtrUpdateFunc(u32, u32) {
     u8 pause;
-    u32 i;
-    u32* hdl;
 
     if (_vtrEnabled == 0) {
         return;
@@ -153,25 +172,15 @@ static void _vtrUpdateFunc(u32, u32) {
         break;
     case 1:
         _vtrBlockState = 2;
-        for (i = 0, hdl = _vtrGSgappHdlList; i < _vtrGSgappCount; i++, hdl++) {
-            if (*hdl != 0) {
-                GSgappBlock(*hdl);
-            }
-        }
+        _vtrBlockGapps();
         pause = 1;
         break;
     case 2:
         pause = 1;
         break;
     case 3:
-        i = 0;
         _vtrBlockState = 0;
-        hdl = _vtrGSgappHdlList;
-        for (; i < _vtrGSgappCount; i++, hdl++) {
-            if (*hdl != 0) {
-                GSgappUnblock(*hdl);
-            }
-        }
+        _vtrUnblockGapps();
         pause = 0;
         break;
     }
@@ -259,13 +268,9 @@ void GSvtrEnable() {
 
 extern "C" {
 void GSvtrDisable() {
-    u32 i;
-    _vtrEnabled = _vtrState = i = 0;
-    for (; i < _vtrGSgappCount; i++) {
-        if (_vtrGSgappHdlList[i] != 0) {
-            GSgappUnblock(_vtrGSgappHdlList[i]);
-        }
-    }
+    _vtrState = 0;
+    _vtrEnabled = 0;
+    _vtrUnblockGapps();
     if (_vtrGSgfxIsPaused == 1) {
         GSgfxRenderUnpause();
         _vtrGSgfxIsPaused = 0;

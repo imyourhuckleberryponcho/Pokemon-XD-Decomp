@@ -1034,11 +1034,12 @@ extern "C" {
 void Sequence_Free(void*);
 }
 void fightSeqFightEffect(u8 side, u32 effect, u16 arg) {
-    Sequence* oldSeq;
-    u8 type = fightFloor_GetFightType(0);
-    FightOutPokemon* p = fightTargetGetPtrAsNowFightType(side, 0);
-    FightOutPokemon* defender;
     FightOutPokemon* attacker;
+    FightOutPokemon* defender;
+    FightOutPokemon* p;
+    u8 type;
+    type = fightFloor_GetFightType(0);
+    p = fightTargetGetPtrAsNowFightType(side, 0);
     attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
     defender = fightTargetGetPtrAsNowFightType(0x12, 0);
     u8 kind = UserWork[0x1601E] & 0xF;
@@ -1230,7 +1231,7 @@ void fightSeqFightEffect(u8 side, u32 effect, u16 arg) {
     }
     if (effect == 0) {
         u32 tenki = fightFloorGetNowTenkouDataId(0, 1);
-        oldSeq = fightOutPokemon_GetSequencePtr(p);
+        Sequence* oldSeq = fightOutPokemon_GetSequencePtr(p);
         Sequence* newSeq = fightOutPokemonCreateSequence(p, tenki, -1);
         u16 id;
         switch (tenki) {

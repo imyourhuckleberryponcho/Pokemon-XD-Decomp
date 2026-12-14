@@ -197,10 +197,16 @@ extern "C" u8 _StreamPlay(__GSmovieStreaming* s) {
     return 0;
 }
 
-static inline void FillStreamBuffer(__GSmovieStreaming* s, s16* left, s16* right, u32 count) {
-    u32 remaining = count;
+static inline void FillStreamBuffer(__GSmovieStreaming* s, s16* leftBuf, s16* rightBuf, u32 count) {
+    u64 submitted;
+    u32 remaining;
+    s16* left;
+    s16* right;
     THPPlayer* p = s->player;
-    u64 submitted = p->submitted;
+    remaining = count;
+    left = leftBuf;
+    right = rightBuf;
+    submitted = p->submitted;
 #ifndef __MWERKS__
     s16* pcLeft = left;
     s16* pcRight = right;
@@ -209,26 +215,26 @@ static inline void FillStreamBuffer(__GSmovieStreaming* s, s16* left, s16* right
         s32 status;
         u32 got = GetAudioSample(s, left, right, remaining, &status);
         submitted += got;
-        if (status != 0) {
-            if (status == 1) {
-                THPPlayer* q;
-                remaining -= got;
-                left += got;
-                if (right != 0) {
-                    right += got;
-                }
-                q = s->player;
-                q->ring[q->ringWrite] = submitted;
-                q->ringWrite++;
-                if (q->ringWrite >= 5) {
-                    q->ringWrite = 0;
-                }
-                continue;
-            }
-            memset(left, 0, remaining * 2);
+        if (status == 0) {
+            break;
+        }
+        if (status == 1) {
+            remaining -= got;
+            left += got;
             if (right != 0) {
-                memset(right, 0, remaining * 2);
+                right += got;
             }
+            THPPlayer* q = s->player;
+            q->ring[q->ringWrite] = submitted;
+            q->ringWrite = q->ringWrite + 1;
+            if (q->ringWrite >= 5) {
+                q->ringWrite = 0;
+            }
+            continue;
+        }
+        memset(left, 0, remaining * 2);
+        if (right != 0) {
+            memset(right, 0, remaining * 2);
         }
         break;
     }
@@ -418,11 +424,10 @@ static inline void _movieStreamFreeReadBuffer(__GSmovieStreaming* s, THPReadBuff
 }
 
 static inline void _movieStreamDecodeAudioComp(THPPlayer* p, THPAudioBuffer* ab, THPReadBuffer* rb) {
-    u32 i;
-    u32 n = p->compInfo.numComponents;
+    int i;
     s32* sizes = (s32*)(rb->ptr + 8);
-    u8* data = rb->ptr + 8 + n * 4;
-    for (i = 0; i < n; i++) {
+    u8* data = rb->ptr + 8 + p->compInfo.numComponents * 4;
+    for (i = 0; i < p->compInfo.numComponents; i++) {
         switch (p->compInfo.frameComp[i]) {
         case 1:
             ab->validSample = THPAudioDecode(ab->buffer, data + GC_AT(s32, sizes, 0) * p->curAudioTrack, 0);
@@ -448,9 +453,11 @@ static inline void _movieStreamAudioDecode(__GSmovieStreaming* s) {
             rb = &p->readBuffer[p->audioReadIdx];
             if (rb->isValid != 0 && rb->audioDone != 1) {
                 _movieStreamDecodeAudioComp(p, ab, rb);
-                if (p->audioDecodeCount < 2 && !(p->playFlag & 1) &&
-                    (u32)(rb->frameNumber + p->initReadFrame) == p->header.numFrames - 1) {
-                    s->f14 = 1;
+                if (p->audioDecodeCount < 2 && !(p->playFlag & 1)) {
+                    u32 frame = rb->frameNumber + p->initReadFrame;
+                    if (frame == p->header.numFrames - 1) {
+                        s->f14 = 1;
+                    }
                 }
                 if (p->audioDecodeCount == 2) {
                     s->f14 = 1;
@@ -478,7 +485,9 @@ static inline void _movieStreamVideoDecode(__GSmovieStreaming* s) {
             }
             {
                 u32 n = p->header.numFrames;
-                if (GC_MODU((u32)(rb->frameNumber + p->initReadFrame), n) == n - 1 && !(p->playFlag & 1)) {
+                u32 frame = rb->frameNumber + p->initReadFrame;
+                u32 rem = GC_MODU(frame, n);
+                if (rem == n - 1 && !(p->playFlag & 1)) {
                     _VideoDecode(s, rb, ts);
                 }
             }
@@ -550,8 +559,7 @@ static u32 _VideoDecode(__GSmovieStreaming* s, THPReadBuffer* rb, THPTextureSet*
     return result;
 }
 
-static inline void _movieStreamAdvanceReadOffset(__GSmovieStreaming* s) {
-    THPPlayer* p = s->player;
+static inline void _movieStreamAdvanceRead(THPPlayer* p, u32 size, __GSmovieStreaming* s) {
     p->readOffset += 0x8000;
     if (p->onMemory != 0) {
         if (p->readOffset >= p->header.movieDataSize) {
@@ -562,46 +570,53 @@ static inline void _movieStreamAdvanceReadOffset(__GSmovieStreaming* s) {
     } else if (p->readOffset >= GSfsysStreamGetCacheSize()) {
         p->readOffset = 0;
     }
+    _movieStreamPrepareGetDataCallback_Exec(s, 0, size);
 }
 
-static inline void _movieStreamPrepareGetData_GetNewData(__GSmovieStreaming* s, u32 size, int prev) {
+static inline void _movieStreamGetDataDone(s32, void* size, GCsptr arg) {
+    __GSmovieStreaming* s = (__GSmovieStreaming*)arg;
+    u32 size_c = (u32)size;
     THPPlayer* p = s->player;
-    u8* dst = p->cache;
-    u32 readOffset = p->readOffset;
-    p->prepState = 2;
-    if (!(p->playFlag & 1) && (u32)(p->readFrame + p->initReadFrame) >= p->header.numFrames) {
-        memset(dst, 0, 0x8000);
-        _movieStreamAdvanceReadOffset(s);
-        _movieStreamPrepareGetDataCallback_Exec(s, 0, size);
-    } else if (p->onMemory != 0) {
-        memcpy(dst, p->movieData + readOffset, 0x8000);
-        _movieStreamAdvanceReadOffset(s);
-        _movieStreamPrepareGetDataCallback_Exec(s, 0, size);
-    } else if (GSfsysStreamGetData(s->id, 0, (GCuptr)dst, 0x8000, readOffset,
-                                   (GCuptr)_movieStreamPrepareGetDataCallback, size, (GCuptr)s) == 0) {
-        p->prepState = prev;
-    }
+    _movieStreamAdvanceRead(p, size_c, s);
 }
 
-static inline void _movieStreamPrepareGetData_Exec(__GSmovieStreaming* s, u32 size) {
+static inline void _movieStreamReadBlock(__GSmovieStreaming* s, s32 st, u32 size) {
     THPPlayer* p = s->player;
-    s32 st = p->prepState;
     switch (st) {
+    case 1: {
+        p->prepState = 2;
+        u8* dst = p->cache;
+        u32 readOffset = p->readOffset;
+        if (!(p->playFlag & 1) && (u32)(p->readFrame + p->initReadFrame) >= p->header.numFrames) {
+            memset(dst, 0, 0x8000);
+            _movieStreamGetDataDone(0, (void*)size, (GCsptr)s);
+            return;
+        }
+        if (p->onMemory != 0) {
+            memcpy(dst, p->movieData + readOffset, 0x8000);
+            _movieStreamGetDataDone(0, (void*)size, (GCsptr)s);
+            return;
+        }
+        u8 ok = GSfsysStreamGetData(s->id, 0, (GCuptr)dst, 0x8000, readOffset,
+                                    (GCuptr)_movieStreamPrepareGetDataCallback, size, (GCuptr)s);
+        if (ok == 0) {
+            p->prepState = st;
+        }
+        break;
+    }
     case 2:
-        break;
-    case 1:
-        _movieStreamPrepareGetData_GetNewData(s, size, st);
-        break;
+        return;
     case 3:
         _movieStreamPrepareGetDataCallback_Exec(s, p->partial, size);
         break;
+    default:
+        return;
     }
 }
 
-extern "C" void _movieStreamPrepareGetData(__GSmovieStreaming* s) {
+static inline void _movieStreamRequestBlock(__GSmovieStreaming* s, THPPlayer* p, s32 level) {
     u32 size;
-    THPPlayer* p = s->player;
-    s32 level = OSDisableInterrupts();
+    s32 st;
     switch (s->state) {
     case 0:
     case 1:
@@ -617,7 +632,8 @@ extern "C" void _movieStreamPrepareGetData(__GSmovieStreaming* s) {
         if (p->readBuffer[p->readWriteIdx].isValid == 0) {
             size = p->nextSize;
             if (size != 0) {
-                _movieStreamPrepareGetData_Exec(s, size);
+                st = s->player->prepState;
+                _movieStreamReadBlock(s, st, size);
             }
         }
         break;
@@ -625,32 +641,26 @@ extern "C" void _movieStreamPrepareGetData(__GSmovieStreaming* s) {
     OSRestoreInterrupts(level);
 }
 
+extern "C" void _movieStreamPrepareGetData(__GSmovieStreaming* s) {
+    THPPlayer* p = s->player;
+    s32 level = OSDisableInterrupts();
+    _movieStreamRequestBlock(s, p, level);
+}
+
 static void _movieStreamPrepareGetDataCallback(s32, void* size, GCsptr arg) {
     __GSmovieStreaming* s = (__GSmovieStreaming*)arg;
     u32 size_c = (u32)size;
     THPPlayer* p = s->player;
-    p->readOffset += 0x8000;
-    if (p->onMemory != 0) {
-        if (p->readOffset >= p->header.movieDataSize) {
-            p->readOffset = 0;
-        }
-    } else if (p->readOffset >= p->header.movieDataSize) {
-        p->readOffset = 0;
-    } else if (p->readOffset >= GSfsysStreamGetCacheSize()) {
-        p->readOffset = 0;
-    }
-    _movieStreamPrepareGetDataCallback_Exec(s, 0, size_c);
+    _movieStreamAdvanceRead(p, size_c, s);
 }
 
 static void _movieStreamPrepareGetDataCallback_Exec(__GSmovieStreaming* s, u32 offset, u32 size) {
-    s32 count = 0x8000 - offset;
-    u32 next;
+    u32 count = 0x8000 - offset;
     THPPlayer* p = s->player;
-    u32 filled = p->readBuffer[p->readWriteIdx].filled;
-    u8* src = p->cache + offset;
-    u8* dst = p->readBuffer[p->readWriteIdx].ptr + filled;
-    if (filled + count > size) {
-        count = size - filled;
+    u8* src = (u8*)p->cache + offset;
+    u8* dst = p->readBuffer[p->readWriteIdx].ptr + p->readBuffer[p->readWriteIdx].filled;
+    if (p->readBuffer[p->readWriteIdx].filled + count > size) {
+        count = size - p->readBuffer[p->readWriteIdx].filled;
         p->partial = offset + count;
         p->prepState = 3;
     } else {
@@ -682,29 +692,6 @@ static void _movieStreamPrepareGetDataCallback_Exec(__GSmovieStreaming* s, u32 o
     } else {
         p->readBuffer[p->readWriteIdx].isValid = 0;
     }
-    {
-        THPPlayer* q = s->player;
-        s32 level = OSDisableInterrupts();
-    switch (s->state) {
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    case 4:
-    case 5:
-    case 6:
-    case 10:
-    case 11:
-        break;
-    default:
-        if (q->readBuffer[q->readWriteIdx].isValid == 0) {
-            next = q->nextSize;
-            if (next != 0) {
-                _movieStreamPrepareGetData_Exec(s, next);
-            }
-        }
-        break;
-    }
-        OSRestoreInterrupts(level);
-    }
+    p = s->player;
+    _movieStreamRequestBlock(s, p, OSDisableInterrupts());
 }

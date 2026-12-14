@@ -1,5 +1,6 @@
 #include <dolphin/types.h>
 #include <game/gcdata.h>
+#include <dolphin/gx/GXEnum.h>
 #ifndef M2C_MACROS_H
 #define M2C_MACROS_H
 typedef s32 M2C_UNK; typedef s8 M2C_UNK8; typedef s16 M2C_UNK16; typedef s32 M2C_UNK32; typedef s64 M2C_UNK64;
@@ -39,10 +40,10 @@ struct GSgfxVF {
     u8 _draft[1];
 };
 struct _HSD_VtxDescList {
-    gc_bes32 attr;
-    gc_bes32 attr_type;
-    gc_bes32 comp_cnt;
-    gc_bes32 comp_type;
+    gc_enum32(GXAttr) attr;
+    gc_enum32(GXAttrType) attr_type;
+    gc_enum32(GXCompCnt) comp_cnt;
+    gc_enum32(GXCompType) comp_type;
     u8 frac;
     gc_be16 stride;
     gc_ptr32(void) vertex;
@@ -234,223 +235,199 @@ static u16 _dlCalculateStride(GSgfxVF* vf) {
     return stride;
 }
 
-static u8* _dlParseVertex(_HSD_VtxDescList* desc, u8* ptr, GSgfxParseCallbackList* callbacks, void* user) {
-    u16 index;
-    u8* data;
-    s32 count;
-    u32 attrFlag;
-    u32 compFlag;
-    u32 typeFlag;
-    s32 attr;
+enum GSgfxParseFlags {
+    GS_GFX_PARSE_ATTRIBUTE_PNMTXIDX = 0x1,
+    GS_GFX_PARSE_ATTRIBUTE_POSITION = 0x2,
+    GS_GFX_PARSE_ATTRIBUTE_NORMAL = 0x4,
+    GS_GFX_PARSE_ATTRIBUTE_NBT = 0x8,
+    GS_GFX_PARSE_ATTRIBUTE_COLOR0 = 0x10,
+    GS_GFX_PARSE_ATTRIBUTE_COLOR1 = 0x20,
+    GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX = 0x40,
+    GS_GFX_PARSE_ATTRIBUTE_TEX0 = 0x80,
+    GS_GFX_PARSE_ATTRIBUTE_TEX1 = 0x100,
+    GS_GFX_PARSE_ATTRIBUTE_TEX2 = 0x200,
+    GS_GFX_PARSE_ATTRIBUTE_TEX3 = 0x400,
+    GS_GFX_PARSE_ATTRIBUTE_TEX4 = 0x800,
+    GS_GFX_PARSE_ATTRIBUTE_TEX5 = 0x1000,
+    GS_GFX_PARSE_ATTRIBUTE_TEX6 = 0x2000,
+    GS_GFX_PARSE_ATTRIBUTE_TEX7 = 0x4000,
+    GS_GFX_PARSE_FORMAT_U8 = 0x10000,
+    GS_GFX_PARSE_FORMAT_S8 = 0x20000,
+    GS_GFX_PARSE_FORMAT_U16 = 0x40000,
+    GS_GFX_PARSE_FORMAT_S16 = 0x80000,
+    GS_GFX_PARSE_FORMAT_F32 = 0x100000,
+    GS_GFX_PARSE_FORMAT_RGB565 = 0x200000,
+    GS_GFX_PARSE_FORMAT_RGB8 = 0x400000,
+    GS_GFX_PARSE_FORMAT_RGBX8 = 0x800000,
+    GS_GFX_PARSE_FORMAT_RGBA4 = 0x1000000,
+    GS_GFX_PARSE_FORMAT_RGBA6 = 0x2000000,
+    GS_GFX_PARSE_FORMAT_RGBA8 = 0x4000000,
+    GS_GFX_PARSE_COMPONENTS_1 = 0x10000000,
+    GS_GFX_PARSE_COMPONENTS_2 = 0x20000000,
+    GS_GFX_PARSE_COMPONENTS_3 = 0x40000000,
+    GS_GFX_PARSE_COMPONENTS_4 = 0x80000000
+};
 
-    data = ptr;
-    attr = desc->attr;
-    switch (attr) {
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    case 4:
-    case 5:
-    case 6:
-    case 7:
-    case 8:
-        compFlag = 0x10000;
-        typeFlag = 0x10000000;
-        switch (attr) {
-        case 0:
-            attrFlag = 1;
-            break;
-        case 1:
-            attrFlag = 0x40;
-            break;
-        case 2:
-            attrFlag = 0x40;
-            break;
-        case 3:
-            attrFlag = 0x40;
-            break;
-        case 4:
-            attrFlag = 0x40;
-            break;
-        case 5:
-            attrFlag = 0x40;
-            break;
-        case 6:
-            attrFlag = 0x40;
-            break;
-        case 7:
-            attrFlag = 0x40;
-            break;
-        case 8:
-            attrFlag = 0x40;
-            break;
+static u8* _dlParseVertex(_HSD_VtxDescList* desc, u8* ptr, GSgfxParseCallbackList* callbacks, void* user) {
+    GXCompType compType;
+    u32 size;
+    u32 attrFlag;
+    GSgfxParseFlags formatFlag;
+    u32 compFlag;
+    u16 index;
+    void* data;
+
+    switch (desc->attr) {
+    case GX_VA_PNMTXIDX:
+    case GX_VA_TEX0MTXIDX:
+    case GX_VA_TEX1MTXIDX:
+    case GX_VA_TEX2MTXIDX:
+    case GX_VA_TEX3MTXIDX:
+    case GX_VA_TEX4MTXIDX:
+    case GX_VA_TEX5MTXIDX:
+    case GX_VA_TEX6MTXIDX:
+    case GX_VA_TEX7MTXIDX:
+        data = ptr;
+        formatFlag = GS_GFX_PARSE_FORMAT_U8;
+        compFlag = GS_GFX_PARSE_COMPONENTS_1;
+        switch (desc->attr) {
+        case GX_VA_PNMTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_PNMTXIDX; break;
+        case GX_VA_TEX0MTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX; break;
+        case GX_VA_TEX1MTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX; break;
+        case GX_VA_TEX2MTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX; break;
+        case GX_VA_TEX3MTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX; break;
+        case GX_VA_TEX4MTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX; break;
+        case GX_VA_TEX5MTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX; break;
+        case GX_VA_TEX6MTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX; break;
+        case GX_VA_TEX7MTXIDX: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEXMTXIDX; break;
         }
         ptr += 1;
         break;
-    case 9:
-    case 10:
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15:
-    case 16:
-    case 17:
-    case 18:
-    case 19:
-    case 20:
-    case 25:
-        if (attr == 11 || attr == 12) {
-            count = 0x20;
-            if (attr == 11) {
-                count = 0x10;
-            }
-            typeFlag = 0x10000000;
-            attrFlag = count;
-            switch (desc->comp_type) {
-            case 0:
-                compFlag = 0x200000;
-                break;
-            case 1:
-                compFlag = 0x400000;
-                break;
-            case 2:
-                compFlag = 0x800000;
-                break;
-            case 3:
-                compFlag = 0x1000000;
-                break;
-            case 4:
-                compFlag = 0x2000000;
-                break;
-            case 5:
-                compFlag = 0x4000000;
-                break;
+    case GX_VA_POS:
+    case GX_VA_NRM:
+    case GX_VA_CLR0:
+    case GX_VA_CLR1:
+    case GX_VA_TEX0:
+    case GX_VA_TEX1:
+    case GX_VA_TEX2:
+    case GX_VA_TEX3:
+    case GX_VA_TEX4:
+    case GX_VA_TEX5:
+    case GX_VA_TEX6:
+    case GX_VA_TEX7:
+    case GX_VA_NBT:
+        if (desc->attr == GX_VA_CLR0 || desc->attr == GX_VA_CLR1) {
+            attrFlag = (desc->attr == GX_VA_CLR0) ? GS_GFX_PARSE_ATTRIBUTE_COLOR0 : GS_GFX_PARSE_ATTRIBUTE_COLOR1;
+            compType = (GXCompType)(s32)desc->comp_type;
+            compFlag = GS_GFX_PARSE_COMPONENTS_1;
+            switch (compType) {
+            case GX_RGB565: formatFlag = GS_GFX_PARSE_FORMAT_RGB565; break;
+            case GX_RGB8: formatFlag = GS_GFX_PARSE_FORMAT_RGB8; break;
+            case GX_RGBX8: formatFlag = GS_GFX_PARSE_FORMAT_RGBX8; break;
+            case GX_RGBA4: formatFlag = GS_GFX_PARSE_FORMAT_RGBA4; break;
+            case GX_RGBA6: formatFlag = GS_GFX_PARSE_FORMAT_RGBA6; break;
+            case GX_RGBA8: formatFlag = GS_GFX_PARSE_FORMAT_RGBA8; break;
             }
         } else {
-            switch (desc->comp_type) {
-            case 0:
-                data = (u8*)0x10000;
-                break;
-            case 1:
-                data = (u8*)0x20000;
-                break;
-            case 2:
-                data = (u8*)0x40000;
-                break;
-            case 3:
-                data = (u8*)0x80000;
-                break;
-            case 4:
-                data = (u8*)0x100000;
-                break;
+            u32 scalarFlag;
+            GXCompType rawType = (GXCompType)(s32)desc->comp_type;
+            switch (rawType) {
+            case GX_U8: scalarFlag = GS_GFX_PARSE_FORMAT_U8; break;
+            case GX_S8: scalarFlag = GS_GFX_PARSE_FORMAT_S8; break;
+            case GX_U16: scalarFlag = GS_GFX_PARSE_FORMAT_U16; break;
+            case GX_S16: scalarFlag = GS_GFX_PARSE_FORMAT_S16; break;
+            case GX_F32: scalarFlag = GS_GFX_PARSE_FORMAT_F32; break;
             }
-            compFlag = (u32)data;
-            switch (attr) {
-            case 9:
-                attrFlag = 2;
-                if (desc->comp_cnt == 0) {
-                    typeFlag = 0x20000000;
+            formatFlag = (GSgfxParseFlags)scalarFlag;
+            switch (desc->attr) {
+            case GX_VA_POS:
+                attrFlag = GS_GFX_PARSE_ATTRIBUTE_POSITION;
+                if (desc->comp_cnt == GX_POS_XY) {
+                    compFlag = GS_GFX_PARSE_COMPONENTS_2;
                 } else {
-                    typeFlag = 0x40000000;
+                    compFlag = GS_GFX_PARSE_COMPONENTS_3;
                 }
                 break;
-            case 10:
-                attrFlag = 4;
-                if (desc->comp_cnt == 0) {
-                    typeFlag = 0x40000000;
+            case GX_VA_NRM:
+                attrFlag = GS_GFX_PARSE_ATTRIBUTE_NORMAL;
+                if (desc->comp_cnt == GX_NRM_XYZ) {
+                    compFlag = GS_GFX_PARSE_COMPONENTS_3;
                 }
                 break;
-            case 25:
-                attrFlag = 8;
-                if (desc->comp_cnt == 1) {
-                    typeFlag = 0x40000000;
+            case GX_VA_NBT:
+                attrFlag = GS_GFX_PARSE_ATTRIBUTE_NBT;
+                if (desc->comp_cnt == GX_NRM_NBT) {
+                    compFlag = GS_GFX_PARSE_COMPONENTS_3;
                 }
                 break;
-            case 13:
-            case 14:
-            case 15:
-            case 16:
-            case 17:
-            case 18:
-            case 19:
-            case 20:
-                switch (attr) {
-                case 13:
-                    attrFlag = 0x80;
-                    break;
-                case 14:
-                    attrFlag = 0x100;
-                    break;
-                case 15:
-                    attrFlag = 0x200;
-                    break;
-                case 16:
-                    attrFlag = 0x400;
-                    break;
-                case 17:
-                    attrFlag = 0x800;
-                    break;
-                case 18:
-                    attrFlag = 0x1000;
-                    break;
-                case 19:
-                    attrFlag = 0x2000;
-                    break;
-                case 20:
-                    attrFlag = 0x4000;
-                    break;
+            case GX_VA_TEX0:
+            case GX_VA_TEX1:
+            case GX_VA_TEX2:
+            case GX_VA_TEX3:
+            case GX_VA_TEX4:
+            case GX_VA_TEX5:
+            case GX_VA_TEX6:
+            case GX_VA_TEX7:
+                switch (desc->attr) {
+                case GX_VA_TEX0: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEX0; break;
+                case GX_VA_TEX1: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEX1; break;
+                case GX_VA_TEX2: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEX2; break;
+                case GX_VA_TEX3: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEX3; break;
+                case GX_VA_TEX4: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEX4; break;
+                case GX_VA_TEX5: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEX5; break;
+                case GX_VA_TEX6: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEX6; break;
+                case GX_VA_TEX7: attrFlag = GS_GFX_PARSE_ATTRIBUTE_TEX7; break;
                 }
-                if (desc->comp_cnt == 0) {
-                    typeFlag = 0x10000000;
+                if (desc->comp_cnt == GX_TEX_S) {
+                    compFlag = GS_GFX_PARSE_COMPONENTS_1;
                 } else {
-                    typeFlag = 0x20000000;
+                    compFlag = GS_GFX_PARSE_COMPONENTS_2;
                 }
                 break;
             }
         }
-        if (desc->attr_type == 1) {
+
+        if (desc->attr_type == GX_DIRECT) {
             data = ptr;
+            switch (formatFlag) {
+            case GS_GFX_PARSE_FORMAT_U8:
+            case GS_GFX_PARSE_FORMAT_S8:
+                size = 1;
+                break;
+            case GS_GFX_PARSE_FORMAT_U16:
+            case GS_GFX_PARSE_FORMAT_S16:
+            case GS_GFX_PARSE_FORMAT_RGB565:
+            case GS_GFX_PARSE_FORMAT_RGBA4:
+                size = 2;
+                break;
+            case GS_GFX_PARSE_FORMAT_RGB8:
+            case GS_GFX_PARSE_FORMAT_RGBA6:
+                size = 3;
+                break;
+            case GS_GFX_PARSE_FORMAT_F32:
+            case GS_GFX_PARSE_FORMAT_RGBX8:
+            case GS_GFX_PARSE_FORMAT_RGBA8:
+                size = 4;
+                break;
+            }
             switch (compFlag) {
-            case 0x10000:
-            case 0x20000:
-                count = 1;
+            case GS_GFX_PARSE_COMPONENTS_1:
                 break;
-            case 0x40000:
-            case 0x80000:
-            case 0x200000:
-            case 0x1000000:
-                count = 2;
+            case GS_GFX_PARSE_COMPONENTS_2:
+                size *= 2;
                 break;
-            case 0x400000:
-            case 0x2000000:
-                count = 3;
+            case GS_GFX_PARSE_COMPONENTS_3:
+                size *= 3;
                 break;
-            case 0x100000:
-            case 0x800000:
-            case 0x4000000:
-                count = 4;
+            case GS_GFX_PARSE_COMPONENTS_4:
+                size *= 4;
                 break;
             }
-            switch (typeFlag) {
-            case 0x10000000:
-                break;
-            case 0x20000000:
-                count <<= 1;
-                break;
-            case 0x40000000:
-                count *= 3;
-                break;
-            case 0x80000000:
-                count <<= 2;
-                break;
-            }
-            ptr += count;
+            ptr += size;
         } else {
-            if (desc->attr_type == 2) {
+            if (desc->attr_type == GX_INDEX8) {
                 index = *ptr;
-                ptr++;
+                ptr += 1;
             } else {
 #ifdef __MWERKS__
                 index = *(u16*)ptr;
@@ -465,7 +442,7 @@ static u8* _dlParseVertex(_HSD_VtxDescList* desc, u8* ptr, GSgfxParseCallbackLis
     }
 
     if (callbacks->vertexAttr != 0) {
-        callbacks->vertexAttr(attrFlag | compFlag | typeFlag, data, user);
+        callbacks->vertexAttr(attrFlag | formatFlag | compFlag, data, user);
     }
     return ptr;
 }

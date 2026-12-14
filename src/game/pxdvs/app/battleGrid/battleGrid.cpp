@@ -318,20 +318,19 @@ static inline void PlaceModel(ModelSequence* m, GSvec* pos, GSvec* rot, u8 mirro
     }
 }
 
-static inline bool battleGridFindMaxModelSize(BattleGridEntry* e) {
-    u16 a;
-    u16 b;
-    bool found;
+static inline void battleGridFindMaxModelSize(void) {
+    s32 size;
+    u16 a, b;
+    BattleGridEntry* e = gBattleGrid.entries;
     ModelSequence** p;
-    found = false;
     g_max_model_size = -2;
+    bool found = false;
     for (a = 0; a < 4; a++, e++) {
         if (e->slot != 0) {
             p = e->pokemon;
             for (b = 0; b < 2; b++, p++) {
-                ModelSequence* m = *p;
-                if (m != 0) {
-                    s32 size = m->modelSize;
+                if (*p != 0) {
+                    size = (*p)->modelSize;
                     found = true;
                     if (size > g_max_model_size) {
                         g_max_model_size = size;
@@ -340,7 +339,9 @@ static inline bool battleGridFindMaxModelSize(BattleGridEntry* e) {
             }
         }
     }
-    return found;
+    if (!found) {
+        g_max_model_size = 0;
+    }
 }
 
 void battleGridUpdate(void) {
@@ -363,9 +364,7 @@ void battleGridUpdate(void) {
         GSvec slotPos;
         GSvec pairPos;
 
-        if (!battleGridFindMaxModelSize(gBattleGrid.entries)) {
-            g_max_model_size = 0;
-        }
+        battleGridFindMaxModelSize();
         distance = GetBaseDistance();
 
         slotPos.clear();
@@ -484,7 +483,7 @@ void battleGridRemovePokemon(NullSequence* seq) {
 void battleGridReplacePokemon(NullSequence* oldSeq, NullSequence* newSeq) {
     BattleGridEntry* g = gBattleGrid.entries;
     ModelSequence* oldP = ToModelInPlace((ModelSequence*)oldSeq);
-    ModelSequence* newP = ToModel(newSeq);
+    ModelSequence* newP = ToModelInPlace((ModelSequence*)newSeq);
     u16 i;
     u16 j;
     if (oldP == 0 || newP == 0) {

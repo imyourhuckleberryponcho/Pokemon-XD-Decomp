@@ -225,210 +225,6 @@ void _wazaSequenceCameraDoDollyPosition(TemplateExpFileHeader* header, wazaSeque
                                         f32 scale, bool reverse);
 f32 _wazaSequenceCameraSelectDuration(u8 mode, f32* thresholds, f32 duration);
 
-inline f32 _wazaSequenceCameraGetDistance(wazaSequenceCameraParams* params) {
-    f32 random = HSD_Randf();
-    f32 range = params->distanceMax - params->distanceMin;
-    return range * random + params->distanceMin;
-}
-
-inline f32 _wazaSequenceCameraGetHeight(wazaSequenceCameraParams* params, f32) {
-    f32 random = HSD_Randf();
-    f32 range = params->heightMax - params->heightMin;
-    return range * random + params->heightMin;
-}
-
-inline void _wazaSequenceCameraDoWhalohPosition(TemplateExpFileHeader* header, wazaSequenceCameraParams* params,
-                                                bool reverse) {
-    Vec direction;
-    f32 length;
-    f32 duration = header->times[header->count];
-    f32 rotation;
-
-    if (reverse) {
-        rotation = params->rotationBase - 0.47123894f;
-    } else {
-        rotation = 0.47123894f + params->rotationBase;
-    }
-
-    cameraSetDistance(110.0f);
-    cameraSetHeight(25.0f);
-    cameraSetRotY(rotation);
-    cameraUpdate();
-    cameraGetPosition(&direction);
-    cameraMovePosition(7, &direction, duration);
-
-    length = WazaSqrtf(110.0f * 110.0f + 25.0f * 25.0f);
-    params->farLength = length;
-    params->middleLength = length;
-    params->nearLength = length;
-}
-
-inline void _wazaSequenceCameraDoFixedPosition(TemplateExpFileHeader* header, wazaSequenceCameraParams* params,
-                                               f32 scale, bool reverse, s8 size) {
-    f32 duration = header->times[header->count];
-    Vec direction;
-    f32 sizeScale;
-    f32 distance;
-    f32 height;
-    f32 rotation;
-    f32 length;
-
-    duration *= scale;
-
-    switch (size) {
-    case -2:
-    case -1:
-        sizeScale = 0.875f;
-        break;
-    case 1:
-        sizeScale = 1.4f;
-        break;
-    case 2:
-        sizeScale = 1.8f;
-        break;
-    case 3:
-        sizeScale = 3.0f;
-        break;
-    default:
-        sizeScale = 1.0f;
-        break;
-    }
-
-    distance = 50.0f * sizeScale;
-    height = _wazaSequenceCameraGetHeight(params, distance);
-    if (reverse) {
-        rotation = params->rotationBase - 0.7853982f;
-    } else {
-        rotation = 0.7853982f + params->rotationBase;
-    }
-
-    cameraSetDistance(1.25f * distance);
-    cameraSetHeight(height);
-    cameraSetRotY(rotation);
-    cameraUpdate();
-    cameraGetPosition(&direction);
-    cameraMovePosition(7, &direction, duration);
-
-    length = WazaSqrtf(distance * distance + height * height);
-    params->farLength = length;
-    params->middleLength = length;
-    params->nearLength = length;
-}
-
-inline void _wazaSequenceCameraDoStillPosition(TemplateExpFileHeader* header, wazaSequenceCameraParams* params,
-                                               f32 scale, bool reverse) {
-    Vec direction;
-    f32 distance;
-    f32 height;
-    f32 rotation;
-    f32 length;
-    f32 duration = header->times[header->count];
-
-    duration *= scale;
-
-    distance = _wazaSequenceCameraGetDistance(params);
-    height = _wazaSequenceCameraGetHeight(params, distance);
-    if (reverse) {
-        f32 random = HSD_Randf();
-        f32 range = params->rotationMax - params->rotationMin;
-        rotation = (params->rotationBase - params->rotationMin) - range * random;
-    } else {
-        f32 random = HSD_Randf();
-        f32 range = params->rotationMax - params->rotationMin;
-        rotation = range * random + (params->rotationBase + params->rotationMin);
-    }
-
-    cameraSetDistance(1.25f * distance);
-    cameraSetHeight(height);
-    cameraSetRotY(rotation);
-    cameraUpdate();
-    cameraGetPosition(&direction);
-    cameraMovePosition(7, &direction, duration);
-
-    length = WazaSqrtf(distance * distance + height * height);
-    params->farLength = length;
-    params->middleLength = length;
-    params->nearLength = length;
-}
-
-inline void _wazaSequenceCameraDoAroundPosition(TemplateExpFileHeader* header, wazaSequenceCameraParams* params,
-                                                f32 scale, bool reverse) {
-    f32 distance;
-    f32 height;
-    f32 rotA;
-    f32 rotB;
-    f32 length;
-    f32 duration = header->times[header->count];
-
-    duration *= scale;
-
-    distance = _wazaSequenceCameraGetDistance(params);
-    height = _wazaSequenceCameraGetHeight(params, distance);
-    if (reverse) {
-        f32 r1 = HSD_Randf();
-        rotA = (params->rotationBase - params->rotationMin) - (params->rotationMax - params->rotationMin) * r1;
-        f32 r2 = HSD_Randf();
-        rotB = (params->rotationBase - params->rotationMin) - (params->rotationMax - params->rotationMin) * r2;
-    } else {
-        f32 r1 = HSD_Randf();
-        rotA = (params->rotationMax - params->rotationMin) * r1 + (params->rotationBase + params->rotationMin);
-        f32 r2 = HSD_Randf();
-        rotB = (params->rotationMax - params->rotationMin) * r2 + (params->rotationBase + params->rotationMin);
-    }
-    if (rotA > rotB) {
-        f32 swap = rotA;
-        rotA = rotB;
-        rotB = swap;
-    }
-
-    cameraSetDistance(1.25f * distance);
-    cameraSetHeight(height);
-    cameraSetRotY(rotA);
-    cameraUpdate();
-    cameraMoveRotationXYZ(7, 0.0f, rotB, 0.0f, duration);
-    cameraMoveRotationAcc(duration * (0.1f / (f32)GSgfxVideoGetVsyncRate()));
-
-    length = WazaSqrtf(distance * distance + height * height);
-    params->farLength = length;
-    params->middleLength = length;
-    params->nearLength = length;
-}
-
-inline void _wazaSequenceCameraDoAcrossPosition(TemplateExpFileHeader* header, wazaSequenceCameraParams* params,
-                                                f32 scale, bool reverse) {
-    Vec direction;
-    f32 duration = header->times[header->count];
-    duration *= scale;
-    f32 offset = 10.0f * HSD_Randf() + 25.0f;
-    f32 height = 9.0f * HSD_Randf() + 1.0f;
-    f32 distance = 30.0f * HSD_Randf() + 20.0f;
-    f32 square;
-
-    cameraSetDistance(distance);
-    cameraSetHeight(height);
-    cameraSetRotY(0.0f);
-    cameraUpdate();
-    cameraGetPosition(&direction);
-    if (reverse) {
-        direction.x += 10.0f;
-    } else {
-        direction.x -= 10.0f;
-    }
-    cameraSetPosition(&direction);
-    if (reverse) {
-        direction.x += offset;
-    } else {
-        direction.x -= offset;
-    }
-    cameraMovePosition(7, &direction, duration);
-    cameraMovePositionAcc(duration * (0.1f / (f32)GSgfxVideoGetVsyncRate()));
-
-    square = offset * offset + height * height;
-    params->nearLength = WazaSqrtf(square);
-    params->farLength = WazaSqrtf(distance * distance + square);
-    params->middleLength = 0.5f * (params->nearLength + params->farLength);
-}
-
 void _wazaSequenceCameraDoPosition(ModelSequence* modelSequence, wazaSequenceCameraParams* params,
                                    f32 scale, bool reverse) {
     TemplateExpFileHeader* timing =
@@ -446,21 +242,165 @@ void _wazaSequenceCameraDoPosition(ModelSequence* modelSequence, wazaSequenceCam
     case 0:
         _wazaSequenceCameraDoDollyPosition(timing, params, scale, reverse);
         break;
-    case 1:
-        _wazaSequenceCameraDoAcrossPosition(timing, params, scale, reverse);
+    case 1: {
+        f32 distance, height, offset, duration, square;
+        duration = timing->times[timing->count];
+        duration *= scale;
+        offset = 25.0f + 10.0f * HSD_Randf();
+        height = 1.0f + 9.0f * HSD_Randf();
+        distance = 20.0f + 30.0f * HSD_Randf();
+        cameraSetDistance(distance);
+        cameraSetHeight(height);
+        cameraSetRotY(0.0f);
+        cameraUpdate();
+        Vec direction;
+        cameraGetPosition(&direction);
+        if (reverse) {
+            direction.x += 10.0f;
+        } else {
+            direction.x -= 10.0f;
+        }
+        cameraSetPosition(&direction);
+        if (reverse) {
+            direction.x += offset;
+        } else {
+            direction.x -= offset;
+        }
+        cameraMovePosition(7, &direction, duration);
+        cameraMovePositionAcc(duration * (0.1f / (f32)GSgfxVideoGetVsyncRate()));
+        square = offset * offset + height * height;
+        params->nearLength = WazaSqrtf(square);
+        params->farLength = WazaSqrtf(distance * distance + square);
+        params->middleLength = 0.5f * (params->nearLength + params->farLength);
         break;
-    case 2:
-        _wazaSequenceCameraDoAroundPosition(timing, params, scale, reverse);
+    }
+    case 2: {
+        f32 duration, distance, height, rotB, rotA, random;
+        duration = timing->times[timing->count];
+        duration *= scale;
+        random = HSD_Randf();
+        f32 distanceRange = params->distanceMax - params->distanceMin;
+        distance = distanceRange * random + params->distanceMin;
+        random = HSD_Randf();
+        f32 heightRange = params->heightMax - params->heightMin;
+        height = heightRange * random + params->heightMin;
+        if (reverse) {
+            random = HSD_Randf();
+            f32 rangeA = params->rotationMax - params->rotationMin;
+            rotA = (params->rotationBase - params->rotationMin) - rangeA * random;
+            random = HSD_Randf();
+            f32 rangeB = params->rotationMax - params->rotationMin;
+            rotB = (params->rotationBase - params->rotationMin) - rangeB * random;
+        } else {
+            random = HSD_Randf();
+            f32 rangeA = params->rotationMax - params->rotationMin;
+            rotA = rangeA * random + (params->rotationBase + params->rotationMin);
+            random = HSD_Randf();
+            f32 rangeB = params->rotationMax - params->rotationMin;
+            rotB = rangeB * random + (params->rotationBase + params->rotationMin);
+        }
+        if (rotA > rotB) {
+            f32 swap = rotA;
+            rotA = rotB;
+            rotB = swap;
+        }
+        cameraSetDistance(1.25f * distance);
+        cameraSetHeight(height);
+        cameraSetRotY(rotA);
+        cameraUpdate();
+        cameraMoveRotationXYZ(7, 0.0f, rotB, 0.0f, duration);
+        cameraMoveRotationAcc(duration * (0.1f / (f32)GSgfxVideoGetVsyncRate()));
+        params->nearLength = params->middleLength = params->farLength = WazaSqrtf(distance * distance + height * height);
         break;
-    case 3:
-        _wazaSequenceCameraDoStillPosition(timing, params, scale, reverse);
+    }
+    case 3: {
+        f32 rotation, duration, distance, height, random;
+        duration = timing->times[timing->count];
+        duration *= scale;
+        random = HSD_Randf();
+        f32 distanceRange = params->distanceMax - params->distanceMin;
+        distance = distanceRange * random + params->distanceMin;
+        random = HSD_Randf();
+        f32 heightRange = params->heightMax - params->heightMin;
+        height = heightRange * random + params->heightMin;
+        if (reverse) {
+            random = HSD_Randf();
+            f32 range = params->rotationMax - params->rotationMin;
+            rotation = (params->rotationBase - params->rotationMin) - range * random;
+        } else {
+            random = HSD_Randf();
+            f32 range = params->rotationMax - params->rotationMin;
+            rotation = range * random + (params->rotationBase + params->rotationMin);
+        }
+        cameraSetDistance(1.25f * distance);
+        cameraSetHeight(height);
+        cameraSetRotY(rotation);
+        cameraUpdate();
+        Vec direction;
+        cameraGetPosition(&direction);
+        cameraMovePosition(7, &direction, duration);
+        params->nearLength = params->middleLength = params->farLength = WazaSqrtf(distance * distance + height * height);
         break;
-    case 4:
-        _wazaSequenceCameraDoWhalohPosition(timing, params, reverse);
+    }
+    case 4: {
+        f32 rotation, duration;
+        duration = timing->times[timing->count];
+        if (reverse) {
+            rotation = params->rotationBase - 0.47123894f;
+        } else {
+            rotation = 0.47123894f + params->rotationBase;
+        }
+        cameraSetDistance(110.0f);
+        cameraSetHeight(25.0f);
+        cameraSetRotY(rotation);
+        cameraUpdate();
+        Vec direction;
+        cameraGetPosition(&direction);
+        cameraMovePosition(7, &direction, duration);
+        params->nearLength = params->middleLength = params->farLength = WazaSqrtf(110.0f * 110.0f + 25.0f * 25.0f);
         break;
-    case 5:
-        _wazaSequenceCameraDoFixedPosition(timing, params, scale, reverse, modelSequence->size);
+    }
+    case 5: {
+        f32 rotation, distance, duration, height, random, sizeScale;
+        duration = timing->times[timing->count];
+        duration *= scale;
+        switch (modelSequence->size) {
+        case -2:
+        case -1:
+            sizeScale = 0.875f;
+            break;
+        case 1:
+            sizeScale = 1.4f;
+            break;
+        case 2:
+            sizeScale = 1.8f;
+            break;
+        case 3:
+            sizeScale = 3.0f;
+            break;
+        default:
+            sizeScale = 1.0f;
+            break;
+        }
+        distance = 50.0f * sizeScale;
+        random = HSD_Randf();
+        f32 heightRange = params->heightMax - params->heightMin;
+        height = heightRange * random + params->heightMin;
+        if (reverse) {
+            rotation = params->rotationBase - 0.7853982f;
+        } else {
+            rotation = 0.7853982f + params->rotationBase;
+        }
+        cameraSetDistance(1.25f * distance);
+        cameraSetHeight(height);
+        cameraSetRotY(rotation);
+        cameraUpdate();
+        Vec direction;
+        cameraGetPosition(&direction);
+        cameraMovePosition(7, &direction, duration);
+        params->nearLength = params->middleLength = params->farLength = WazaSqrtf(distance * distance + height * height);
         break;
+    }
     }
 }
 

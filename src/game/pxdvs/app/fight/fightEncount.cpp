@@ -14,11 +14,7 @@ public:
 #else
     u16 getBattleResumeFloorID() const;
 #endif
-#ifdef __MWERKS__
-    u32 getBattleResumeFloorIndex() const;
-#else
     u8 getBattleResumeFloorIndex() const;
-#endif
 };
 struct FIGHT_FLOOR;
 struct FightEncountData;
@@ -76,7 +72,7 @@ void recoveryPokemon(void);
 u16 fightGetFightEncountDataId(void);
 FightEncountData* fightEncountDataBiosGetPtr(u16 id);
 u8 fightEncountDataBiosGetZenmetuFlag(FightEncountData* data);
-u8 fightEncountDataBiosGetFightKind(FightEncountData* data);
+u32 fightEncountDataBiosGetFightKind(FightEncountData* data);
 u16 fightEncountDataBiosGetFightFloorDataId(FightEncountData* data);
 u32 fightEncountDataBiosGetBgmSndId(FightEncountData* data);
 u16 fightEncountDataBiosGetDiskId(FightEncountData* data);
@@ -127,7 +123,11 @@ void soundOpenPlay(s32, s32, s32);
 void soundOpenPlayEnv(u32 id, s32, s32 volume);
 void soundStopEnv(s32);
 void fadeSet(s32 type, f32 time);
+#ifdef __MWERKS__
+void fadeSetEX(u16 type, f32 time, f32 hookDuration, void (*init)(void), bool snapshot);
+#else
 void fadeSetEX(u16 type, void (*init)(void), bool snapshot, f32 time, f32 hookDuration);
+#endif
 void fadeCheck(s32);
 }
 
@@ -174,8 +174,7 @@ u8 fightEncountCheckZenmetu(void) {
     GSflagOff(0x323);
     fightEncountAnnihilationRecovery();
     peopleAllBlockMoveScript();
-    u8 index = hero->getBattleResumeFloorIndex();
-    floorSetFloorChangeInfo(hero->getBattleResumeFloorID(), index);
+    floorSetFloorChangeInfo(hero->getBattleResumeFloorID(), hero->getBattleResumeFloorIndex());
     floorPopAndChange(hero->getBattleResumeFloorID());
     floorSetFadeScript(0, 0x5960008);
     floorWaitForChange();
@@ -183,19 +182,6 @@ u8 fightEncountCheckZenmetu(void) {
 }
 
 #pragma dont_inline off
-static inline void _fadeSetWipe(FightEncountWipeData* wipe, void* fn, bool snapshot) {
-    fadeSetEX(9, (void (*)(void))fn, snapshot, 1.0f, fightEncountDataBiosGetWipeEffectTime(wipe));
-}
-
-static inline void _encountWipe(FightEncountData* data) {
-    FightEncountWipeData* wipe = fightEncountWipeDataBiosGetPtr(fightEncountDataBiosGetWipeId(data));
-    u16 sndId;
-    _fadeSetWipe(wipe, fightEncountDataBiosGetWipeFunction(wipe), fightEncountDataBiosGetWipeSnapshotUse(wipe));
-    sndId = fightEncountDataBiosGetWipeEffectSndID(wipe);
-    if (sndId != 0) {
-        GSsndPlay(sndId, 0, 0);
-    }
-}
 
 #ifndef __MWERKS__
 extern "C" void (*PortXD_OnBattleStart)(u32 battleID);
@@ -205,16 +191,16 @@ void (*PortXD_OnBattleEnd)(u32 battleID, u32 result, s32 lost) = 0;
 #endif
 u32 fightEncount(u16 id) {
     u16 floorId;
-    FIGHT_ENCOUNT* enc;
-    u32 snd;
-    u8 kind;
-    u32 bgm;
-    u8 index;
     FightEncountData* data;
-    u32 env;
+    s32 cur;
+    FightEncountWipeData* wipe;
     Hero* hero;
     u8 i;
-    s32 cur;
+    FIGHT_ENCOUNT* enc;
+    u32 bgm;
+    u32 env;
+    u16 sndId;
+    u32 kind;
 
     enc = fightEncountGetStrObj();
     enc->getField();
@@ -248,14 +234,25 @@ u32 fightEncount(u16 id) {
     env = soundGetEnvID();
     soundOpenPlay(8, 1000, 0xFF);
     soundStopEnv(1000);
-    if (kind == 15 && fightEncountDataBiosGetDiskId(fightEncountDataBiosGetPtr(id)) == 0) {
+    if ((u8)kind == 15 && fightEncountDataBiosGetDiskId(fightEncountDataBiosGetPtr(id)) == 0) {
         fadeSet(3, 0.5f);
-        snd = fightEncountGetBgmSndDataId(id);
+        u32 snd = fightEncountGetBgmSndDataId(id);
         if (snd != 0) {
             soundOpenPlay(snd, 0, 0xFF);
         }
     } else {
-        _encountWipe(data);
+        wipe = fightEncountWipeDataBiosGetPtr(fightEncountDataBiosGetWipeId(data));
+#ifdef __MWERKS__
+        fadeSetEX(9, 1.0f, fightEncountDataBiosGetWipeEffectTime(wipe),
+                  (void (*)(void))fightEncountDataBiosGetWipeFunction(wipe), fightEncountDataBiosGetWipeSnapshotUse(wipe));
+#else
+        fadeSetEX(9, (void (*)(void))fightEncountDataBiosGetWipeFunction(wipe), fightEncountDataBiosGetWipeSnapshotUse(wipe),
+                  1.0f, fightEncountDataBiosGetWipeEffectTime(wipe));
+#endif
+        sndId = fightEncountDataBiosGetWipeEffectSndID(wipe);
+        if (sndId != 0) {
+            GSsndPlay(sndId, 0, 0);
+        }
     }
     fightSoundOpenPlayInit();
     fightFreeDeck(id);
@@ -272,8 +269,7 @@ u32 fightEncount(u16 id) {
         fightEncountAnnihilationRecovery();
         peopleAllBlockMoveScript();
         hero = Hero::getHeroPtr();
-        index = hero->getBattleResumeFloorIndex();
-        floorLinkWithSE(hero->getBattleResumeFloorID(), index, 0);
+        floorLinkWithSE(hero->getBattleResumeFloorID(), hero->getBattleResumeFloorIndex(), 0);
         floorSetFadeScript(0, 0x5960008);
         floorWaitForChange();
         fightFloorSetStatus(0, 0, 13, 0, 0);

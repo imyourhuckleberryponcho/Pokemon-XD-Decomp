@@ -78,7 +78,7 @@ char* GSmsgGetGSchar(u32 msg);
 void msgctrlSetValue(s32 id, GCuptr value);
 void* menuSpriteBiosGetPtr(u32 id);
 MenuSpriteVal* menuSpriteBiosGetValPtr(void* sprite);
-void windowDrawSprite(s16 x, s16 y, void* ctx, u16 key, u32 flags, s32 layer);
+void windowDrawSprite(s16 x, s16 y, void* ctx, u16 key, u32 flags, int layer);
 void windowDrawSprite2(s16 x, s16 y, s16 w, s16 h, u32 color, void* ctx, u16 key, u32 flags, s32 layer);
 void* savedataGetStatus(void* save, s32 kind);
 s32 heroBiosGetPokecoupon(void* hero);
@@ -225,11 +225,10 @@ void menuScriptInfoEsa(void)
 
 extern "C" {
 
-void menuScriptInfoRelive(Pokemon* p, u8 flag)
+void menuScriptInfoRelive(void* work, u8 flag)
 {
-    u16 dark;
-    u16 d2 = pokemonBiosGetDarkpokemonDataId(p);
-    dark = d2;
+    Pokemon* p = (Pokemon*)work;
+    u16 dark = pokemonBiosGetDarkpokemonDataId(p);
     _menuScriptWork = 2;
     menuOpenCustom(0x97, windowGetActiveID(), 0, 0, 1, 1, &_menuScriptWork);
     menuCloseCustom(0x97, 0, 1);

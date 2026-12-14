@@ -46,139 +46,15 @@ enum GSgfxTunitKReg {};
 
 enum GSgfxLayerID {};
 enum GSgfxLayerType {};
-#include <game/gsgfxlayer.h>
+#include <game/gsgfxlayerinl.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
     void beginSurface(u16 count);
     void endSurface();
     u16 tokenMark();
     void tgenFunc(u8 idx, GSgfxTgenFunc func, GSgfxTgenSrc src, GSmtx* m, bool norm, GSmtx* post);
     void tunitKRegSel(u8 stage, GSgfxTunitKReg reg);
-
-    inline void markWord(u32 sum, u32 word, u32 bit) {
-#ifdef __MWERKS__
-        *(u32*)((u8*)this + 0x16a8 + word * 4) |= bit;
-        *(u32*)((u8*)this + 0x16a8) |= sum;
-        *(u32*)((u8*)this + 0x1760 + word * 4) |= bit;
-        *(u32*)((u8*)this + 0x1760) |= sum;
-#else
-        (&dirty[0].groups)[word] |= bit;
-        dirty[0].groups |= sum;
-        (&dirty[1].groups)[word] |= bit;
-        dirty[1].groups |= sum;
-#endif
-    }
-
-    inline void pixelUpdate(u8 color, u8 alpha, u8 z) {
-        (*(u8*)&this->hw.colorUpdate) = color;
-        (*(u8*)&this->hw.alphaUpdate) = alpha;
-        (*(u8*)&this->hw.zUpdate) = z;
-        markWord(0x40, 0x19, 4);
-    }
-    inline void zMode(u8 enable, u32 func) {
-        hw.zEnable = enable;
-        hw.zFunc = func;
-        markWord(0x40, 0x19, 8);
-    }
-    inline void blendMode(int idx, u32 type, u32 src, u32 dst, u32 op) {
-        if ((*(s32*)&this->curPass) != idx) {
-            (*(s32*)&this->curPass) = idx;
-#ifdef __MWERKS__
-            (*(u8**)&this->curFifo) = (u8*)this + (*(s32*)&this->curPass) * 0xBC + 0x1818;
-#else
-            (*(u8**)&this->curFifo) = LAYER_CUR_PASS(this);
-#endif
-        }
-        hw.blend[0] = type;
-        hw.blend[1] = src;
-        hw.blend[2] = dst;
-        hw.blend[3] = op;
-        markWord(0x40, 0x19, 1);
-    }
-    inline void numChans(u8 n) {
-        hw.nChans = n;
-        markWord(4, 0x5, 1);
-    }
-    inline void numTexGens(u8 n) {
-        hw.nTexGens = n;
-        markWord(1, 0x1, 1);
-    }
-    inline void tevColorS10(u32 id, GXColorS10 c) {
-        hw.tevColor[1].type = id;
-        hw.tevColor[1].v.s10[0] = THP_MIN(THP_MAX(c.r, -0x400), 0x3FF);
-        hw.tevColor[1].v.s10[1] = THP_MIN(THP_MAX(c.g, -0x400), 0x3FF);
-        hw.tevColor[1].v.s10[2] = THP_MIN(THP_MAX(c.b, -0x400), 0x3FF);
-        hw.tevColor[1].v.s10[3] = THP_MIN(THP_MAX(c.a, -0x400), 0x3FF);
-        markWord(8, 0xF, 2);
-    }
-    inline void tevKColor(int id, GXColor c) {
-        *(u32*)&hw.kcolor[id] = *(u32*)&c;
-        markWord(0x10, 0x14, 1 << id);
-    }
-    inline void tevSwapTable(int table, u32 r, u32 g, u32 b, u32 a) {
-        u32* p = (u32*)hw.swapTab[table];
-        p[0] = r;
-        p[1] = g;
-        p[2] = b;
-        p[3] = a;
-        markWord(0x20, 0x18, 1 << table);
-    }
-    inline void tevNumStages(u8 n) {
-        hw.nTevStages = n;
-        markWord(8, 0x9, 1);
-    }
-    inline void tevOrder(int stage, u32 coord, u32 map, u32 color) {
-        u32* p = (u32*)hw.tevOrder[stage];
-        p[0] = coord;
-        p[1] = map;
-        p[2] = color;
-        markWord(8, 0xA, 1 << stage);
-    }
-    inline void tevColorIn(int stage, u32 a, u32 b, u32 c, u32 d) {
-        u32* p = (u32*)hw.colorIn[stage];
-        p[0] = a;
-        p[1] = b;
-        p[2] = c;
-        p[3] = d;
-        markWord(8, 0xB, 1 << stage);
-    }
-    inline void tevAlphaIn(int stage, u32 a, u32 b, u32 c, u32 d) {
-        u32* p = (u32*)((u8*)hw.alphaIn + stage * 0x10);
-        p[0] = a;
-        p[1] = b;
-        p[2] = c;
-        p[3] = d;
-        markWord(8, 0xC, 1 << stage);
-    }
-    inline void tevColorOp(int stage, u32 op, u32 bias, u32 scale, u8 clamp, u32 reg) {
-        u8* p = (u8*)&hw.colorOp[stage];
-        *(u32*)(p + 0x0) = op;
-        *(u32*)(p + 0x4) = bias;
-        *(u32*)(p + 0x8) = scale;
-        *(u8*)(p + 0xC) = clamp;
-        *(u32*)(p + 0x10) = reg;
-        markWord(8, 0xD, 1 << stage);
-    }
-    inline void tevAlphaOp(int stage, u32 op, u32 bias, u32 scale, u8 clamp, u32 reg) {
-        u8* p = (u8*)&hw.alphaOp[stage];
-        *(u32*)(p + 0x0) = op;
-        *(u32*)(p + 0x4) = bias;
-        *(u32*)(p + 0x8) = scale;
-        *(u8*)(p + 0xC) = clamp;
-        *(u32*)(p + 0x10) = reg;
-        markWord(8, 0xE, 1 << stage);
-    }
-    inline void tevKColorSel(int stage, u32 sel) {
-        hw.kcsel[stage] = sel;
-        markWord(0x10, 0x15, 1 << stage);
-    }
-    inline void tevSwapMode(int stage, u32 ras, u32 tex) {
-        u32* p = (u32*)hw.swapSel[stage];
-        p[0] = ras;
-        p[1] = tex;
-        markWord(0x20, 0x17, 1 << stage);
-    }
 
 };
 
@@ -200,6 +76,12 @@ struct THPMatrixEntry {
 struct THPMatrixStack {
     THPMatrixEntry* base;
     THPMatrixEntry* top;
+
+    void identity()
+    {
+        memcpy(top->mtx, mtxIdent, 0x30);
+        top->flags |= 1;
+    }
 };
 
 #define W(o) (*(u32*)((u8*)thpLayer + (o)))
@@ -273,100 +155,68 @@ u16 THPGXYuv2RgbDraw(u8* yData, u8* uData, u8* vData, s16 x, s16 y, u16 texW, u1
     return thpLayer->tokenMark();
 }
 
-#pragma optimize_for_size on
 void THPGXYuv2RgbSetup(void) {
-    u16 w, h;
-    f32 m[16];
-    GSgfxLayer* l;
-    GSgfxVideoGetEFBSize(&w, &h);
-    l = thpLayer;
-    GSmtx44Ortho(m, 0.0f, (f32)(s32)h, 0.0f, (f32)(s32)w, 0.0f, -30000.0f);
-    (*(u32*)&l->hw.projType) = 1;
-    ((f32*)l->hw.proj)[0] = m[0];
-    ((f32*)l->hw.proj)[1] = m[3];
-    ((f32*)l->hw.proj)[2] = m[5];
-    ((f32*)l->hw.proj)[3] = m[7];
-    ((f32*)l->hw.proj)[4] = m[10];
-    ((f32*)l->hw.proj)[5] = m[11];
-    {
-        THPMatrixStack* ms = (*(THPMatrixStack**)&l->matrixStack);
-        memcpy((*(THPMatrixStack**)&l->matrixStack)->top->mtx, mtxIdent, 0x30);
-        ms->top->flags |= 1;
-    }
-    l->hw.fogNear = 0.0f;
-    l->hw.fogFar = 30000.0f;
-    if ((*(u8*)&l->hw.fogEnable) != 0) {
-        if ((*(u8*)&l->hw.fogRangeEnable) != 0) {
-            l->dirty[0].pe |= 0x100;
-            l->dirty[1].pe |= 0x100;
-        }
-        l->dirty[0].pe |= 0x40;
-        l->dirty[0].groups |= 0x40;
-        l->dirty[1].pe |= 0x40;
-        l->dirty[1].groups |= 0x40;
-    }
-    l->markWord(1, 0x1, 0x20);
-    l = thpLayer;
-    l->hw.scissor[0] = 0;
-    l->hw.scissor[1] = 0;
-    GSgfxVideoGetEFBSize(&l->hw.scissor[2], &l->hw.scissor[3]);
-    l->markWord(2, 0x4, 1);
-    thpLayer->pixelUpdate(1, 0, 0);
-    thpLayer->zMode(1, 7);
-    thpLayer->blendMode(0, 0, 1, 1, 5);
-    thpLayer->numChans(0);
-    thpLayer->numTexGens(2);
+    u16 width, height;
+    f32 projection[4][4];
+    GSgfxVideoGetEFBSize(&width, &height);
+    GSgfxLayer* layer = thpLayer;
+    GSmtx44Ortho((f32*)projection, 0.0f, (s32)height, 0.0f, (s32)width, 0.0f, -30000.0f);
+    layer->orthographicProjection(projection);
+    (*(THPMatrixStack**)&layer->matrixStack)->identity();
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    thpLayer->scissor();
+    thpLayer->pixelMode(true, false, false);
+    thpLayer->zCompare(true, 7);
+    thpLayer->blendMode(0, 1, 1, true);
+    thpLayer->cunitChannelCount(0);
+    thpLayer->tgenUnitCount(2);
     thpLayer->tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
     thpLayer->tgenFunc(1, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
-    (*(u32*)&thpLayer->flags) |= 0x10000000;
-    thpLayer->tevNumStages(4);
-    thpLayer->tevOrder(0, 1, 1, 0xFF);
-    thpLayer->tevColorIn(0, 0xF, 8, 0xE, 2);
-    thpLayer->tevColorOp(0, 0, 0, 0, 0, 0);
-    thpLayer->tevAlphaIn(0, 7, 4, 6, 1);
-    thpLayer->tevAlphaOp(0, 1, 0, 0, 0, 0);
+    thpLayer->flags |= 0x10000000;
+    thpLayer->tunitStageCount(4);
+
+    thpLayer->tunitMapping(0, 1, 1, 0xFF);
+    thpLayer->tunitColorArg(0, 0xF, 8, 0xE, 2);
+    thpLayer->tunitColorOp(0, 0, 0, 0, false, 0);
+    thpLayer->tunitAlphaArg(0, 7, 4, 6, 1);
+    thpLayer->tunitAlphaOp(0, 1, 0, 0, false, 0);
     thpLayer->tunitKRegSel(0, (GSgfxTunitKReg)0);
-    thpLayer->tevSwapMode(0, 0, 0);
-    thpLayer->tevOrder(1, 1, 2, 0xFF);
-    thpLayer->tevColorIn(1, 0xF, 8, 0xE, 0);
-    thpLayer->tevColorOp(1, 0, 0, 1, 0, 0);
-    thpLayer->tevAlphaIn(1, 7, 4, 6, 0);
-    thpLayer->tevAlphaOp(1, 1, 0, 0, 0, 0);
+    thpLayer->tunitSwapMode(0, 0, 0);
+
+    thpLayer->tunitMapping(1, 1, 2, 0xFF);
+    thpLayer->tunitColorArg(1, 0xF, 8, 0xE, 0);
+    thpLayer->tunitColorOp(1, 0, 0, 1, false, 0);
+    thpLayer->tunitAlphaArg(1, 7, 4, 6, 0);
+    thpLayer->tunitAlphaOp(1, 1, 0, 0, false, 0);
     thpLayer->tunitKRegSel(1, (GSgfxTunitKReg)1);
-    thpLayer->tevSwapMode(1, 0, 0);
-    thpLayer->tevOrder(2, 0, 0, 0xFF);
-    thpLayer->tevColorIn(2, 0xF, 8, 0xC, 0);
-    thpLayer->tevColorOp(2, 0, 0, 0, 1, 0);
-    thpLayer->tevAlphaIn(2, 4, 7, 7, 0);
-    thpLayer->tevAlphaOp(2, 0, 0, 0, 1, 0);
-    thpLayer->tevSwapMode(2, 0, 0);
-    thpLayer->tevOrder(3, 0xFF, 0xFF, 0xFF);
-    thpLayer->tevColorIn(3, 1, 0, 0xE, 0xF);
-    thpLayer->tevColorOp(3, 0, 0, 0, 1, 0);
-    thpLayer->tevAlphaIn(3, 7, 7, 7, 7);
-    thpLayer->tevAlphaOp(3, 0, 0, 0, 1, 0);
-    thpLayer->tevSwapMode(3, 0, 0);
-    thpLayer->tevKColorSel(3, 0xE);
-    {
-        GXColorS10 c = {-90, 0, -114, 135};
-        thpLayer->tevColorS10(1, c);
-    }
-    {
-        GXColor k = {0, 0, 226, 88};
-        thpLayer->tevKColor(0, k);
-    }
-    {
-        GXColor k = {179, 0, 0, 182};
-        thpLayer->tevKColor(1, k);
-    }
-    {
-        GXColor k = {255, 0, 255, 128};
-        thpLayer->tevKColor(2, k);
-    }
-    thpLayer->tevSwapTable(0, 0, 1, 2, 3);
+    thpLayer->tunitSwapMode(1, 0, 0);
+
+    thpLayer->tunitMapping(2, 0, 0, 0xFF);
+    thpLayer->tunitColorArg(2, 0xF, 8, 0xC, 0);
+    thpLayer->tunitColorOp(2, 0, 0, 0, true, 0);
+    thpLayer->tunitAlphaArg(2, 4, 7, 7, 0);
+    thpLayer->tunitAlphaOp(2, 0, 0, 0, true, 0);
+    thpLayer->tunitSwapMode(2, 0, 0);
+
+    thpLayer->tunitMapping(3, 0xFF, 0xFF, 0xFF);
+    thpLayer->tunitColorArg(3, 1, 0, 0xE, 0xF);
+    thpLayer->tunitColorOp(3, 0, 0, 0, true, 0);
+    thpLayer->tunitAlphaArg(3, 7, 7, 7, 7);
+    thpLayer->tunitAlphaOp(3, 0, 0, 0, true, 0);
+    thpLayer->tunitSwapMode(3, 0, 0);
+    thpLayer->tunitKColorSel(3, 0xE);
+
+    GSgfxColAs16 bias = { -90, 0, -114, 135 };
+    thpLayer->tunitReg(1, bias);
+    GSgfxLayerColor uCoefficient = { 0x00, 0x00, 0xE2, 0x58 };
+    thpLayer->tunitKColor(0, uCoefficient);
+    GSgfxLayerColor vCoefficient = { 0xB3, 0x00, 0x00, 0xB6 };
+    thpLayer->tunitKColor(1, vCoefficient);
+    GSgfxLayerColor scale = { 0xFF, 0x00, 0xFF, 0x80 };
+    thpLayer->tunitKColor(2, scale);
+    thpLayer->tunitSwapSel(0, 0, 1, 2, 3);
 }
 
-#pragma optimize_for_size reset
 void THPGXRestore(void) {
 }
 

@@ -65,7 +65,7 @@ bool sndStreamActivate(u32);
 void sndStreamDeactivate(u32 stid);
 s32 sndStreamFrq(s32, s32);
 s32 sndStreamMixParameterEx(s32, u8, s32, s32, s32, s32);
-s32 sndStreamMixParameterVolume(s32 stid, s32 vol, s32 pan, s32 span);
+void sndStreamMixParameterVolume(u32 stid, u8 vol, u8 auxa, u8 auxb);
 extern SndData* snd_data;
 }
 
@@ -280,7 +280,13 @@ u32 _sndStreamCallback(void* buf1, u32 len1, void* buf2, u32 len2, u32 user) {
     if (s->mute == 1 || s->pause == 1) {
         sndStreamMixParameterVolume(s->stid, 0, 0, 0);
     } else {
-        sndStreamMixParameterVolume(s->stid, s->vol * (snd_data[s->sndId].vol / 128.0f), 0, 0);
+        f32 mixVol = s->vol;
+        f32 scale = snd_data[s->sndId].vol;
+        u8 mix;
+        scale /= 128.0f;
+        mixVol *= scale;
+        mix = mixVol;
+        sndStreamMixParameterVolume(s->stid, mix, 0, 0);
     }
     if (s->state != 9) {
         return 0;

@@ -461,26 +461,27 @@ s32 menuPcBoxDouguHikidasuDrawItemText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
 
 static s32 printItemListDougu(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u32 color) {
     s16 w2;
-    s32 y;
-    s32 idx;
-    s32 last;
-    s32 scroll;
-    s32 count;
-    s32 numW;
+    int y;
     u16 id;
-    s32 first;
-    s32 row;
-    int xAdj;
+    int row;
+    int idx;
+    int last;
+    int count;
     u32 name;
-    s16 nameW;
+    int rowY;
+    int scroll;
+    u32 col = color;
+    int numW;
+    int first;
     first = 0;
     last = 8;
     scroll = 0;
     count = getNbItemSlot();
     idx = CursorOfs;
     msgctrlSetValue(0x34, 999);
-    nameW = (s16)(GSmsgGetRect(0x4270) >> 16);
-    numW = nameW + (s16)(GSmsgGetRect(0x428F) >> 16);
+    s16 nameW = GSmsgGetRect(0x4270) >> 16;
+    s16 sepW = GSmsgGetRect(0x428F) >> 16;
+    numW = nameW + sepW;
     if (CurPos != 0.0f && IsScroll != 0) {
         if (CurPos < 0.0f) {
             idx--;
@@ -490,27 +491,26 @@ static s32 printItemListDougu(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u32 color) 
         }
         scroll = (s32)CurPos;
     }
-    xAdj = 0x11A - numW;
     for (row = first; row < last && idx < count; row++, idx++) {
         if (idx >= 0) {
-            s32 y = row * _getItemListLineHeight() - scroll;
+            rowY = row * _getItemListLineHeight() - scroll;
             id = getItemIDFromMenuPos(idx);
             name = getItemNameMsg(id);
             if (name != 0) {
-                GSmsgPrint2(winSpriteGetLayerID(w, sp), 0, y, color, name);
+                GSmsgPrint2(winSpriteGetLayerID(w, sp), 0, rowY, col, name);
             }
-            u32 cmpv = getItemKind(id);
-            if (cmpv != 5) {
-                GSmsgPrint2(winSpriteGetLayerID(w, sp), xAdj, y, color, 0x428F);
-                msgctrlSetValue(0x34, getItemNumFromMenuPos(idx));
-                w2 = GSmsgGetRect(0x4270) >> 16;
-                GSmsgPrint2(winSpriteGetLayerID(w, sp), 0x11A - w2, y, color, 0x4270);
+            if (getItemKind(id) == 5) {
+                continue;
             }
+            GSmsgPrint2(winSpriteGetLayerID(w, sp), 0x11A - numW, rowY, col, 0x428F);
+            msgctrlSetValue(0x34, getItemNumFromMenuPos(idx));
+            w2 = GSmsgGetRect(0x4270) >> 16;
+            GSmsgPrint2(winSpriteGetLayerID(w, sp), 0x11A - w2, rowY, col, 0x4270);
         }
     }
     if (row < last) {
         y = row * _getItemListLineHeight() - scroll;
-        GSmsgPrint2(winSpriteGetLayerID(w, sp), 0, y, color, 0x3BBA);
+        GSmsgPrint2(winSpriteGetLayerID(w, sp), 0, y, col, 0x3BBA);
     }
     return 0;
 }

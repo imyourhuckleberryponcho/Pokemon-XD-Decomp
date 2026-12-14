@@ -36,10 +36,10 @@ struct GSlayerCam {
 };
 
 enum GSgfxLayerType {};
-#include <game/gsgfxlayer.h>
+#include <game/gsgfxlayerinl.h>
 #include <game/ppcops.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
     void setRenderStateAndSelect(struct GSgfxVF* vf);
     void beginSurface(u16 count);
@@ -54,7 +54,7 @@ struct GSmtx44 {
 extern "C" GSmtx44 mtxIdent;
 
 extern "C" {
-void GSmtx44Ortho(f32* mtx, f32, f32, f32, f32, f32, f32);
+void GSmtx44Ortho(f32 mtx[4][4], f32, f32, f32, f32, f32, f32);
 GSgfxVF* GSgfxVFBuildTemp(s32, s32, s32, s32, s32, s32, s32, s32, s32);
 GSgfxLayer* GSgfxLayerFindByID(GCsint id);
 void GSlerpGetLinearInterpolationVector(GSvec* out, GSvec* a, GSvec* b, f32 t);
@@ -322,154 +322,37 @@ static void _fadeEffect_AdjustParms() {
 }
 
 static void _fadeEffectStartTexture(GSgfxLayer* layer, GStexture* tex) {
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
+    layer->primitiveType(0x98);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 4, 0, 0, 1, 5, 1, 1, 4));
-    if ((*(void**)&layer->dirty[0].tex[0]) != tex || (*(void**)&layer->dirty[1].tex[0]) != tex || tex->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = tex;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = tex;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->texSelect(0, tex);
 }
 
 static void _fadeEffectStartSprites(GSgfxLayer* layer) {
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
+    layer->primitiveType(0x98);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 4, 0, 0, 1, 5, 0, 0, 0));
 }
 
@@ -1250,74 +1133,18 @@ static bool fadeEffectHookFunction_trainer(GSgfxLayerID id, bool pending, f32 el
     _fadeEffectSnapshotFadeFunction(layer, t, &cc, 1.0f, 0.0f, progress, 0.5f);
     if (GSgfxVFIsUsed((GSgfxVF*)_fadeEffectTrainer_vf)) {
         layer->setRenderStateAndSelect((GSgfxVF*)_fadeEffectTrainer_vf);
-        f32 mtx[16];
+        f32 mtx[4][4];
         GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-        (*(s32*)&layer->hw.projType) = 1;
-        ((f32*)layer->hw.proj)[0] = mtx[0];
-        ((f32*)layer->hw.proj)[1] = mtx[3];
-        ((f32*)layer->hw.proj)[2] = mtx[5];
-        ((f32*)layer->hw.proj)[3] = mtx[7];
-        ((f32*)layer->hw.proj)[4] = mtx[10];
-        ((f32*)layer->hw.proj)[5] = mtx[11];
+        layer->orthographicProjection(mtx);
         GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
         memcpy(cam->data + 1, &mtxIdent, 0x30);
         cam->data[0] |= 1;
-        (*(f32*)&layer->hw.fogNear) = 0.0f;
-        (*(f32*)&layer->hw.fogFar) = 30000.0f;
-        if ((*(u8*)&layer->hw.fogEnable)) {
-            if ((*(u8*)&layer->hw.fogRangeEnable)) {
-                (*(u32*)&layer->dirty[0].pe) |= 0x100;
-                (*(u32*)&layer->dirty[1].pe) |= 0x100;
-            }
-            (*(u32*)&layer->dirty[0].pe) |= 0x40;
-            (*(u32*)&layer->dirty[0].groups) |= 0x40;
-            (*(u32*)&layer->dirty[1].pe) |= 0x40;
-            (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        }
-        (*(u32*)&layer->dirty[0].geom) |= 0x20;
-        (*(u32*)&layer->dirty[0].groups) |= 1;
-        (*(u32*)&layer->dirty[1].geom) |= 0x20;
-        (*(u32*)&layer->dirty[1].groups) |= 1;
-        if ((*(s32*)&layer->curPass) != 1) {
-            (*(s32*)&layer->curPass) = 1;
-            layer->curFifo = &layer->passes[layer->curPass];
-        }
-        (*(s32*)&layer->hw.blend[0]) = 1;
-        (*(s32*)&layer->hw.blend[1]) = 4;
-        (*(s32*)&layer->hw.blend[2]) = 5;
-        (*(s32*)&layer->hw.blend[3]) = 5;
-        (*(u32*)&layer->dirty[0].pe) |= 1;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 1;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(u8*)&layer->hw.colorUpdate) = 1;
-        (*(u8*)&layer->hw.alphaUpdate) = 1;
-        (*(u8*)&layer->hw.zUpdate) = 0;
-        (*(u32*)&layer->dirty[0].pe) |= 4;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 4;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(u8*)&layer->hw.zEnable) = 0;
-        (*(s32*)&layer->hw.zFunc) = 1;
-        (*(u32*)&layer->dirty[0].pe) |= 8;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 8;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(s32*)&layer->hw.alphaComp0) = 7;
-        (*(u8*)&layer->hw.alphaRef0) = 0;
-        (*(s32*)&layer->hw.alphaCmpOp) = 0;
-        (*(s32*)&layer->hw.alphaComp1) = 7;
-        (*(u8*)&layer->hw.alphaRef1) = 0;
-        (*(u8*)&layer->hw.zCompLoc) = 1;
-        (*(u32*)&layer->dirty[0].pe) |= 0x10;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x10;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(s32*)&layer->hw.cullMode) = 0;
-        (*(u32*)&layer->dirty[0].raster) |= 2;
-        (*(u32*)&layer->dirty[0].groups) |= 2;
-        (*(u32*)&layer->dirty[1].raster) |= 2;
-        (*(u32*)&layer->dirty[1].groups) |= 2;
+        layer->projectionDepthRange(0.0f, 30000.0f);
+        layer->blendMode(1, 4, 5, true);
+        layer->pixelMode(true, true, false);
+        layer->zCompare(false, 1);
+        layer->alphaCompare(false, 7, 0, 0, 7, 0);
+        layer->cullMode(0);
     
         layer->tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
         layer->tgenFunc(1, (GSgfxTgenFunc)1, (GSgfxTgenSrc)5, 0, false, 0);
@@ -1422,7 +1249,7 @@ static bool fadeEffectHookFunction_trainer(GSgfxLayerID id, bool pending, f32 el
     LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= 0x2;
     LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
         (*(GSgfxVF**)&layer->curVF) = (GSgfxVF*)_fadeEffectTrainer_vf;
-        (*(u32*)&layer->unk1998) = 0x98;
+        layer->primitiveType(0x98);
         Mtx r;
         GSvec v;
         GSvec out;
@@ -1559,65 +1386,18 @@ static bool fadeEffectHookFunction_Doku(GSgfxLayerID id, bool pending, f32 elaps
     GSlerpGetLinearInterpolationVector(&out, &to, &from, t);
     u8 a0 = 255.0f * out.x;
     alpha = (f32)a0 * (1.0f - progress);
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-    if ((*(u8*)&layer->hw.fogRangeEnable)) {
-        (*(u32*)&layer->dirty[0].pe) |= 0x100;
-        (*(u32*)&layer->dirty[1].pe) |= 0x100;
-    }
-    (*(u32*)&layer->dirty[0].pe) |= 0x40;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x40;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-    (*(s32*)&layer->curPass) = 1;
-    layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 1;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 1, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->cullMode(0);
+    layer->primitiveType(0x98);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 4, 0, 0, 1, 5, 0, 0, 0));
     layer->beginSurface(4);
     f32 zero = 0.0f;
@@ -1947,7 +1727,7 @@ static void _fadeEffectSlideBallInit() {
 static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32 elapsed, f32 duration, f32 hookElapsed, f32 hookDuration, void* tex) {
     FADE_EFFECT_BOUND* e;
     GSlayerCam* cam;
-    f32 mtx[16];
+    f32 mtx[4][4];
     f32 progress;
     GSgfxLayer* layer;
     u8 alpha;
@@ -1981,80 +1761,19 @@ static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32
     _fadeEffectSnapshotFadeFunction(layer, t, &c, 1.0f, 0.0f, progress, 0.0f);
     alpha = 255.0f * (1.0f - progress);
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 4, 0, 0, 1, 5, 1, 1, 4));
-    if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
-    (*(u32*)&layer->unk1998) = 0x80;
+    layer->texSelect(0, t);
+    layer->primitiveType(0x80);
     layer->beginSurface(0x30);
     e = _fadeEffectBound;
     for (i = 0; i < 12; i++) {
@@ -2120,13 +1839,8 @@ static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32
     layer->endSurface();
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 4, 0, 0, 1, 5, 1, 1, 4));
     t0 = (GStexture*)_fadeEffectWork.tex0;
-    if ((*(void**)&layer->dirty[0].tex[0]) != t0 || (*(void**)&layer->dirty[1].tex[0]) != t0 || t0->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t0;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t0;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
-    (*(u32*)&layer->unk1998) = 0x80;
+    layer->texSelect(0, t0);
+    layer->primitiveType(0x80);
     layer->beginSurface(0x60);
     for (i = 0; i < 12; e++, i++) {
         f32 xe;
@@ -2290,74 +2004,18 @@ static bool fadeEffectHookFunction_dist_ball(GSgfxLayerID id, bool pending, f32 
     c.x = 319.0f;
     _fadeEffectSnapshotFadeFunction(layer, t, &c, 1.0f, 0.0f, progress, 0.5f);
     layer->setRenderStateAndSelect((GSgfxVF*)_fadeEffectTrainer_vf);
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
     layer->tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
     layer->tgenFunc(1, (GSgfxTgenFunc)1, (GSgfxTgenSrc)5, 0, false, 0);
         LAYER_F(layer, u8*, 0xEAC, hw.nTevStages) = 3;
@@ -2366,12 +2024,7 @@ static bool fadeEffectHookFunction_dist_ball(GSgfxLayerID id, bool pending, f32 
         LAYER_F(layer, u32*, 0x1784, dirty[1].tev) |= 0x1;
         LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
     t1 = (GStexture*)_fadeEffectWork.tex1;
-    if ((*(void**)&layer->dirty[0].tex[0]) != t1 || (*(void**)&layer->dirty[1].tex[0]) != t1 || t1->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t1;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t1;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->texSelect(0, t1);
         LAYER_F(layer, u32*, 0xEB0, hw.tevOrder[0][0]) = 0;
         LAYER_F(layer, u32*, 0xEB4, hw.tevOrder[0][1]) = 0;
         LAYER_F(layer, u32*, 0xEB8, hw.tevOrder[0][2]) = 4;
@@ -2509,7 +2162,7 @@ static bool fadeEffectHookFunction_dist_ball(GSgfxLayerID id, bool pending, f32 
         LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= 0x4;
         LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
     (*(GSgfxVF**)&layer->curVF) = (GSgfxVF*)_fadeEffectTrainer_vf;
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->primitiveType(0x98);
     f32 kc9933 = 0.2f;
     f32 kc9956 = 255.0f;
     f32 kc9981 = 1.0f;
@@ -2765,83 +2418,22 @@ static bool fadeEffectHookFunction_blur_ball(GSgfxLayerID id, bool pending, f32 
     c.y = 240.0f;
     c.z = 0.0f;
     _fadeEffectSnapshotTex(layer, (GStexture*)tex, &c, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, ang, progress, 0.0f);
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 4, 0, 0, 1, 5, 1, 1, 4));
     GStexture* t0 = _fadeEffectWork.tex0;
-    if ((*(void**)&layer->dirty[0].tex[0]) != t0 || (*(void**)&layer->dirty[1].tex[0]) != t0 || t0->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t0;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t0;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->texSelect(0, t0);
+    layer->primitiveType(0x98);
     int alpha = (s32)(0.5f * (255.0f * (1.0f - progress)));
     f32 xpos = 1.4f * (640.0f * hprogress);
     f32 turn = 360.0f * xpos / 376.99112f;
@@ -3175,82 +2767,21 @@ static bool fadeEffectHookFunction_distortion(GSgfxLayerID id, bool pending, f32
     } else {
         GSgfxEndBackFBCapture(t);
     }
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy((*(GSlayerCam**)&layer->matrixStack)->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
+    layer->primitiveType(0x98);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 3, 0, 0, 1, 5, 1, 1, 4));
-    if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->texSelect(0, t);
     int cols = _fadeDistortionWork.cols;
     int rows = _fadeDistortionWork.rows;
     s16* pos = _fadeDistortionWork.pos;
@@ -3465,82 +2996,21 @@ static bool fadeEffectHookFunction_distortion_zoom(GSgfxLayerID id, bool pending
     if (timeGetLastFrameTime() != 0) {
         _fadeDistortionDoSecond(10, true);
     }
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
+    layer->primitiveType(0x98);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 3, 0, 0, 1, 5, 1, 1, 4));
-    if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->texSelect(0, t);
     int cols = _fadeDistortionWork.cols;
     int rows = _fadeDistortionWork.rows;
     s16* pos = _fadeDistortionWork.pos;
@@ -3714,82 +3184,21 @@ static bool fadeEffectHookFunction_distortion_yoko(GSgfxLayerID id, bool pending
         GSgfxEndBackFBCapture(t);
     }
     _fadeEffectMaskFunction(layer, progress);
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
+    layer->primitiveType(0x98);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 1, 1, 4));
-    if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->texSelect(0, t);
     int cols = _fadeDistortionWork.cols;
     int rows = _fadeDistortionWork.rows;
     s16* pos = _fadeDistortionWork.pos;
@@ -4002,82 +3411,21 @@ static bool fadeEffectHookFunction_tear_off(GSgfxLayerID id, bool pending, f32 e
     if (timeGetLastFrameTime() != 0) {
         _fadeEffectWork.frame++;
     }
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
-    (*(u32*)&layer->unk1998) = 0x98;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
+    layer->primitiveType(0x98);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 3, 0, 0, 1, 5, 1, 1, 4));
-    if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->texSelect(0, t);
     int alpha = (s32)(255.0f * (1.0f - elapsed / duration));
     if (timeGetLastFrameTime() != 0) {
         _fadeTearOffWork.a -= 10;
@@ -4156,74 +3504,18 @@ static bool fadeEffectHookFunction_trainer_second(GSgfxLayerID id, bool pending,
     _fadeEffectSnapshotFadeFunction(layer, t, &c, 1.0f, 0.0f, progress, 0.5f);
     if (GSgfxVFIsUsed((GSgfxVF*)_fadeEffectTrainer_vf)) {
         layer->setRenderStateAndSelect((GSgfxVF*)_fadeEffectTrainer_vf);
-        f32 mtx[16];
+        f32 mtx[4][4];
         GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-        (*(s32*)&layer->hw.projType) = 1;
-        ((f32*)layer->hw.proj)[0] = mtx[0];
-        ((f32*)layer->hw.proj)[1] = mtx[3];
-        ((f32*)layer->hw.proj)[2] = mtx[5];
-        ((f32*)layer->hw.proj)[3] = mtx[7];
-        ((f32*)layer->hw.proj)[4] = mtx[10];
-        ((f32*)layer->hw.proj)[5] = mtx[11];
+        layer->orthographicProjection(mtx);
         GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
         memcpy(cam->data + 1, &mtxIdent, 0x30);
         cam->data[0] |= 1;
-        (*(f32*)&layer->hw.fogNear) = 0.0f;
-        (*(f32*)&layer->hw.fogFar) = 30000.0f;
-        if ((*(u8*)&layer->hw.fogEnable)) {
-            if ((*(u8*)&layer->hw.fogRangeEnable)) {
-                (*(u32*)&layer->dirty[0].pe) |= 0x100;
-                (*(u32*)&layer->dirty[1].pe) |= 0x100;
-            }
-            (*(u32*)&layer->dirty[0].pe) |= 0x40;
-            (*(u32*)&layer->dirty[0].groups) |= 0x40;
-            (*(u32*)&layer->dirty[1].pe) |= 0x40;
-            (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        }
-        (*(u32*)&layer->dirty[0].geom) |= 0x20;
-        (*(u32*)&layer->dirty[0].groups) |= 1;
-        (*(u32*)&layer->dirty[1].geom) |= 0x20;
-        (*(u32*)&layer->dirty[1].groups) |= 1;
-        if ((*(s32*)&layer->curPass) != 1) {
-            (*(s32*)&layer->curPass) = 1;
-            layer->curFifo = &layer->passes[layer->curPass];
-        }
-        (*(s32*)&layer->hw.blend[0]) = 1;
-        (*(s32*)&layer->hw.blend[1]) = 4;
-        (*(s32*)&layer->hw.blend[2]) = 5;
-        (*(s32*)&layer->hw.blend[3]) = 5;
-        (*(u32*)&layer->dirty[0].pe) |= 1;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 1;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(u8*)&layer->hw.colorUpdate) = 1;
-        (*(u8*)&layer->hw.alphaUpdate) = 1;
-        (*(u8*)&layer->hw.zUpdate) = 0;
-        (*(u32*)&layer->dirty[0].pe) |= 4;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 4;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(u8*)&layer->hw.zEnable) = 0;
-        (*(s32*)&layer->hw.zFunc) = 1;
-        (*(u32*)&layer->dirty[0].pe) |= 8;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 8;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(s32*)&layer->hw.alphaComp0) = 7;
-        (*(u8*)&layer->hw.alphaRef0) = 0;
-        (*(s32*)&layer->hw.alphaCmpOp) = 0;
-        (*(s32*)&layer->hw.alphaComp1) = 7;
-        (*(u8*)&layer->hw.alphaRef1) = 0;
-        (*(u8*)&layer->hw.zCompLoc) = 1;
-        (*(u32*)&layer->dirty[0].pe) |= 0x10;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x10;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(s32*)&layer->hw.cullMode) = 0;
-        (*(u32*)&layer->dirty[0].raster) |= 2;
-        (*(u32*)&layer->dirty[0].groups) |= 2;
-        (*(u32*)&layer->dirty[1].raster) |= 2;
-        (*(u32*)&layer->dirty[1].groups) |= 2;
+        layer->projectionDepthRange(0.0f, 30000.0f);
+        layer->blendMode(1, 4, 5, true);
+        layer->pixelMode(true, true, false);
+        layer->zCompare(false, 1);
+        layer->alphaCompare(false, 7, 0, 0, 7, 0);
+        layer->cullMode(0);
     
         layer->tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
         layer->tgenFunc(1, (GSgfxTgenFunc)1, (GSgfxTgenSrc)5, 0, false, 0);
@@ -4376,7 +3668,7 @@ static bool fadeEffectHookFunction_trainer_second(GSgfxLayerID id, bool pending,
     LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= 0x4;
     LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
         (*(GSgfxVF**)&layer->curVF) = (GSgfxVF*)_fadeEffectTrainer_vf;
-        (*(u32*)&layer->unk1998) = 0x98;
+        layer->primitiveType(0x98);
         c.x = 320.0f;
         c.y = 240.0f;
         c.z = 0.0f;
@@ -4625,82 +3917,21 @@ static bool fadeEffectHookFunction_distortion_strip_tate(GSgfxLayerID id, bool p
     } else {
         GSgfxEndBackFBCapture(t);
     }
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 3, 0, 0, 1, 5, 1, 1, 4));
-    (*(u32*)&layer->unk1998) = 0x98;
-    if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->primitiveType(0x98);
+    layer->texSelect(0, t);
     int cols = _fadeDistortionWork.cols;
     int rows = _fadeDistortionWork.rows;
     s16* pos = _fadeDistortionWork.pos;
@@ -4851,82 +4082,21 @@ static bool fadeEffectHookFunction_distortion_strip_yoko(GSgfxLayerID id, bool p
     } else {
         GSgfxEndBackFBCapture(t);
     }
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(1, 3, 0, 0, 1, 5, 1, 1, 4));
-    (*(u32*)&layer->unk1998) = 0x98;
-    if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->primitiveType(0x98);
+    layer->texSelect(0, t);
     int cols = _fadeDistortionWork.cols;
     int rows = _fadeDistortionWork.rows;
     s16* pos = _fadeDistortionWork.pos;
@@ -5135,75 +4305,19 @@ static void _fadeVirtualHexaDecayLineDraw(GSgfxLayer* layer, f32 alphaf) {
     }
     {
         u8 a = 255.0f * alphaf;
-        f32 mtx[16];
+        f32 mtx[4][4];
         GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-        (*(s32*)&layer->hw.projType) = 1;
-        ((f32*)layer->hw.proj)[0] = mtx[0];
-        ((f32*)layer->hw.proj)[1] = mtx[3];
-        ((f32*)layer->hw.proj)[2] = mtx[5];
-        ((f32*)layer->hw.proj)[3] = mtx[7];
-        ((f32*)layer->hw.proj)[4] = mtx[10];
-        ((f32*)layer->hw.proj)[5] = mtx[11];
+        layer->orthographicProjection(mtx);
         GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
         memcpy(cam->data + 1, &mtxIdent, 0x30);
         cam->data[0] |= 1;
-        (*(f32*)&layer->hw.fogNear) = 0.0f;
-        (*(f32*)&layer->hw.fogFar) = 30000.0f;
-        if ((*(u8*)&layer->hw.fogEnable)) {
-            if ((*(u8*)&layer->hw.fogRangeEnable)) {
-                (*(u32*)&layer->dirty[0].pe) |= 0x100;
-                (*(u32*)&layer->dirty[1].pe) |= 0x100;
-            }
-            (*(u32*)&layer->dirty[0].pe) |= 0x40;
-            (*(u32*)&layer->dirty[0].groups) |= 0x40;
-            (*(u32*)&layer->dirty[1].pe) |= 0x40;
-            (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        }
-        (*(u32*)&layer->dirty[0].geom) |= 0x20;
-        (*(u32*)&layer->dirty[0].groups) |= 1;
-        (*(u32*)&layer->dirty[1].geom) |= 0x20;
-        (*(u32*)&layer->dirty[1].groups) |= 1;
-        if ((*(s32*)&layer->curPass) != 1) {
-            (*(s32*)&layer->curPass) = 1;
-            layer->curFifo = &layer->passes[layer->curPass];
-        }
-        (*(s32*)&layer->hw.blend[0]) = 1;
-        (*(s32*)&layer->hw.blend[1]) = 4;
-        (*(s32*)&layer->hw.blend[2]) = 5;
-        (*(s32*)&layer->hw.blend[3]) = 5;
-        (*(u32*)&layer->dirty[0].pe) |= 1;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 1;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(u8*)&layer->hw.colorUpdate) = 1;
-        (*(u8*)&layer->hw.alphaUpdate) = 1;
-        (*(u8*)&layer->hw.zUpdate) = 0;
-        (*(u32*)&layer->dirty[0].pe) |= 4;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 4;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(u8*)&layer->hw.zEnable) = 0;
-        (*(s32*)&layer->hw.zFunc) = 1;
-        (*(u32*)&layer->dirty[0].pe) |= 8;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 8;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(s32*)&layer->hw.alphaComp0) = 7;
-        (*(u8*)&layer->hw.alphaRef0) = 0;
-        (*(s32*)&layer->hw.alphaCmpOp) = 0;
-        (*(s32*)&layer->hw.alphaComp1) = 7;
-        (*(u8*)&layer->hw.alphaRef1) = 0;
-        (*(u8*)&layer->hw.zCompLoc) = 1;
-        (*(u32*)&layer->dirty[0].pe) |= 0x10;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x10;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-        (*(s32*)&layer->hw.cullMode) = 0;
-        (*(u32*)&layer->dirty[0].raster) |= 2;
-        (*(u32*)&layer->dirty[0].groups) |= 2;
-        (*(u32*)&layer->dirty[1].raster) |= 2;
-        (*(u32*)&layer->dirty[1].groups) |= 2;
-        (*(u32*)&layer->unk1998) = 0xB0;
+        layer->projectionDepthRange(0.0f, 30000.0f);
+        layer->blendMode(1, 4, 5, true);
+        layer->pixelMode(true, true, false);
+        layer->zCompare(false, 1);
+        layer->alphaCompare(false, 7, 0, 0, 7, 0);
+        layer->cullMode(0);
+        layer->primitiveType(0xB0);
         layer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 0, 0, 0));
         u8 cr[3] = {50, 200, 0};
         u8 cg[3] = {60, 240, 0};
@@ -5262,74 +4376,18 @@ static void _fadeVirtualHexaDecayNoiseDraw(GSgfxLayer* layer, GStexture* t, f32 
         u8 a;
         a = 255.0f * alphaf;
         layer->setRenderStateAndSelect(_fadeHexaNoiseVF);
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
         layer->tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
         layer->tgenFunc(1, (GSgfxTgenFunc)1, (GSgfxTgenSrc)5, 0, false, 0);
     LAYER_F(layer, u8*, 0xEAC, hw.nTevStages) = 2;
@@ -5337,12 +4395,7 @@ static void _fadeVirtualHexaDecayNoiseDraw(GSgfxLayer* layer, GStexture* t, f32 
     LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
     LAYER_F(layer, u32*, 0x1784, dirty[1].tev) |= 0x1;
     LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-        if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-            (*(void**)&layer->dirty[0].tex[0]) = t;
-            (*(u32*)&layer->dirty[0].texMask) |= 1;
-            (*(void**)&layer->dirty[1].tex[0]) = t;
-            (*(u32*)&layer->dirty[1].texMask) |= 1;
-        }
+        layer->texSelect(0, t);
     LAYER_F(layer, u32*, 0xEB0, hw.tevOrder[0][0]) = 0;
     LAYER_F(layer, u32*, 0xEB4, hw.tevOrder[0][1]) = 0;
     LAYER_F(layer, u32*, 0xEB8, hw.tevOrder[0][2]) = 4;
@@ -5433,7 +4486,7 @@ static void _fadeVirtualHexaDecayNoiseDraw(GSgfxLayer* layer, GStexture* t, f32 
     LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= 0x2;
     LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
         (*(GSgfxVF**)&layer->curVF) = _fadeHexaNoiseVF;
-        (*(u32*)&layer->unk1998) = 0x98;
+        layer->primitiveType(0x98);
         layer->beginSurface(4);
         f32 zero = 0.0f;
         f32 w = 641.0f;
@@ -5496,82 +4549,21 @@ static void _fadeVirtualHexaDecayUnused(f32* p) {
 
 static void _fadeVirtualHexaDecayRibbonDraw(GSgfxLayer* layer, GStexture* t, f32 alphaf) {
     u8 a = (255.0f * alphaf);
-    f32 mtx[16];
+    f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    (*(s32*)&layer->hw.projType) = 1;
-    ((f32*)layer->hw.proj)[0] = mtx[0];
-    ((f32*)layer->hw.proj)[1] = mtx[3];
-    ((f32*)layer->hw.proj)[2] = mtx[5];
-    ((f32*)layer->hw.proj)[3] = mtx[7];
-    ((f32*)layer->hw.proj)[4] = mtx[10];
-    ((f32*)layer->hw.proj)[5] = mtx[11];
+    layer->orthographicProjection(mtx);
     GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
     memcpy(cam->data + 1, &mtxIdent, 0x30);
     cam->data[0] |= 1;
-    (*(f32*)&layer->hw.fogNear) = 0.0f;
-    (*(f32*)&layer->hw.fogFar) = 30000.0f;
-    if ((*(u8*)&layer->hw.fogEnable)) {
-        if ((*(u8*)&layer->hw.fogRangeEnable)) {
-            (*(u32*)&layer->dirty[0].pe) |= 0x100;
-            (*(u32*)&layer->dirty[1].pe) |= 0x100;
-        }
-        (*(u32*)&layer->dirty[0].pe) |= 0x40;
-        (*(u32*)&layer->dirty[0].groups) |= 0x40;
-        (*(u32*)&layer->dirty[1].pe) |= 0x40;
-        (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    }
-    (*(u32*)&layer->dirty[0].geom) |= 0x20;
-    (*(u32*)&layer->dirty[0].groups) |= 1;
-    (*(u32*)&layer->dirty[1].geom) |= 0x20;
-    (*(u32*)&layer->dirty[1].groups) |= 1;
-    if ((*(s32*)&layer->curPass) != 1) {
-        (*(s32*)&layer->curPass) = 1;
-        layer->curFifo = &layer->passes[layer->curPass];
-    }
-    (*(s32*)&layer->hw.blend[0]) = 1;
-    (*(s32*)&layer->hw.blend[1]) = 4;
-    (*(s32*)&layer->hw.blend[2]) = 5;
-    (*(s32*)&layer->hw.blend[3]) = 5;
-    (*(u32*)&layer->dirty[0].pe) |= 1;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 1;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.colorUpdate) = 1;
-    (*(u8*)&layer->hw.alphaUpdate) = 1;
-    (*(u8*)&layer->hw.zUpdate) = 0;
-    (*(u32*)&layer->dirty[0].pe) |= 4;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 4;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(u8*)&layer->hw.zEnable) = 0;
-    (*(s32*)&layer->hw.zFunc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 8;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 8;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.alphaComp0) = 7;
-    (*(u8*)&layer->hw.alphaRef0) = 0;
-    (*(s32*)&layer->hw.alphaCmpOp) = 0;
-    (*(s32*)&layer->hw.alphaComp1) = 7;
-    (*(u8*)&layer->hw.alphaRef1) = 0;
-    (*(u8*)&layer->hw.zCompLoc) = 1;
-    (*(u32*)&layer->dirty[0].pe) |= 0x10;
-    (*(u32*)&layer->dirty[0].groups) |= 0x40;
-    (*(u32*)&layer->dirty[1].pe) |= 0x10;
-    (*(u32*)&layer->dirty[1].groups) |= 0x40;
-    (*(s32*)&layer->hw.cullMode) = 0;
-    (*(u32*)&layer->dirty[0].raster) |= 2;
-    (*(u32*)&layer->dirty[0].groups) |= 2;
-    (*(u32*)&layer->dirty[1].raster) |= 2;
-    (*(u32*)&layer->dirty[1].groups) |= 2;
-    (*(u32*)&layer->unk1998) = 0x80;
+    layer->projectionDepthRange(0.0f, 30000.0f);
+    layer->blendMode(1, 4, 5, true);
+    layer->pixelMode(true, true, false);
+    layer->zCompare(false, 1);
+    layer->alphaCompare(false, 7, 0, 0, 7, 0);
+    layer->cullMode(0);
+    layer->primitiveType(0x80);
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 1, 1, 4));
-    if ((*(void**)&layer->dirty[0].tex[0]) != t || (*(void**)&layer->dirty[1].tex[0]) != t || t->unk7 != 0) {
-        (*(void**)&layer->dirty[0].tex[0]) = t;
-        (*(u32*)&layer->dirty[0].texMask) |= 1;
-        (*(void**)&layer->dirty[1].tex[0]) = t;
-        (*(u32*)&layer->dirty[1].texMask) |= 1;
-    }
+    layer->texSelect(0, t);
     if (_fadeHexaRibbonNum > 0) {
         layer->beginSurface((u16)(_fadeHexaRibbonNum * 4));
         HexaRibbon* r = _fadeHexaRibbon;

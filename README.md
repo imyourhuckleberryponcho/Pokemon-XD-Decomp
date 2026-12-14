@@ -18,12 +18,12 @@ version where hovering a square shows the file name and how much of it matches.
 
 | | |
 |---|---|
-| Code matched (byte-identical functions) | 86.9% |
-| Code linked (complete files built from source) | 55.4% |
-| Game code matched | 84.9% |
+| Code matched (byte-identical functions) | 89.5% |
+| Code linked (complete files built from source) | 62.8% |
+| Game code matched | 87.9% |
 | Supporting SDK / runtime libraries | 100.0% |
 
-Last updated 2026-12-07.
+Last updated 2026-12-14.
 
 Every build is checked against the retail executable: the project only counts code that reproduces the
 original bytes exactly.

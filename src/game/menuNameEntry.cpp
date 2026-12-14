@@ -173,6 +173,8 @@ static const u8 MaxLenJP[7] = {5, 5, 5, 8, 5, 5, 10};
 #define NE_DAKU (PORT_TEXT_JP() ? DakuHanTblJP : DakuHanTbl)
 #define NE_NDAKU (PORT_TEXT_JP() ? 3 : 2)
 extern "C" { u32 menuNameEntryPortTitle = 0; s32 menuNameEntryPortMaxLen = 0; }
+extern "C" { s32 menuNameEntryPortCancel = 0; }
+static int _portNameEntryCancelled = 0;
 #define NE_MAXLEN(m) (menuNameEntryPortMaxLen > 0 && menuNameEntryPortMaxLen <= 10 ? (int)menuNameEntryPortMaxLen :                       PORT_TEXT_JP() ? (int)MaxLenJP[m] : (int)ModeData[m].maxLen)
 #define NE_TITLE(m) (menuNameEntryPortTitle != 0 ? menuNameEntryPortTitle : ModeData[m].titleMsg)
 #define NE_JP(us, jp) (PORT_TEXT_JP() ? (jp) : (us))
@@ -569,6 +571,12 @@ void menuNameEntry(void) {
     } else {
         NameEntryWork.result = 1;
     }
+#ifndef __MWERKS__
+    if (_portNameEntryCancelled != 0) {
+        NameEntryWork.result = 0;
+        _portNameEntryCancelled = 0;
+    }
+#endif
     if (NameEntryWork.mode == 0) {
         menuTitleBattleSelectFree();
     }
@@ -924,8 +932,17 @@ static int inputName(unsigned short* name, unsigned short* defName, int mode, GC
     arg.defNameBoxCurPosX = &DefNameBoxCurPosX;
     arg.defNameTrainerCurPosX = &DefNameTrainerCurPosX;
     dbgMenuSetEnable(0);
+#ifndef __MWERKS__
+    _portNameEntryCancelled = 0;
+#endif
     while (done == 0) {
         menuOpenCustom(0x66, windowGetActiveID(), 0, 0, 1, 1, (GCsptr)&arg);
+#ifndef __MWERKS__
+        if (_portNameEntryCancelled != 0) {
+            ok = 0;
+            break;
+        }
+#endif
         if (chkValidName(arg.name)) {
             result = arg.name;
         } else {
@@ -1044,6 +1061,14 @@ s32 menuNameEntryCursor(tagWINDOW_WORK* w) {
         return 0;
     }
     if (trg & 0x20) {
+#ifndef __MWERKS__
+        if (menuNameEntryPortCancel != 0 && a->name[0] == 0) {
+            _portNameEntryCancelled = 1;
+            GSsndPlayNow(0x12);
+            w->done = 1;
+            return 0;
+        }
+#endif
         if (backNameCursor(a)) {
             GSsndPlayNow(0x12);
         }
@@ -1190,6 +1215,14 @@ static int selectLetter(NAME_ENTRY_ARG* a) {
         break;
     }
     case 4:
+#ifndef __MWERKS__
+        if (menuNameEntryPortCancel != 0 && a->name[0] == 0) {
+            _portNameEntryCancelled = 1;
+            snd = 0x12;
+            ret = 1;
+            break;
+        }
+#endif
         if (backNameCursor(a)) {
             snd = 0x12;
         }
@@ -1736,6 +1769,12 @@ s32 menuNameEntryDrawNamePokemonWaku(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
         break;
     }
     }
+#ifndef __MWERKS__
+    if (flag != 0 && sp->id >= 0x67A && sp->id <= 0x683 && menuNameEntryPortMaxLen > 0 && a->mode != 3 &&
+        n >= NE_MAXLEN(a->mode)) {
+        flag = 0;
+    }
+#endif
     winSpriteSetDisp(sp, 0);
     if (flag != 0) {
         winSpriteSetDisp(sp, 1);

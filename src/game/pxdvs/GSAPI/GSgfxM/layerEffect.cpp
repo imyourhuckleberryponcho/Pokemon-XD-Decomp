@@ -68,6 +68,7 @@ typedef f32 Mtx44[4][4];
 enum GSgfxLayerID { GSgfxLayerID_draft_dummy };
 enum GSgfxLayerType { GSgfxLayerType_draft_dummy };
 #include <game/gsgfxlayer.h>
+#include <game/gsgfxlayerinl.h>
 #ifndef __MWERKS__
 #include <stdint.h>
 struct GSgfxLayerEffectTexView {
@@ -98,12 +99,7 @@ struct GSgfxLayerEffectMstackView {
 #endif
 
 extern "C++" {
-#ifdef __MWERKS__
-struct GSgfxLayer {
-    u8 _draft[1];
-#else
-struct GSgfxLayer : public GSgfxLayerData {
-#endif
+struct GSgfxLayer : public GSgfxLayerInline {
     void FlushState();
     void tunitIndTexMtx(GSgfxIndTexMtxID, float(*)[3], signed char);
     void EffectScreenClear(bool, bool, bool);
@@ -115,11 +111,7 @@ struct GSgfxLayer : public GSgfxLayerData {
 #else
     void beginSurface(unsigned short p0);
 #endif
-#ifdef __MWERKS__
-    s32 tgenFunc(unsigned char, GSgfxTgenFunc, GSgfxTgenSrc, GSmtx*, bool, GSmtx*);
-#else
     void tgenFunc(unsigned char id, GSgfxTgenFunc func, GSgfxTgenSrc src, GSmtx* mtx, bool normalize, GSmtx* postMtx);
-#endif
     void EffectDistortion();
 #ifdef __MWERKS__
     s32 endSurface();
@@ -424,7 +416,7 @@ void GSgfxLayer::EffectScreenClear(bool p0, bool p1, bool p2) {
         LAYER_F(this, s32 *, 0x1770, dirty[1].raster) = (s32) (LAYER_F(this, s32 *, 0x1770, dirty[1].raster) | 4);
         LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 2);
         ((GSgfxLayer*)(this))->setRenderStateAndSelect((GSgfxVF*)(GSgfxVFGetPredef(0)));
-        LAYER_F(this, s32 *, 0x1998, unk1998) = 0x98;
+        primitiveType(0x98);
         left = 0.0f;
         top = 0.0f;
         right = 640.0f;
@@ -449,181 +441,41 @@ void GSgfxLayer::EffectDistortion() {
     s32 sp8;
     Mtx44 m;
 
-    if ((u8) LAYER_F(this, u8 *, 0x16A7, hw.fogEnable) != 0) {
-        LAYER_F(this, u8 *, 0x16A7, hw.fogEnable) = 0U;
-        LAYER_F(this, s32 *, 0x170C, dirty[0].pe) = (s32) (LAYER_F(this, s32 *, 0x170C, dirty[0].pe) | 0x40);
-        LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) = (s32) (LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) | 0x40);
-        LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x40);
-        LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x40);
+    if (hw.fogEnable) {
+        fog(false);
     }
-    if ((s32) LAYER_F(this, s32 *, 0x1994, curPass) != 1) {
-        LAYER_F(this, s32 *, 0x1994, curPass) = 1;
-        LAYER_F(this, u8 **, 0x1990, curFifo) = LAYER_CUR_PASS(this);
-    }
+    SetRenderPass(1);
     ((GSgfxLayer*)(this))->EffectTextureCopy((GStexture*)(distTexPtr__10GSgfxLayer), 1U, (unsigned char*)(NULL), 0U, 0U, 0U);
     GSgfxVideoResetViewport(1U);
-    LAYER_F(this, s32 *, 0x1604, hw.swapTab[0][0]) = 0;
-    LAYER_F(this, s32 *, 0x1608, hw.swapTab[0][1]) = 1;
-    LAYER_F(this, s32 *, 0x160C, hw.swapTab[0][2]) = 2;
-    LAYER_F(this, s32 *, 0x1610, hw.swapTab[0][3]) = 3;
-    LAYER_F(this, s32 *, 0x1708, dirty[0].swapTab) = (s32) (LAYER_F(this, s32 *, 0x1708, dirty[0].swapTab) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x20);
-    LAYER_F(this, s32 *, 0x17C0, dirty[1].swapTab) = (s32) (LAYER_F(this, s32 *, 0x17C0, dirty[1].swapTab) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x20);
-    LAYER_F(this, s32 *, 0xD8C, hw.cullMode) = 2;
-    LAYER_F(this, s32 *, 0x16B8, dirty[0].raster) = (s32) (LAYER_F(this, s32 *, 0x16B8, dirty[0].raster) | 2);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 2);
-    LAYER_F(this, s32 *, 0x1770, dirty[1].raster) = (s32) (LAYER_F(this, s32 *, 0x1770, dirty[1].raster) | 2);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 2);
-    LAYER_F(this, s32 *, 0x1644, hw.blend[0]) = 0;
-    LAYER_F(this, s32 *, 0x1648, hw.blend[1]) = 1;
-    LAYER_F(this, s32 *, 0x164C, hw.blend[2]) = 1;
-    LAYER_F(this, s32 *, 0x1650, hw.blend[3]) = 5;
-    LAYER_F(this, s32 *, 0x170C, dirty[0].pe) = (s32) (LAYER_F(this, s32 *, 0x170C, dirty[0].pe) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x40);
-    LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) = (s32) (LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x40);
-    LAYER_F(this, s8 *, 0x1656, hw.colorUpdate) = 1;
-    LAYER_F(this, s8 *, 0x1657, hw.alphaUpdate) = 0;
-    LAYER_F(this, s8 *, 0x1658, hw.zUpdate) = 0;
-    LAYER_F(this, s32 *, 0x170C, dirty[0].pe) = (s32) (LAYER_F(this, s32 *, 0x170C, dirty[0].pe) | 4);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x40);
-    LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) = (s32) (LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) | 4);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x40);
-    LAYER_F(this, s8 *, 0x165C, hw.zEnable) = 0;
-    LAYER_F(this, s32 *, 0x1660, hw.zFunc) = 3;
-    LAYER_F(this, s32 *, 0x170C, dirty[0].pe) = (s32) (LAYER_F(this, s32 *, 0x170C, dirty[0].pe) | 8);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x40);
-    LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) = (s32) (LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) | 8);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x40);
-    LAYER_F(this, s32 *, 0x1664, hw.alphaComp0) = 7;
-    LAYER_F(this, s8 *, 0x1670, hw.alphaRef0) = 0;
-    LAYER_F(this, s32 *, 0x166C, hw.alphaComp1) = 7;
-    LAYER_F(this, s8 *, 0x1671, hw.alphaRef1) = 0;
-    LAYER_F(this, s32 *, 0x170C, dirty[0].pe) = (s32) (LAYER_F(this, s32 *, 0x170C, dirty[0].pe) | 0x10);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x40);
-    LAYER_F(this, s8 *, 0x1672, hw.zCompLoc) = 1;
-    LAYER_F(this, s32 *, 0x1668, hw.alphaCmpOp) = 0;
-    LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) = (s32) (LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) | 0x10);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x40);
-    LAYER_F(this, s32 *, 0xD90, hw.clipMode) = 0;
-    LAYER_F(this, s32 *, 0x16B8, dirty[0].raster) = (s32) (LAYER_F(this, s32 *, 0x16B8, dirty[0].raster) | 4);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 2);
-    LAYER_F(this, s32 *, 0x1770, dirty[1].raster) = (s32) (LAYER_F(this, s32 *, 0x1770, dirty[1].raster) | 4);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 2);
-    LAYER_F(this, s8 *, 0xC70, hw.nTexGens) = 1;
-    LAYER_F(this, s32 *, 0x16AC, dirty[0].geom) = (s32) (LAYER_F(this, s32 *, 0x16AC, dirty[0].geom) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 1);
-    LAYER_F(this, s32 *, 0x1764, dirty[1].geom) = (s32) (LAYER_F(this, s32 *, 0x1764, dirty[1].geom) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 1);
-    ((GSgfxLayer*)(this))->tgenFunc(0U, (GSgfxTgenFunc)(1), (GSgfxTgenSrc)(4), (GSmtx*)(NULL), 0U, (GSmtx*)(NULL));
-    LAYER_F(this, s8 *, 0xEAC, hw.nTevStages) = 1;
-    LAYER_F(this, s32 *, 0x16CC, dirty[0].tev) = (s32) (LAYER_F(this, s32 *, 0x16CC, dirty[0].tev) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 8);
-    LAYER_F(this, s32 *, 0x1784, dirty[1].tev) = (s32) (LAYER_F(this, s32 *, 0x1784, dirty[1].tev) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 8);
-    LAYER_F(this, s8 *, 0x14B0, hw.nIndStages) = 1;
-    LAYER_F(this, s32 *, 0x16EC, dirty[0].indStage) = (s32) (LAYER_F(this, s32 *, 0x16EC, dirty[0].indStage) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x80);
-    LAYER_F(this, s32 *, 0x17A4, dirty[1].indStage) = (s32) (LAYER_F(this, s32 *, 0x17A4, dirty[1].indStage) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x80);
-    LAYER_F(this, s8 *, 0xDB8, hw.nChans) = 0;
-    LAYER_F(this, s32 *, 0x16BC, dirty[0].lightDirty) = (s32) (LAYER_F(this, s32 *, 0x16BC, dirty[0].lightDirty) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 4);
-    LAYER_F(this, s32 *, 0x1774, dirty[1].lightDirty) = (s32) (LAYER_F(this, s32 *, 0x1774, dirty[1].lightDirty) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 4);
-    LAYER_F(this, s32 *, 0x14B4, hw.indOrder[0][0]) = 0;
-    LAYER_F(this, s32 *, 0x14B8, hw.indOrder[0][1]) = 1;
-    LAYER_F(this, s32 *, 0x16F0, dirty[0].indOrder) = (s32) (LAYER_F(this, s32 *, 0x16F0, dirty[0].indOrder) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x80);
-    LAYER_F(this, s32 *, 0x17A8, dirty[1].indOrder) = (s32) (LAYER_F(this, s32 *, 0x17A8, dirty[1].indOrder) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x80);
-    LAYER_F(this, s32 *, 0x14D4, hw.indScale[0][0]) = 0;
-    LAYER_F(this, s32 *, 0x14D8, hw.indScale[0][1]) = 0;
-    LAYER_F(this, s32 *, 0x16F4, dirty[0].indScale) = (s32) (LAYER_F(this, s32 *, 0x16F4, dirty[0].indScale) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x80);
-    LAYER_F(this, s32 *, 0x17AC, dirty[1].indScale) = (s32) (LAYER_F(this, s32 *, 0x17AC, dirty[1].indScale) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x80);
+    tunitSwapSel(0, 0, 1, 2, 3);
+    cullMode(2);
+    blendMode(0, 1, 1, false);
+    pixelMode(true, false, false);
+    zCompare(false, 3);
+    alphaCompare(false, 7, 0, 0, 7, 0);
+    clipMode(0);
+    tgenUnitCount(1);
+    tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, NULL, false, NULL);
+    tunitStageCount(1);
+    tunitIndStageCount(1);
+    cunitChannelCount(0);
+    indTexOrder(0, 0, 1);
+    indTexCoordScale(0, 0, 0);
     ((GSgfxLayer*)(this))->tunitIndTexMtx((GSgfxIndTexMtxID)(1), (float(*)[3])&LAYER_F(this, f32 *, 0x19BC, distParams[0]), LAYER_F(this, s8 *, 0x19B8, distFlag));
-    LAYER_F(this, s32 *, 0x1420, hw.ind[0].type) = 2;
-    LAYER_F(this, s8 *, 0x1424, hw.ind[0].v.warp.indId) = 0;
-    LAYER_F(this, s8 *, 0x1425, hw.ind[0].v.warp.signMod) = 0;
-    LAYER_F(this, s8 *, 0x1426, hw.ind[0].v.warp.wrap) = 0;
-    LAYER_F(this, s32 *, 0x1428, hw.ind[0].v.warp.mtx) = 1;
-    LAYER_F(this, s32 *, 0x16E8, dirty[0].ind) = (s32) (LAYER_F(this, s32 *, 0x16E8, dirty[0].ind) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 8);
-    LAYER_F(this, s32 *, 0x17A0, dirty[1].ind) = (s32) (LAYER_F(this, s32 *, 0x17A0, dirty[1].ind) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 8);
-    LAYER_F(this, s32 *, 0xEB0, hw.tevOrder[0][0]) = 0;
-    LAYER_F(this, s32 *, 0xEB4, hw.tevOrder[0][1]) = 0;
-    LAYER_F(this, s32 *, 0xEB8, hw.tevOrder[0][2]) = 0xFF;
-    LAYER_F(this, s32 *, 0x16D0, dirty[0].tevOrder) = (s32) (LAYER_F(this, s32 *, 0x16D0, dirty[0].tevOrder) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 8);
-    LAYER_F(this, s32 *, 0x1788, dirty[1].tevOrder) = (s32) (LAYER_F(this, s32 *, 0x1788, dirty[1].tevOrder) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 8);
-    LAYER_F(this, s32 *, 0x1170, hw.colorOp[0].op) = 0;
-    LAYER_F(this, s32 *, 0x1174, hw.colorOp[0].bias) = 0;
-    LAYER_F(this, s32 *, 0x1178, hw.colorOp[0].scale) = 0;
-    LAYER_F(this, s8 *, 0x117C, hw.colorOp[0].clamp) = 0;
-    LAYER_F(this, s32 *, 0x1180, hw.colorOp[0].reg) = 0;
-    LAYER_F(this, s32 *, 0x16DC, dirty[0].colorOp) = (s32) (LAYER_F(this, s32 *, 0x16DC, dirty[0].colorOp) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 8);
-    LAYER_F(this, s32 *, 0x1794, dirty[1].colorOp) = (s32) (LAYER_F(this, s32 *, 0x1794, dirty[1].colorOp) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 8);
-    LAYER_F(this, s32 *, 0x12B0, hw.alphaOp[0].op) = 0;
-    LAYER_F(this, s32 *, 0x12B4, hw.alphaOp[0].bias) = 0;
-    LAYER_F(this, s32 *, 0x12B8, hw.alphaOp[0].scale) = 0;
-    LAYER_F(this, s8 *, 0x12BC, hw.alphaOp[0].clamp) = 0;
-    LAYER_F(this, s32 *, 0x12C0, hw.alphaOp[0].reg) = 0;
-    LAYER_F(this, s32 *, 0x16E0, dirty[0].alphaOp) = (s32) (LAYER_F(this, s32 *, 0x16E0, dirty[0].alphaOp) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 8);
-    LAYER_F(this, s32 *, 0x1798, dirty[1].alphaOp) = (s32) (LAYER_F(this, s32 *, 0x1798, dirty[1].alphaOp) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 8);
-    LAYER_F(this, s32 *, 0xF70, hw.colorIn[0][0]) = 0xF;
-    LAYER_F(this, s32 *, 0xF74, hw.colorIn[0][1]) = 0xF;
-    LAYER_F(this, s32 *, 0xF78, hw.colorIn[0][2]) = 0xF;
-    LAYER_F(this, s32 *, 0xF7C, hw.colorIn[0][3]) = 8;
-    LAYER_F(this, s32 *, 0x16D4, dirty[0].colorIn) = (s32) (LAYER_F(this, s32 *, 0x16D4, dirty[0].colorIn) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 8);
-    LAYER_F(this, s32 *, 0x178C, dirty[1].colorIn) = (s32) (LAYER_F(this, s32 *, 0x178C, dirty[1].colorIn) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 8);
-    LAYER_F(this, s32 *, 0x1070, hw.alphaIn[0][0]) = 7;
-    LAYER_F(this, s32 *, 0x1074, hw.alphaIn[0][1]) = 7;
-    LAYER_F(this, s32 *, 0x1078, hw.alphaIn[0][2]) = 7;
-    LAYER_F(this, s32 *, 0x107C, hw.alphaIn[0][3]) = 7;
-    LAYER_F(this, s32 *, 0x16D8, dirty[0].alphaIn) = (s32) (LAYER_F(this, s32 *, 0x16D8, dirty[0].alphaIn) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 8);
-    LAYER_F(this, s32 *, 0x1790, dirty[1].alphaIn) = (s32) (LAYER_F(this, s32 *, 0x1790, dirty[1].alphaIn) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 8);
+    tunitIndWarp(0, 0, 0, 0, 1);
+    tunitMapping(0, 0, 0, 0xFF);
+    tunitColorOp(0, 0, 0, 0, false, 0);
+    tunitAlphaOp(0, 0, 0, 0, false, 0);
+    tunitColorArg(0, 0xF, 0xF, 0xF, 8);
+    tunitAlphaArg(0, 7, 7, 7, 7);
     layerSetTexture(this, 0, fbTexPtr__10GSgfxLayer);
     layerSetTexture(this, 1, distTexPtr__10GSgfxLayer);
     LAYER_F(this, GSgfxVF **, 0x199C, curVF) = GSgfxVFGetPredef(8);
     GSmtx44Ortho(m, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    LAYER_F(this, s32 *, 0xD54, hw.projType) = 1;
-    LAYER_F(this, f32 *, 0xD58, hw.proj[0]) = m[0][0];
-    LAYER_F(this, f32 *, 0xD5C, hw.proj[1]) = m[0][3];
-    LAYER_F(this, f32 *, 0xD60, hw.proj[2]) = m[1][1];
-    LAYER_F(this, f32 *, 0xD64, hw.proj[3]) = m[1][3];
-    LAYER_F(this, f32 *, 0xD68, hw.proj[4]) = m[2][2];
-    LAYER_F(this, f32 *, 0xD6C, hw.proj[5]) = m[2][3];
+    orthographicProjection(m);
     layerLoadIdentity(this);
-    LAYER_F(this, f32 *, 0x1684, hw.fogNear) = 0.0f;
-    LAYER_F(this, f32 *, 0x1688, hw.fogFar) = 30000.0f;
-    if ((u8) LAYER_F(this, u8 *, 0x16A7, hw.fogEnable) != 0) {
-        if ((u8) LAYER_F(this, u8 *, 0x16A6, hw.fogRangeEnable) != 0) {
-            LAYER_F(this, s32 *, 0x170C, dirty[0].pe) = (s32) (LAYER_F(this, s32 *, 0x170C, dirty[0].pe) | 0x100);
-            LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) = (s32) (LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) | 0x100);
-        }
-        LAYER_F(this, s32 *, 0x170C, dirty[0].pe) = (s32) (LAYER_F(this, s32 *, 0x170C, dirty[0].pe) | 0x40);
-        LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x40);
-        LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) = (s32) (LAYER_F(this, s32 *, 0x17C4, dirty[1].pe) | 0x40);
-        LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x40);
-    }
-    LAYER_F(this, s32 *, 0x16AC, dirty[0].geom) = (s32) (LAYER_F(this, s32 *, 0x16AC, dirty[0].geom) | 0x20);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 1);
-    LAYER_F(this, s32 *, 0x1764, dirty[1].geom) = (s32) (LAYER_F(this, s32 *, 0x1764, dirty[1].geom) | 0x20);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 1);
-    LAYER_F(this, s32 *, 0x1998, unk1998) = 0x98;
+    projectionDepthRange(0.0f, 30000.0f);
+    primitiveType(0x98);
     ((GSgfxLayer*)(this))->beginSurface(4U);
     GXWGFifo.s16 = 0;
     GXWGFifo.s16 = 0;
