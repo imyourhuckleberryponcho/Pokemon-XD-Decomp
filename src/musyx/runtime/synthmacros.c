@@ -140,7 +140,11 @@ static u32 mcmdWait(SYNTH_VOICE* svoice, MSTEP* cstep) {
 }
 
 static u32 mcmdWaitMs(SYNTH_VOICE* svoice, MSTEP* cstep) {
+#ifdef __MWERKS__
   *((u8*)cstep->para + 6) = 1;
+#else
+  cstep->para[1] = (cstep->para[1] & ~0xFF00u) | 0x100u;
+#endif
   return mcmdWait(svoice, cstep);
 }
 

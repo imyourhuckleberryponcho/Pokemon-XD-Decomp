@@ -10,6 +10,10 @@
 #include <game/statusval.h>
 #include <game/fightseqscript.h>
 #include <game/pcjoutai.h>
+#include <game/pcgenrules.h>
+#ifndef __MWERKS__
+extern "C" { u32 (*PortXD_BattleExp)(FightOutPokemon* loser, void* winner, u32 exp, u16 giveExp, s32 metCount, s32 shareCount) = 0; }
+#endif
 
 #pragma optimize_for_size on
 #pragma pool_strings off
@@ -2045,6 +2049,11 @@ void WS_GET_EXP(void) {
                                     } else {
                                         msg = 0x4E24;
                                     }
+#ifndef __MWERKS__
+                                    if (PortXD_BattleExp != 0) {
+                                        exp = PortXD_BattleExp(target, fp, exp, giveExp, metCount, shareCount);
+                                    }
+#endif
                                     void* dc_PokemonGetPokemonPtr = fightPokemonGetPokemonPtr(fp);
                                     pokemon = dc_PokemonGetPokemonPtr;
                                     if ((u16)pokemonIsDarkPokemon(pokemon) == 1) {

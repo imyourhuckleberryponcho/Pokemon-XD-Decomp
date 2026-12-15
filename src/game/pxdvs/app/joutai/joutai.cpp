@@ -48,6 +48,8 @@ static void _joutaiInit(_JOUTAI* j);
 
 #ifndef __MWERKS__
 #include <game/pcjoutai.h>
+#include <game/pcgenrules.h>
+extern "C" { s32 (*PortXD_StatusTurns)(u16 joutaiId, s32 turns, void* owner) = 0; }
 #define PC_JOUTAI_OWNERS 32
 struct PcJoutaiExtra {
     void* key;
@@ -309,6 +311,11 @@ void joutaiWriteJoutaiDataId(void* base, u16 id, u16 target) {
         _JOUTAI* j = _joutaiGetTargetJoutaiPtrAsJoutaiDataId(base, id);
         if (j != 0) {
             j->writeJoutaiDataId(id, target);
+#ifndef __MWERKS__
+            if (PortXD_StatusTurns != 0) {
+                j->kaisuu = (u8)PortXD_StatusTurns(id, (s8)j->kaisuu, base);
+            }
+#endif
         }
     }
 }

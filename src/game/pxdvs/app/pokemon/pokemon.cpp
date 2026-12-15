@@ -90,6 +90,10 @@ struct EffortEntry {
 
 #include <game/menuwazastatus.h>
 #include "game/portxd_xg.h"
+#include <game/pcgenrules.h>
+#ifndef __MWERKS__
+extern "C" { u16 (*PortXD_HiddenPowerPower)(void* pokemon, u16 power) = 0; }
+#endif
 
 extern "C" {
 u16 figthOutPokemonGetPokemonDataId(FightOutPokemon*);
@@ -3325,7 +3329,15 @@ void pokemonWriteJoutaiDataId(Pokemon* pokemon, u16 joutaiDataId)
             pokemon->initCondition();
             pokemon->setCondition(joutaiDataId);
             if (joutaiDataId == 8) {
+#ifdef __MWERKS__
                 pokemon->setConditionTurn(kaisuuGetKaisuu(joutaiDataBiosGetKaisuuDataId(joutaiDataId)));
+#else
+                s32 turns = kaisuuGetKaisuu(joutaiDataBiosGetKaisuuDataId(joutaiDataId));
+                if (PortXD_StatusTurns != 0) {
+                    turns = PortXD_StatusTurns(joutaiDataId, turns, pokemon);
+                }
+                pokemon->setConditionTurn(turns);
+#endif
             }
             if (joutaiDataId == 4) {
                 pokemon->setConditionCount(joutaiDataBiosGetMaxCount(joutaiDataId) < count + 1 ? joutaiDataBiosGetMaxCount(joutaiDataId) : count + 1);
@@ -3502,6 +3514,11 @@ void pokemonGetMezamerupower(Pokemon* pokemon, u16* power, u16* zokusei)
     if (type >= 9) {
         type++;
     }
+#ifndef __MWERKS__
+    if (PortXD_HiddenPowerPower != 0) {
+        pow = PortXD_HiddenPowerPower(pokemon, pow);
+    }
+#endif
     if (power) {
         *power = pow;
     }

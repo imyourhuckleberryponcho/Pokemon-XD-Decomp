@@ -8,6 +8,10 @@
 #include "game/portxd_xg.h"
 #include "game/portxd_forms.h"
 #include <game/pcjoutai.h>
+#include <game/pcgenrules.h>
+#ifndef __MWERKS__
+extern "C" { s32 (*PortXD_ConfusionHitsSelf)(FightOutPokemon* p, s32 hits) = 0; }
+#endif
 #ifndef __MWERKS__
 struct Hero { public: static Hero* getHeroPtr(); u16 itemQuantity(u16); u8 getHeroStyle() const; void setBattleResumeFloorID(uint); void setBattleResumeFloorIndex(u8); u8 getFollowerID(); u32 getFollowerGrpID(); u32 getFollowerResID(); void setFollowerGrpID(u32); void setFollowerResID(u32); void setFollowerID(u8); };
 #define getHeroStyle__4HeroCFv(o, ...) ((u8)((const Hero*)(o))->getHeroStyle(__VA_ARGS__))
@@ -2580,7 +2584,15 @@ u8 fightSeqAttackPokemonJoutaiCheck(void) {
                     fightSeq_CallWazaSeq(WAZA_KonranEnd);
                 } else {
                     fightOutPokemonSetNowKaisuuJoutaiDataId(p, 9, now + 1);
+#ifdef __MWERKS__
                     if (XG(HSD_Rand() & 1, (u16)HSD_Rand() >= 0xAAAA)) {
+#else
+                    s32 acts = XG(HSD_Rand() & 1, (u16)HSD_Rand() >= 0xAAAA) != 0;
+                    if (PortXD_ConfusionHitsSelf != 0) {
+                        acts = PortXD_ConfusionHitsSelf(p, !acts) == 0;
+                    }
+                    if (acts) {
+#endif
                         ServerWork[5] = 0;
                         fightSeq_CallWazaSeq(WAZA_Konran);
                     } else {

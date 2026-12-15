@@ -23,7 +23,7 @@ version where hovering a square shows the file name and how much of it matches.
 | Game code matched | 87.9% |
 | Supporting SDK / runtime libraries | 100.0% |
 
-Last updated 2026-12-14.
+Last updated 2026-12-15.
 
 Every build is checked against the retail executable: the project only counts code that reproduces the
 original bytes exactly.
