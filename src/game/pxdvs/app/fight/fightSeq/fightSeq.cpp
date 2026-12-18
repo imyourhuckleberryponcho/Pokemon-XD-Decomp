@@ -11,6 +11,11 @@
 #include <game/pcgenrules.h>
 #ifndef __MWERKS__
 extern "C" { s32 (*PortXD_ConfusionHitsSelf)(FightOutPokemon* p, s32 hits) = 0; }
+extern "C" {
+s32 (*PortXD_DelayedHitDamage)(FightOutPokemon* user, FightOutPokemon* target, u16 wazaId, s32 stored) = 0;
+u8 (*PortXD_BurnHalves)(FightOutPokemon* attacker, u16 waza) = 0;
+s32 (*PortXD_SpreadDamage)(s32 damage, u8 range, s32 activeCount) = 0;
+}
 #endif
 #ifndef __MWERKS__
 struct Hero { public: static Hero* getHeroPtr(); u16 itemQuantity(u16); u8 getHeroStyle() const; void setBattleResumeFloorID(uint); void setBattleResumeFloorIndex(u8); u8 getFollowerID(); u32 getFollowerGrpID(); u32 getFollowerResID(); void setFollowerGrpID(u32); void setFollowerResID(u32); void setFollowerID(u8); };
@@ -2870,6 +2875,14 @@ static s32 _SideConditionCheck2SubMiraiyoti(void* arg, u16 id, void* userData) {
             waza = fightOutPokemon_GetFightWazaPtr(target);
             fightWazaBiosCopy(buf, waza);
             fightWazaCreate(waza, -1, wazaId, targetId, 0);
+#ifndef __MWERKS__
+            if (PortXD_DelayedHitDamage != 0) {
+                s32 d = PortXD_DelayedHitDamage(target, p, wazaId, damage);
+                if (d >= 0) {
+                    damage = d;
+                }
+            }
+#endif
             fightWaza_SetDamage(waza, damage);
             fightOutPokemon_SetKaigaraDamageValue(p, 0xFFFF);
             fightOutPokemonInitJoutaiDataId(p, 0x34);
@@ -4204,7 +4217,12 @@ s32 fightSeqWazaDamageCalcHikaePokemon(FightOutPokemon* attacker, FightPokemon* 
         }
         damage /= defValue;
         damage /= 50;
+#ifdef __MWERKS__
         if (fightOutPokemonIsJoutaiDataId(attacker, 6) == 1 && attackerTokusei != 0x3E) {
+#else
+        if (fightOutPokemonIsJoutaiDataId(attacker, 6) == 1 && attackerTokusei != 0x3E &&
+            (PortXD_BurnHalves == 0 || PortXD_BurnHalves(attacker, waza) != 0)) {
+#endif
             damage /= 2;
         }
         if (fightSideIsJoutaiDataId(attackSide, 0x48) == 1 && critical == 1) {
@@ -4215,7 +4233,11 @@ s32 fightSeqWazaDamageCalcHikaePokemon(FightOutPokemon* attacker, FightPokemon* 
             }
         }
         if (fightFloor_GetFightSideFightOutPokemonSideMax(0) >= 2 && (u8)range == 4 && activeCount >= 2) {
+#ifdef __MWERKS__
             damage /= 2;
+#else
+            damage = PortXD_SpreadDamage != 0 ? PortXD_SpreadDamage(damage, (u8)range, activeCount) : damage / 2;
+#endif
         }
         if (damage == 0) {
             damage = 1;
@@ -4252,7 +4274,11 @@ s32 fightSeqWazaDamageCalcHikaePokemon(FightOutPokemon* attacker, FightPokemon* 
             }
         }
         if (fightFloor_GetFightSideFightOutPokemonSideMax(0) >= 2 && (u8)range == 4 && activeCount >= 2) {
+#ifdef __MWERKS__
             damage /= 2;
+#else
+            damage = PortXD_SpreadDamage != 0 ? PortXD_SpreadDamage(damage, (u8)range, activeCount) : damage / 2;
+#endif
         }
         if ((u8)tenkou == 2) {
             switch (type) {
@@ -4492,7 +4518,12 @@ s32 fightSeqWazaDamageCalc(FightOutPokemon* attacker, FightOutPokemon* defender,
         }
         damage /= defValue;
         damage /= 50;
+#ifdef __MWERKS__
         if (fightOutPokemonIsJoutaiDataId(attacker, 6) == 1 && attackerTokusei != 0x3E) {
+#else
+        if (fightOutPokemonIsJoutaiDataId(attacker, 6) == 1 && attackerTokusei != 0x3E &&
+            (PortXD_BurnHalves == 0 || PortXD_BurnHalves(attacker, waza) != 0)) {
+#endif
             damage /= 2;
         }
         if (fightSideIsJoutaiDataId(attackSide, 0x48) == 1 && critical == 1) {
@@ -4503,7 +4534,11 @@ s32 fightSeqWazaDamageCalc(FightOutPokemon* attacker, FightOutPokemon* defender,
             }
         }
         if (fightFloor_GetFightSideFightOutPokemonSideMax(0) >= 2 && (u8)range == 4 && activeCount >= 2) {
+#ifdef __MWERKS__
             damage /= 2;
+#else
+            damage = PortXD_SpreadDamage != 0 ? PortXD_SpreadDamage(damage, (u8)range, activeCount) : damage / 2;
+#endif
         }
         if (damage == 0) {
             damage = 1;
@@ -4540,7 +4575,11 @@ s32 fightSeqWazaDamageCalc(FightOutPokemon* attacker, FightOutPokemon* defender,
             }
         }
         if (fightFloor_GetFightSideFightOutPokemonSideMax(0) >= 2 && (u8)range == 4 && activeCount >= 2) {
+#ifdef __MWERKS__
             damage /= 2;
+#else
+            damage = PortXD_SpreadDamage != 0 ? PortXD_SpreadDamage(damage, (u8)range, activeCount) : damage / 2;
+#endif
         }
         if ((u8)tenkou == 2) {
             switch (type) {

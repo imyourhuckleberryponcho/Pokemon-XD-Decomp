@@ -3,6 +3,10 @@
 #include <game/pcret.h>
 #include <dolphin/mtx.h>
 #include "game/gcdata.h"
+#include <game/pcwazafov.h>
+#ifndef __MWERKS__
+extern "C" { f32 PortXD_WazaFovLow = 0.6f; f32 PortXD_WazaFovHigh = 1.8f; }
+#endif
 
 class ModelSequence {
 public:
@@ -170,9 +174,9 @@ static inline void FovRange(wazaSequenceCameraParams* params, f32* lowFov, f32* 
     if (params->height > span) {
         span = params->height;
     }
-    f32 angle = atan2(0.6f * span, radius);
+    f32 angle = atan2(WAZA_FOV_LOW * span, radius);
     *lowFov = angle * 2.0f * (f32)(180.0 / 3.141592653589793);
-    angle = atan2(1.8f * span, radius);
+    angle = atan2(WAZA_FOV_HIGH * span, radius);
     *highFov = angle * 2.0f * (f32)(180.0 / 3.141592653589793);
     if (*lowFov < 15.0f) {
         *lowFov = 15.0f;
@@ -589,9 +593,9 @@ void _wazaSequenceCameraGetFOVRange(wazaSequenceCameraParams* params, f32* lowFo
     if (params->height > span) {
         span = params->height;
     }
-    f32 low = (f32)atan2(0.6f * span, radius);
+    f32 low = (f32)atan2(WAZA_FOV_LOW * span, radius);
     *lowFov = 57.29578f * (2.0f * low);
-    f32 high = (f32)atan2(1.8f * span, radius);
+    f32 high = (f32)atan2(WAZA_FOV_HIGH * span, radius);
     *highFov = 57.29578f * (2.0f * high);
     if (*lowFov < 15.0f) {
         *lowFov = 15.0f;

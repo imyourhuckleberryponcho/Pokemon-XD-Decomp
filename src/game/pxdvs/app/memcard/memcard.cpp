@@ -1,5 +1,8 @@
 #include <dolphin/types.h>
 #include <game/pcsave.h>
+#ifndef __MWERKS__
+extern "C" void GSlogWrite(const char*, ...);
+#endif
 #include <game/gcptr.h>
 #include <game/statusval.h>
 #ifndef M2C_MACROS_H
@@ -1027,12 +1030,17 @@ static void _memcardDuplicateSaveData_multi(void* data)
             break;
         case 15:
             if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
+#ifndef __MWERKS__
+                floorData = 0;
+                floorSize = 0;
+#endif
                 floorMakeSaveData(&floorData, &floorSize);
             }
             MEMCARD_SET_OFFSET(d, 0x74 / 2, off);
             base = MEMCARD_SECTION(data, off);
             {
                 void* floorSave = savedataGetStatus(0, 0x16);
+#ifdef __MWERKS__
                 if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
                     memcpy(floorSave, floorData, floorSize);
                     GSmemFree(floorData);
@@ -1042,6 +1050,29 @@ static void _memcardDuplicateSaveData_multi(void* data)
                 } else {
                     memset(base, 0, 0xC800);
                 }
+#else
+                bool roomTooBig = false;
+                if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
+                    if (floorData != 0 && floorSize <= 0xC800) {
+                        memcpy(floorSave, floorData, floorSize);
+                    } else {
+                        roomTooBig = true;
+                        if (floorData != 0) {
+                            GSlogWrite("[save] the room part of the save is too big (%u bytes, limit %u): saved without it\n",
+                                       (unsigned)floorSize, 0xC800u);
+                        }
+                        memset(floorSave, 0, 0xC800);
+                    }
+                    if (floorData != 0) {
+                        GSmemFree(floorData);
+                    }
+                }
+                if (!_memcard_anySaveOFF_Flag && !roomTooBig) {
+                    memcpy(base, floorSave, 0xC800);
+                } else {
+                    memset(base, 0, 0xC800);
+                }
+#endif
             }
             off += 0xC810;
             break;

@@ -10,7 +10,11 @@ struct Vec {
 
 #ifdef __MWERKS__
 struct HSD_JObj {
-    u8 unk0[0x1C];
+    void* object[2];
+    HSD_JObj* next;
+    HSD_JObj* parent;
+    HSD_JObj* child;
+    u8 unk14[0x8];
     Vec rotate;
     f32 rotateW;
     Vec scale;
@@ -37,16 +41,11 @@ struct HSD_JObj {
 };
 #endif
 
-struct GSmodelNull {
-    u8 unk0[0x10];
-    HSD_JObj* jobj;
-};
-
 struct _GSmodel {
     u32 flags;
     _GSmodel* next;
     void* set;
-    GSmodelNull* null;
+    HSD_JObj* null;
     void* blendJObj;
     void* blendDest;
     f32 position[3];
@@ -265,7 +264,7 @@ void GSmodelPushState(_GSmodel* model, GSmodelState* state) {
     state->texAnimRate = fn_800F2298(model);
     state->texAnimType = model->texAnimType;
     if (state->flags & 0x20000) {
-        HSD_JObj* jobj = model->null->jobj;
+        HSD_JObj* jobj = model->null->child;
         HSD_JObjGetTranslation(jobj, &state->nullTranslate);
         state->nullRotate.x = HSD_JObjGetRotationX(jobj);
         state->nullRotate.y = HSD_JObjGetRotationY(jobj);
