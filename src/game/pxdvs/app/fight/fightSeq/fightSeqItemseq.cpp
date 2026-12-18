@@ -232,21 +232,20 @@ void WS_ADD_POKE(void) {
 }
 
 u8 fightSeqItemSeq_AddPoke(Pokemon* pokemon, u8 ball, FIGHT_TRAINER* trainer, Hero* hero) {
-    Pokemon* caught;
     FightPokemon* fp;
-    u8 level;
-    u8 full;
+    Pokemon* caught;
+    u8 full = 0;
     u32 floorId;
-    u32 entryNum;
+    u16 entryNum;
     DarkPokemon* dark;
     DeckDarkPokemon* deck;
-    full = 0;
+
     floorId = fightFloor_GetEncountFloorId();
     deck = DeckDarkPokemon::getDeckDarkPokemonObj(pokemon_GetDarkpokemonDataId(pokemon));
     dark = darkPokemonGetDarkPokemon(pokemon_GetDarkpokemonDataId(pokemon));
     entryNum = fightFloor_GetFightTypeEntryPokemonNum(0);
 
-    if (fightFloor_GetFightKind(0) == 0xC) {
+    if ((u8)fightFloor_GetFightKind(0) == 0xC) {
         WildPokemonCatchFlag = 1;
         fightMsgctrlSetValue(0x16, (GCuptr)pokemon_GetNicknamePtr(pokemon));
         winMsgOpenField(0x4F85, 1, 1);
@@ -256,13 +255,16 @@ u8 fightSeqItemSeq_AddPoke(Pokemon* pokemon, u8 ball, FIGHT_TRAINER* trainer, He
     }
     if (pokemonIsDarkPokemon(pokemon) == 1) {
         u16 hp = pokemon_GetHp(pokemon);
-        u16 percent = (hp * 100) / pokemon_GetMaxHp(pokemon);
+        u8 level;
+        u16 maxHp = pokemon_GetMaxHp(pokemon);
+        u16 newHp = hp * 100 / maxHp;
+
         level = darkPokemonBiosGetLevel(pokemon_GetDarkpokemonDataId(pokemon));
         pokemon_SetLevel(pokemon, level);
-        s32 tmp1 = pokemonGetLevelToExp(pokemon, level);
-        pokemon_SetExp(pokemon, tmp1);
+        u32 exp = pokemonGetLevelToExp(pokemon, level);
+        pokemon_SetExp(pokemon, exp);
         pokemonResetBasisStatus(pokemon);
-        u16 newHp = (percent * pokemon_GetMaxHp(pokemon)) / 100;
+        newHp = newHp * pokemon_GetMaxHp(pokemon) / 100;
         if (newHp == 0 && hp != 0) {
             newHp = 1;
         }

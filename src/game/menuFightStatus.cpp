@@ -672,9 +672,20 @@ static inline void* _getMsgStr(u32 id) {
     return GSmsgGetGSchar(id);
 }
 
+#ifndef __MWERKS__
+extern "C" {
+u8 (*PortXD_ShadowLevelPlus)(Pokemon* pokemon) = 0;
+}
+#endif
+
 static s32 menuFightDrawDarkPanel(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite, Pokemon* pokemon, MENU_POKEMON_STATUS*) {
     s16 x;
 
+#ifndef __MWERKS__
+    if (pokemon != 0 && PortXD_ShadowLevelPlus != 0 && PortXD_ShadowLevelPlus(pokemon) == 0) {
+        return 0;
+    }
+#endif
     if (pokemon != 0 && pokemon->isDarkPokemon()) {
         msgctrlSetValue(0x37, (GCuptr)_getMsgStr(0x4443));
         x = GSmsgGetRect(0x4278) >> 16;

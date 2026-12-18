@@ -141,7 +141,7 @@ void GSmemInitSysdolAllocator(void) {
     _Sysdol48Allocator = GSmemCreatePool(5000, GC_SIZE(96, 48));
 #endif
     HSD_SetInitParameter(2, _memAllocCallback, _memFreeCallback, _memGetRemainCallback, _memClearCallback,
-                         _memCheckOwnCallback, 0);
+                         _memCheckOwnCallback, (void*)0);
 }
 
 }

@@ -158,6 +158,9 @@ s32 floorEventChangeTresure(u32 index, u16 val, u8 byte) {
     return 0;
 }
 
+#ifndef __MWERKS__
+extern "C" { s32 (*PortXD_TresureTypeExtra)(u8 type, u32 item, s32 count) = 0; }
+#endif
 s32 floorEventGetTresureEx(u8 type, u32 item, s32 count, u8 playFanfare) {
     s32 result;
     u32 message = 0;
@@ -176,6 +179,15 @@ s32 floorEventGetTresureEx(u8 type, u32 item, s32 count, u8 playFanfare) {
         floorCreateThread(0x80, 0, 1, (void*)_floorEventPlayMEThread);
     }
 
+#ifndef __MWERKS__
+    if (type != 1 && type != 2 && type != 4 && PortXD_TresureTypeExtra != 0) {
+        s32 extra = PortXD_TresureTypeExtra(type, item, count);
+        if (extra != -1) {
+            _floorEventWaitME();
+            return extra;
+        }
+    }
+#endif
     switch (type) {
     case 2:
         msgctrlSetValue(0x4B, item);
@@ -246,6 +258,15 @@ s32 floorEventGetTresure(u8 type, u32 item, s32 count) {
     _playMEParam.busy = 1;
     floorCreateThread(0x80, 0, 1, (void*)_floorEventPlayMEThread);
 
+#ifndef __MWERKS__
+    if (type != 1 && type != 2 && type != 4 && PortXD_TresureTypeExtra != 0) {
+        s32 extra = PortXD_TresureTypeExtra(type, item, count);
+        if (extra != -1) {
+            _floorEventWaitME();
+            return extra;
+        }
+    }
+#endif
     switch (type) {
     case 2:
         msgctrlSetValue(0x4B, item);

@@ -57,6 +57,9 @@ FORCEACTIVE
     menuOrreMain
     menuOrreInit
     preReliveInit
+    menuPokemonChangeExit
+    menuPokemonChangeMain
+    menuPokemonChangeInit
     // relglobal.c: unnamed .sbss used only by REL modules
     relglobal_unk48
     relglobal_unk270

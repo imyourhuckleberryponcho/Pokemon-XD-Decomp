@@ -852,7 +852,7 @@ config.libs = [
             Object(NonMatching, "game/menuBingo.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuItemBT.c"),
             Object(MatchingFor("GXXE01"), "game/menuReliveHallTutorial.cpp"),
-            Object(NonMatching, "game/menuPokemonChange.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(MatchingFor("GXXE01"), "game/menuPokemonChange.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuWorldMapMoveDemo.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuWorldMapModel.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuItem.c"),

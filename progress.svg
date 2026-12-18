@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="950" height="533" viewBox="0 0 950 533" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <rect width="100%" height="100%" fill="#0d1117"/>
-<text x="8" y="24" font-size="17" font-weight="600" fill="#e6edf3">Pokémon XD decompilation — 89.5% of code matched, 62.8% linked</text>
+<text x="8" y="24" font-size="17" font-weight="600" fill="#e6edf3">Pokémon XD decompilation — 89.7% of code matched, 63.5% linked</text>
 <rect x="8" y="38" width="12" height="12" fill="#00c600" stroke="#000" stroke-width="0.5"/>
 <text x="24" y="48.5" font-size="12" fill="#9da7b3">fully matched</text>
 <rect x="137" y="38" width="12" height="12" fill="#0073ac" stroke="#000" stroke-width="0.5"/>
@@ -206,7 +206,7 @@
 <radialGradient id="u194" gradientUnits="userSpaceOnUse" cx="357.20" cy="474.45" r="0.98" fr="0.20"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u195" gradientUnits="userSpaceOnUse" cx="380.51" cy="44.59" r="49.94" fr="9.99"><stop offset="0" stop-color="#0074ad"/><stop offset="1" stop-color="#00314a"/></radialGradient>
 <radialGradient id="u196" gradientUnits="userSpaceOnUse" cx="428.62" cy="22.80" r="34.30" fr="6.86"><stop offset="0" stop-color="#0075b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
-<radialGradient id="u197" gradientUnits="userSpaceOnUse" cx="428.62" cy="67.39" r="33.64" fr="6.73"><stop offset="0" stop-color="#0075b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u197" gradientUnits="userSpaceOnUse" cx="428.62" cy="67.39" r="33.64" fr="6.73"><stop offset="0" stop-color="#0076b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
 <radialGradient id="u198" gradientUnits="userSpaceOnUse" cx="469.04" cy="14.96" r="21.04" fr="4.21"><stop offset="0" stop-color="#0075b0"/><stop offset="1" stop-color="#00324b"/></radialGradient>
 <radialGradient id="u199" gradientUnits="userSpaceOnUse" cx="496.57" cy="14.96" r="19.65" fr="3.93"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u200" gradientUnits="userSpaceOnUse" cx="520.62" cy="14.96" r="18.76" fr="3.75"><stop offset="0" stop-color="#0076b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
@@ -369,7 +369,7 @@
 <radialGradient id="u357" gradientUnits="userSpaceOnUse" cx="790.11" cy="171.96" r="49.16" fr="9.83"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u358" gradientUnits="userSpaceOnUse" cx="559.06" cy="252.17" r="48.55" fr="9.71"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
 <radialGradient id="u359" gradientUnits="userSpaceOnUse" cx="559.06" cy="332.36" r="48.27" fr="9.65"><stop offset="0" stop-color="#0075b0"/><stop offset="1" stop-color="#00324b"/></radialGradient>
-<radialGradient id="u360" gradientUnits="userSpaceOnUse" cx="559.06" cy="398.05" r="37.41" fr="7.48"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u360" gradientUnits="userSpaceOnUse" cx="559.06" cy="398.05" r="37.41" fr="7.48"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u361" gradientUnits="userSpaceOnUse" cx="559.06" cy="449.41" r="37.30" fr="7.46"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u362" gradientUnits="userSpaceOnUse" cx="612.59" cy="237.81" r="36.99" fr="7.40"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u363" gradientUnits="userSpaceOnUse" cx="664.67" cy="237.81" r="36.46" fr="7.29"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
@@ -875,7 +875,7 @@
 <rect x="356.39" y="473.90" width="1.62" height="1.10" fill="url(#u194)"><title>game/pxdvs/app/effectEditor/effectEditor: 100.0% (12 bytes), linked</title></rect>
 <rect x="358.01" y="0.00" width="44.99" height="89.18" fill="url(#u195)"><title>game/pxdvs/GSAPI/GSgfxM/gamecube: 96.2% (27052 bytes)</title></rect>
 <rect x="403.00" y="0.00" width="51.25" height="45.60" fill="url(#u196)"><title>game/pxdvs/GSAPI/GSgfxM/layerState: 99.2% (15756 bytes)</title></rect>
-<rect x="403.00" y="45.60" width="51.25" height="43.58" fill="url(#u197)"><title>game/pxdvs/GSAPI/GSgfxM/layer: 99.2% (15060 bytes)</title></rect>
+<rect x="403.00" y="45.60" width="51.25" height="43.58" fill="url(#u197)"><title>game/pxdvs/GSAPI/GSgfxM/layer: 99.4% (15060 bytes)</title></rect>
 <rect x="454.25" y="0.00" width="29.58" height="29.92" fill="url(#u198)"><title>game/pxdvs/GSAPI/GSgfxM/video: 98.7% (5968 bytes)</title></rect>
 <rect x="483.83" y="0.00" width="25.48" height="29.92" fill="url(#u199)"><title>game/pxdvs/GSAPI/GSgfxM/layerFunc: 100.0% (5140 bytes), linked</title></rect>
 <rect x="509.30" y="0.00" width="22.62" height="29.92" fill="url(#u200)"><title>game/pxdvs/GSAPI/GSgfxM/layerEffect: 99.5% (4564 bytes)</title></rect>
@@ -1038,7 +1038,7 @@
 <rect x="761.47" y="132.01" width="57.29" height="79.90" fill="url(#u357)"><title>game/menuCB_Sub1: 100.0% (30864 bytes), linked</title></rect>
 <rect x="531.93" y="211.91" width="54.26" height="80.52" fill="url(#u358)"><title>game/menuFight: 99.9% (29460 bytes)</title></rect>
 <rect x="531.93" y="292.43" width="54.26" height="79.85" fill="url(#u359)"><title>game/menuReliveHall: 98.5% (29216 bytes)</title></rect>
-<rect x="531.93" y="372.29" width="54.26" height="51.53" fill="url(#u360)"><title>game/menuPokemonChange: 99.8% (18852 bytes)</title></rect>
+<rect x="531.93" y="372.29" width="54.26" height="51.53" fill="url(#u360)"><title>game/menuPokemonChange: 100.0% (18852 bytes), linked</title></rect>
 <rect x="531.93" y="423.81" width="54.26" height="51.19" fill="url(#u361)"><title>game/agbCommunication: 100.0% (18728 bytes), linked</title></rect>
 <rect x="586.19" y="211.91" width="52.81" height="51.80" fill="url(#u362)"><title>game/menuPocket: 100.0% (18444 bytes), linked</title></rect>
 <rect x="639.00" y="211.91" width="51.33" height="51.80" fill="url(#u363)"><title>game/menuPokemonStatus: 100.0% (17928 bytes)</title></rect>

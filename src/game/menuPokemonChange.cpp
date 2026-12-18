@@ -177,8 +177,8 @@ u16 pokemonGetSoubiItemDataId(Pokemon*);
 GCuptr heroBiosGetNamePtr(Hero*);
 void menuCBMessageCenterDisp(tagWINDOW_WORK*, tagSPRITE_WORK*, u32);
 u32 itemDataBiosGetName(void*);
-StatusU32 wazaGetStatus(GCsptr, s32, s32, s32);
-s32 pokemonBiosGetPokemonWazaDataId(Pokemon*, PCARG(u16, u32));
+StatusU32 wazaGetStatus(GCsptr, PCARG(u16, u32), PCARG(u16, u32), u32);
+PCRET(u16) pokemonBiosGetPokemonWazaDataId(Pokemon*, PCARG(u16, u32));
 u8 pokemonWazaCheckValid(Pokemon*, u16);
 u32 pokemonDataBiosGetName(void*);
 s32 pokecoloGetCountryCode();
@@ -308,6 +308,10 @@ void menuPtWindowWorkDraw(s32);
 s32 menuPtSpriteWorkGetIndexFromId(tagWINDOW_WORK*, tagSPRITE_WORK*, u32);
 extern "C" void menuPokemonStatusOpenFromPokemonChange(Pokemon*, Pokemon* (*)(Pokemon*, MENU_POKEMON_CB_TYPE, GCsptr), GCsptr);
 
+inline unsigned long randomRange(unsigned long limit) {
+    return ((HSD_Rand() << 16) | HSD_Rand()) % limit;
+}
+
 namespace {
 
 enum enumPlayerIndex { PLAYER_1 = 0, PLAYER_2 = 1 };
@@ -411,6 +415,29 @@ public:
         }
     }
 
+    inline Hero* getHero(enumPlayerIndex player)
+    {
+        if (player == PLAYER_1)
+            return m_hero0;
+        else
+            return (Hero*)m_hero1;
+    }
+    inline s32 getHeroPokemonIndex(s32 index)
+    {
+        if (index >= getQuantityHeroPokemon(PLAYER_1))
+            index -= getQuantityHeroPokemon(PLAYER_1);
+        return index;
+    }
+    inline f32 calcAnimationTimeRate0to1(f32 seconds)
+    {
+        u32 periodFrames = seconds * GSgfxVideoGetVsyncRate();
+        u32 frame = m_time % periodFrames;
+        return (f32)frame / periodFrames;
+    }
+    inline f32 calcAnimationTimeRate0to1to0(f32 seconds)
+    {
+        return sin(3.14159265358979323846f * calcAnimationTimeRate0to1(seconds));
+    }
     s32 getSelHeroIndex(enumPlayerIndex p)
     {
         s32 index = m_sel[p];
@@ -1264,64 +1291,54 @@ namespace {
 
 void CMenuPokemonChange::selectItemHookPrime(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite, u32 itemId)
 {
-    bool visible;
-    s32 waza;
-    u16 item;
-    Pokemon *target;
-    MENU_MODEL* model;
-    s32 player = windowGetParam(window, 0);
-    u32 color;
-    Hero* hero = (player == 0) ? m_hero0 : (Hero*)m_hero1;
-    s32 rf_t = m_sel[player];
-    Pokemon* pokemon = (Pokemon*)getPokemonByIndex(rf_t);
-    u8 pulse;
-    u32 msg;
-    s32 index;
-    u8 windowAlpha = window->alpha;
-    sprite->rgba.a = windowAlpha;
-    color = (windowAlpha & 0xFF) | 0xFFFFFF00;
-    if (m_state.current == 13 || m_state.current == 8) {
-        pulse = 0xFF;
+    long playerValue = windowGetParam(window, 0x0);
+    enumPlayerIndex player = static_cast<enumPlayerIndex>(playerValue);
+    Hero* hero = getHero(player);
+    Pokemon* selectedPokemon = getPokemonByIndex(m_sel[player]);
+    u8 alpha = window->alpha;
+    sprite->rgba.a = alpha;
+    unsigned long textColor = 0xFFFFFF00 | (alpha & 0xFF);
+    const unsigned long opaqueAlpha = 0xff;
+    const unsigned long minCursorAlpha = 50;
+    u8 cursorAlpha;
+    if (m_state.current == 0xd || m_state.current == 0x8) {
+        cursorAlpha = opaqueAlpha;
     } else {
-        f32 scale = 1.0f;
-        u32 rate = GC_F2U32(scale * GSgfxVideoGetVsyncRate());
-        u32 phase = m_time % rate;
-        f32 wave = (f32)sin(3.1415927f * ((f32)phase / (f32)rate));
-        u32 value = GC_F2U32(205.0f * wave + 50.0f);
-        pulse = (u8)(sprite->rgba.a * value / 255);
+        unsigned long pulseAlpha = minCursorAlpha + (opaqueAlpha - minCursorAlpha) * calcAnimationTimeRate0to1to0(1.0f);
+        cursorAlpha = (sprite->rgba.a * pulseAlpha) / opaqueAlpha;
     }
     switch (itemId) {
-    case 0x5F3:
-    case 0x5F4:
-    case 0x5F5:
-    case 0x5F6:
-    case 0x5F7:
-    case 0x5F8: {
-        s32 index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x5F3);
-        Pokemon* target = hero->getPokemon(index);
-        if (_isPokemonValid(target, (enumPlayerIndex)player)) {
-            menuFaceDisp(window, sprite, target);
-            winSpriteSetDisp(sprite, 1);
+    case 0x5f3:
+    case 0x5f4:
+    case 0x5f5:
+    case 0x5f6:
+    case 0x5f7:
+    case 0x5f8: {
+        long slot = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x5f3);
+        Pokemon* pokemon = hero->getPokemon(slot);
+        if (_isPokemonValid(pokemon, player)) {
+            menuFaceDisp(window, sprite, pokemon);
+            winSpriteSetDisp(sprite, true);
         } else {
-            winSpriteSetDisp(sprite, 0);
+            winSpriteSetDisp(sprite, false);
         }
         break;
     }
-    case 0x5F9:
-    case 0x5FA:
-    case 0x5FB:
-    case 0x5FC:
-    case 0x5FD:
-    case 0x5FE: {
-        s32 index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x5F9);
-        Pokemon* target = hero->getPokemon(index);
-        switch (_getPokemonState(target, (enumPlayerIndex)player)) {
-        case 0:
-        case 4:
-        case 7:
+    case 0x5f9:
+    case 0x5fa:
+    case 0x5fb:
+    case 0x5fc:
+    case 0x5fd:
+    case 0x5fe: {
+        long slot = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x5f9);
+        Pokemon* pokemon = hero->getPokemon(slot);
+        switch (_getPokemonState(pokemon, player)) {
+        case 0x0:
+        case 0x4:
+        case 0x7:
             sprite->color = 0xFFFFFFFF;
             break;
-        case 3:
+        case 0x3:
             sprite->color = 0xB473C8FF;
             break;
         default:
@@ -1330,52 +1347,50 @@ void CMenuPokemonChange::selectItemHookPrime(tagWINDOW_WORK* window, tagSPRITE_W
         }
         break;
     }
-    case 0x5FF:
+    case 0x5ff:
     case 0x600:
     case 0x601:
     case 0x602:
     case 0x603:
     case 0x604: {
-        s32 index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x5FF);
-        target = hero->getPokemon(index);
-        item = 0;
-        if (_isPokemonValid(target, (enumPlayerIndex)player)) {
-            item = pokemonBiosGetItemDataId(target);
-        }
+        long slot = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x5ff);
+        Pokemon* pokemon = hero->getPokemon(slot);
+        u16 heldItem = 0x0;
+        if (_isPokemonValid(pokemon, player))
+            heldItem = pokemonBiosGetItemDataId(pokemon);
         sprite->color = 0xFFFFFFFF;
-        if (item != 0 && !_isPokemonItemExchangeOk(target, (enumPlayerIndex)player)) {
+        if (heldItem != 0x0 && !_isPokemonItemExchangeOk(pokemon, player))
             sprite->color = 0xFF0000FF;
-        }
-        winSpriteSetDisp(sprite, item != 0);
+        winSpriteSetDisp(sprite, heldItem != 0x0);
         break;
     }
-    case 0x60F:
+    case 0x60f:
     case 0x610:
     case 0x611:
     case 0x612:
     case 0x613:
     case 0x614: {
-        s32 index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x60F);
-        target = hero->getPokemon(index);
-        msg = 0;
-        s32 state = _getPokemonState(target, (enumPlayerIndex)player);
-        if (state >= 3 || state < 0) {
-            u8 sex = menuSubGetPokemonSexForFightDisp(target);
-            switch (fn_80098B44(sex, target)) {
-            case 0:
-                msg = 0x9C5;
-                break;
-            case 1:
-                msg = 0x9C6;
-                break;
+        long slot = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x60f);
+        Pokemon* pokemon = hero->getPokemon(slot);
+        unsigned long message = 0x0;
+        switch (_getPokemonState(pokemon, player)) {
+        case 0x0:
+        case 0x1:
+        case 0x2:
+            break;
+        default:
+            switch (fn_80098B44(menuSubGetPokemonSexForFightDisp(pokemon), pokemon)) {
+            case 0x0: message = 0x9c5; break;
+            case 0x1: message = 0x9c6; break;
             }
+            break;
         }
-        if (msg != 0) {
-            msgctrlSetValue(0x37, GSmsgGetGSchar(msg));
-            GSmsgPrint2(window->msgHandle, 0, 0, color, 0x4276);
-            winSpriteSetDisp(sprite, 1);
+        if (message) {
+            msgctrlSetValue(0x37, (unsigned long)GSmsgGetGSchar(message));
+            GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x4276);
+            winSpriteSetDisp(sprite, true);
         } else {
-            winSpriteSetDisp(sprite, 0);
+            winSpriteSetDisp(sprite, false);
         }
         break;
     }
@@ -1384,42 +1399,41 @@ void CMenuPokemonChange::selectItemHookPrime(tagWINDOW_WORK* window, tagSPRITE_W
     case 0x617:
     case 0x618:
     case 0x619:
-    case 0x61A: {
-        s32 index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x615);
-        Pokemon* target;
-        u32 msg;
-        target = hero->getPokemon(index);
-        msg = 0x4277;
-        switch (_getPokemonState(target, (enumPlayerIndex)player)) {
-        case 1:
-            msgctrlSetValue(0x37, GSmsgGetGSchar(0x56C));
+    case 0x61a: {
+        long slot = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x615);
+        Pokemon* pokemon = hero->getPokemon(slot);
+        unsigned long message = 0x4277;
+        switch (_getPokemonState(pokemon, player)) {
+        case 0x1:
+            msgctrlSetValue(0x37, (unsigned long)GSmsgGetGSchar(0x56c));
             break;
-        case 2:
-            msgctrlSetValue(0x37, GSmsgGetGSchar(0x56B));
+        case 0x2:
+            msgctrlSetValue(0x37, (unsigned long)GSmsgGetGSchar(0x56b));
             break;
-        case 0:
-            msg = 0;
+        case 0x0:
+            message = 0x0;
             break;
         default:
-            GCsptr tmp1 = (GCuptr)pokemonBiosGetNicknamePtr(target);
-            msgctrlSetValue(0x37, tmp1);
+            {
+                char* nickname = pokemonBiosGetNicknamePtr(pokemon);
+                msgctrlSetValue(0x37, (unsigned long)nickname);
+            }
             break;
         }
-        if (msg != 0) {
-            u32 rect = GSmsgGetRect(msg);
-            s16 rectW = rect >> 16;
-            s16 x = sprite->w / 2 - rectW / 2;
-            GSmsgPrint2(window->msgHandle, x - 1, 0, color, 0x4277);
-            winSpriteSetDisp(sprite, 1);
+        if (message) {
+            short width = GSmsgGetRect(message) >> 16;
+            short x = sprite->w / 2 - width / 2;
+            GSmsgPrint2(window->msgHandle, x - 1, 0, textColor, 0x4277);
+            winSpriteSetDisp(sprite, true);
         } else {
-            winSpriteSetDisp(sprite, 0);
+            winSpriteSetDisp(sprite, false);
         }
         break;
     }
-    case 0x61B: {
-        GCsptr tmp1 = (GCuptr)heroBiosGetNamePtr(hero);
-        msgctrlSetValue(0x37, tmp1);
-        GSmsgPrint2(window->msgHandle, 0, 0, color, 0x4277);
+    case 0x61b: {
+        GCuptr name = heroBiosGetNamePtr(hero);
+        msgctrlSetValue(0x37, (unsigned long)name);
+        GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x4277);
         break;
     }
     case 0x605:
@@ -1427,151 +1441,142 @@ void CMenuPokemonChange::selectItemHookPrime(tagWINDOW_WORK* window, tagSPRITE_W
     case 0x607:
     case 0x608:
     case 0x609:
-    case 0x60A:
-    case 0x60B:
-    case 0x60C:
+    case 0x60a:
+    case 0x60b:
+    case 0x60c:
         winSpriteSetDisp(sprite, m_player == player);
         break;
-    case 0x8B9:
-    case 0x8BA:
-    case 0x8BB:
-    case 0x8BC:
-    case 0x8BD:
-    case 0x8BE: {
-        s32 selected = getSelHeroIndex((enumPlayerIndex)player);
-        s32 index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x8B9);
+    case 0x8b9:
+    case 0x8ba:
+    case 0x8bb:
+    case 0x8bc:
+    case 0x8bd:
+    case 0x8be: {
+        long slot = getHeroPokemonIndex(m_sel[playerValue]);
+        long index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x8b9);
         bool visible = false;
-        if (selected == index) {
-            s32 state = m_state.current;
-            if (player == 0) {
-                visible = (state >= 0xC && state <= 0x10);
-            } else if (player == 1) {
-                visible = (state == 0x10);
-            }
+        if (slot == index) {
+            long state = m_state.current;
+            if (player == PLAYER_1)
+                visible = state >= 0xc && state <= 0x10;
+            else if (player == PLAYER_2)
+                visible = state == 0x10;
         }
         winSpriteSetDisp(sprite, visible);
         break;
     }
-    case 0x8CE:
-    case 0x8CF:
-    case 0x8D0:
-    case 0x8D1:
-    case 0x8D2:
-    case 0x8D3: {
-        s32 value = windowGetValue(0xD6);
-        index = value;
-        if (value >= getQuantityHeroPokemon(PLAYER_1)) {
-            index -= getQuantityHeroPokemon(PLAYER_1);
-        }
-        s32 who;
-        if (value >= getQuantityHeroPokemon(PLAYER_1)) {
-            who = 1;
-        } else {
-            who = 0;
-        }
-        s32 spriteIndex = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x8CE);
-        visible = false;
-        if (spriteIndex == index && who == player && m_state.current != 0x10
-            && spriteIndex < getQuantityHeroPokemon((enumPlayerIndex)who)) {
-            visible = true;
-        }
-        winSpriteSetDisp(sprite, visible);
-        sprite->rgba.a = pulse;
+    case 0x8ce:
+    case 0x8cf:
+    case 0x8d0:
+    case 0x8d1:
+    case 0x8d2:
+    case 0x8d3: {
+        long cursor = windowGetValue(0xd6);
+        long cursorSlot = cursor;
+        if (cursor >= getQuantityHeroPokemon(PLAYER_1))
+            cursorSlot -= getQuantityHeroPokemon(PLAYER_1);
+        enumPlayerIndex cursorPlayer;
+        if (cursor >= getQuantityHeroPokemon(PLAYER_1))
+            cursorPlayer = PLAYER_2;
+        else
+            cursorPlayer = PLAYER_1;
+        long index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x8ce);
+        bool drawCursor = index == cursorSlot && cursorPlayer == player
+                          && m_state.current != 0x10
+                          && index < getQuantityHeroPokemon(cursorPlayer);
+        winSpriteSetDisp(sprite, drawCursor);
+        sprite->rgba.a = cursorAlpha;
         break;
     }
     case 0x620:
         winSpriteSetDisp(sprite, m_flagC50);
-        if (m_flagC50) {
-            menuCBMessageCenterDisp(window, sprite, 0xC4AC);
-        }
+        if (m_flagC50)
+            menuCBMessageCenterDisp(window, sprite, 0xc4ac);
         break;
-    case 0x61F:
+    case 0x61f:
         winSpriteSetDisp(sprite, m_flagC50);
         break;
-    case 0x8D4: {
-        s32 value = windowGetValue(0xD6);
-        s32 count2 = getQuantityHeroPokemon(PLAYER_2);
-        winSpriteSetDisp(sprite, value == (s32)(getQuantityHeroPokemon(PLAYER_1)) + count2);
-        sprite->rgba.a = pulse;
+    case 0x8d4: {
+        long cursor = windowGetValue(0xd6);
+        winSpriteSetDisp(sprite, cursor == getQuantityHeroPokemon(PLAYER_1) + getQuantityHeroPokemon(PLAYER_2));
+        sprite->rgba.a = cursorAlpha;
         break;
     }
-
-    case 0x8BF:
+    case 0x8bf:
         winSpriteSetDisp(sprite, windowGetValue(window->menuId) == 0);
         break;
-    case 0x8C0:
+    case 0x8c0:
         winSpriteSetDisp(sprite, windowGetValue(window->menuId) == 1);
         break;
-    case 0x8C5:
+    case 0x8c5:
         winSpriteSetDisp(sprite, windowGetValue(window->menuId) == 0);
         break;
-    case 0x8C6:
+    case 0x8c6:
         winSpriteSetDisp(sprite, windowGetValue(window->menuId) == 1);
         break;
-    case 0x8C7:
+    case 0x8c7:
         winSpriteSetDisp(sprite, windowGetValue(window->menuId) == 2);
         break;
-    case 0x63D:
-        if (window->alpha == 0xFF) {
-            model = &m_model[player];
+    case 0x63d:
+        if (window->alpha == opaqueAlpha) {
+            MENU_MODEL* model = &m_model[player];
             menuModelAdjustCamera(model);
             menuModelSetSize(model, window->offset + sprite->x, sprite->y, sprite->w, sprite->h);
-            menuModelSetZoom(model, pokemonBiosGetPokemonDataId(pokemon) == 0x18E ? 0.4f : 0.65f);
+            float zoom;
+            if (pokemonBiosGetPokemonDataId(selectedPokemon) == 0x18e)
+                zoom = 0.4f;
+            else
+                zoom = 0.65f;
+            menuModelSetZoom(model, zoom);
             menuModelRender(model);
         }
         break;
     case 0x640:
-        selectItemHookPrime(window, sprite, 0x61B);
+        selectItemHookPrime(window, sprite, 0x61b);
         break;
     case 0x642:
-        msgctrlSetValue(0x34, pokemon->getLevel());
-        GSmsgPrint2(window->msgHandle, 0, 0, color, 0x426F);
+        msgctrlSetValue(0x34, selectedPokemon->getLevel());
+        GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x426f);
         break;
-    case 0x7B3:
-        msgctrlSetValue(0x37, (GCuptr)pokemon->getNicknamePtr());
-        switch (PORT_COUNTRY_DISP()) {
-        case 0:
-            GSmsgPrint2(window->msgHandle, 0, 0, color, 0x4276);
+    case 0x7b3:
+        msgctrlSetValue(0x37, (unsigned long)selectedPokemon->getNicknamePtr());
+        switch (pokecoloGetCountryCode()) {
+        case 0x0:
+            GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x4276);
             break;
-        case 1:
-        case 2:
-            GSmsgPrint2(window->msgHandle, 0, 0, color, 0x4277);
+        case 0x1:
+        case 0x2:
+            GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x4277);
             break;
         }
         break;
-    case 0x7B4: {
-        u32 msg;
-        u8 sex = menuSubGetPokemonSexForFightDisp(pokemon);
-        switch (fn_80098B44(sex, pokemon)) {
-        case 0:
-            msg = 0x9C5;
-            break;
-        case 1:
-            msg = 0x9C6;
-            break;
-        case 2:
-        default:
-            msg = 0;
-            break;
+    case 0x7b4: {
+        unsigned long message;
+        switch (fn_80098B44(menuSubGetPokemonSexForFightDisp(selectedPokemon), selectedPokemon)) {
+        case 0x0: message = 0x9c5; break;
+        case 0x1: message = 0x9c6; break;
+        case 0x2:
+        default: message = 0x0; break;
         }
-        if (msg != 0) {
-            msgctrlSetValue(0x37, GSmsgGetGSchar(msg));
-            GSmsgPrint2(window->msgHandle, 0, 0, color, 0x4276);
-            winSpriteSetDisp(sprite, 1);
+        if (message) {
+            msgctrlSetValue(0x37, (unsigned long)GSmsgGetGSchar(message));
+            GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x4276);
+            winSpriteSetDisp(sprite, true);
         } else {
-            winSpriteSetDisp(sprite, 0);
+            winSpriteSetDisp(sprite, false);
         }
         break;
     }
     case 0x643:
-        msgctrlSetValue(0x37, GSmsgGetGSchar(pokemonDataBiosGetName(pokemon->getPokemonDataPtr())));
-        switch (PORT_COUNTRY_DISP()) {
-        case 0:
-            GSmsgPrint2(window->msgHandle, 0, 0, color, 0x4276);
+        msgctrlSetValue(0x37,
+                        (unsigned long)GSmsgGetGSchar(pokemonDataBiosGetName(selectedPokemon->getPokemonDataPtr())));
+        switch (pokecoloGetCountryCode()) {
+        case 0x0:
+            GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x4276);
             break;
-        case 1:
-        case 2:
-            GSmsgPrint2(window->msgHandle, 0, 0, color, 0x4277);
+        case 0x1:
+        case 0x2:
+            GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x4277);
             break;
         }
         break;
@@ -1579,57 +1584,56 @@ void CMenuPokemonChange::selectItemHookPrime(tagWINDOW_WORK* window, tagSPRITE_W
     case 0x646:
     case 0x647:
     case 0x648: {
-        s32 index = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x645);
-        waza = pokemonBiosGetPokemonWazaDataId(pokemon, (u16)index);
-        if (pokemonWazaCheckValid(pokemon, (u16)index)) {
-            u32 name = wazaGetStatus(0, waza, 1, 0);
-            if (name != 0) {
-                msgctrlSetValue(0x37, GSmsgGetGSchar(name));
-                GSmsgPrintRect(window->msgHandle, 0, 0, sprite->w, sprite->h, color, 0x4277);
-                winSpriteSetDisp(sprite, 1);
+        long slot = menuPtSpriteWorkGetIndexFromId(window, sprite, 0x645);
+        u16 move = pokemonBiosGetPokemonWazaDataId(selectedPokemon, slot);
+        if (pokemonWazaCheckValid(selectedPokemon, slot)) {
+            unsigned long message = wazaGetStatus(0, move, 0x1, 0);
+            if (message) {
+                msgctrlSetValue(0x37, (unsigned long)GSmsgGetGSchar(message));
+                GSmsgPrintRect(window->msgHandle, 0, 0, sprite->w, sprite->h, textColor, 0x4277);
+                winSpriteSetDisp(sprite, true);
             } else {
-                winSpriteSetDisp(sprite, 0);
+                winSpriteSetDisp(sprite, false);
             }
         } else {
-            winSpriteSetDisp(sprite, 0);
+            winSpriteSetDisp(sprite, false);
         }
         break;
     }
-    case 0x649:
-        break;
-    case 0x64A: {
-        u16 item = pokemonGetSoubiItemDataId(pokemon);
-        if (item != 0) {
-            msgctrlSetValue(0x37, GSmsgGetGSchar(itemDataBiosGetName(itemDataBiosGetPtr(item))));
-            GSmsgPrint2(window->msgHandle, 0, 0, color, 0x4277);
-            winSpriteSetDisp(sprite, 1);
+    case 0x64a: {
+        u16 heldItem = pokemonGetSoubiItemDataId(selectedPokemon);
+        if (heldItem != 0x0) {
+            msgctrlSetValue(0x37,
+                            (unsigned long)GSmsgGetGSchar(itemDataBiosGetName(itemDataBiosGetPtr(heldItem))));
+            GSmsgPrint2(window->msgHandle, 0, 0, textColor, 0x4277);
+            winSpriteSetDisp(sprite, true);
         } else {
-            winSpriteSetDisp(sprite, 0);
+            winSpriteSetDisp(sprite, false);
         }
         break;
     }
-    case 0x64B:
-        sprite->msg = 0xC495;
-        winSpriteSetDisp(sprite, m_flags[player] == 0);
+    case 0x64b:
+        sprite->msg = 0xc495;
+        winSpriteSetDisp(sprite, !m_flags[player]);
         break;
-    case 0x64C:
-        winSpriteSetDisp(sprite, m_flags[player] == 0);
+    case 0x64c:
+        winSpriteSetDisp(sprite, !m_flags[player]);
         sprite->msg = 0x4295;
         break;
     case 0x637:
-        winSpriteSetDisp(sprite, m_flags[player] == 0);
+        winSpriteSetDisp(sprite, !m_flags[player]);
         break;
     case 0x638:
-        winSpriteSetDisp(sprite, m_flags[player] == 0);
+        winSpriteSetDisp(sprite, !m_flags[player]);
         break;
-    case 0x64D:
+    case 0x64d:
         winSpriteSetDisp(sprite, m_flags[player]);
         break;
     case 0x652:
-        selectItemHookPrime(window, sprite, 0x63D);
+        selectItemHookPrime(window, sprite, 0x63d);
         break;
     case 0x653:
-        selectItemHookPrime(window, sprite, 0x61B);
+        selectItemHookPrime(window, sprite, 0x61b);
         break;
     }
 }
@@ -2138,10 +2142,8 @@ void CMenuPokemonChange::stateFunctionSaveReport()
         releaseModels();
         setState(3);
     } else {
-        u32 lo = HSD_Rand();
-        u32 hi = HSD_Rand();
-        u32 frames = ((hi << 16) | lo) % 60;
-        while (frames-- != 0) {
+        unsigned long frames = randomRange(60);
+        while (frames--) {
             GSthreadSwitch();
         }
         winMsgOpen(2, 0xC4A0, 1, 0);

@@ -52,8 +52,9 @@ public:
 };
 
 #include <game/gsgfxlayer.h>
+#include <game/gsgfxlayerinl.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
     GSgfxLayer(GSgfxLayerID id, char* name, u32 w, u32 h, u32 depth, GSgfxLayerType type);
     void LoadHWState();
@@ -249,55 +250,14 @@ static inline bool fifoBusy(GSgfx_GCFifoObj* o) {
     return count >= o->hi;
 }
 
-static inline void layerCalcFifoUsage(GSgfxLayer::PassFifo* f) {
-    u32 used;
-    u32 wr;
-    u32 rd;
-
-    rd = f->unk88;
-    if (rd == 0) {
-        used = 0;
-    } else {
-        wr = (u32)FIFO_OBJ(f)->write;
-        if (wr >= rd) {
-            used = wr - rd;
-            used += f->unkAC * f->size;
-        } else {
-            used = (u32)f->data + f->size - rd;
-            used += wr - (u32)f->data;
-            if (f->unkAC == 0) {
-                GSlogWrite("fifo wrap check flag failure!\n");
-                GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
-                GSlogWrite("start=%08X, write=%08X\n", f->unk88, wr);
-                GSlogWrite("reg  =%08X\n", CPU_FIFO_WRITE_REG);
-                f->unkAC++;
-            }
-            used += (f->unkAC - 1) * f->size;
-        }
-    }
-    f->unkB4 = used;
-    if (f->unkB4 > f->unkB8) {
-        f->unkB8 = f->unkB4;
-    }
-    if (f->unkB4 >= f->size) {
-        f->unkAE = 1;
-    }
-}
-
 static inline void layerFlushFifo(GSgfxLayer::PassFifo* f) {
     union {
         volatile u32 v;
     } r;
     GSgfx_GCFifoObj* obj = FIFO_OBJ(f);
-    u32 bit;
-    u32 used;
-    u32 rd;
-    u32 wr;
-    GSgfxRenderWaitData w;
-
     GXSaveCPUFifo(obj);
     r.v = CPU_FIFO_WRITE_REG;
-    bit = (r.v >> 26) & 1;
+    u32 bit = (r.v >> 26) & 1;
     if (bit == 1) {
         GXSetCPUFifo(GSgfxGPUGetImmediateFifo());
         GXSetCPUFifo(obj);
@@ -305,40 +265,45 @@ static inline void layerFlushFifo(GSgfxLayer::PassFifo* f) {
     if (bit == 1) {
         f->unkAC++;
     }
-    rd = f->unk88;
-    if (rd == 0) {
-        used = 0;
-    } else {
-        wr = (u32)FIFO_OBJ(f)->write;
-        if (wr >= rd) {
-            used = wr - rd;
-            used += f->unkAC * f->size;
+    {
+        u32 used;
+        if (f->unk88 == 0) {
+            used = 0;
         } else {
-            used = (u32)f->data + f->size - rd;
-            used += wr - (u32)f->data;
-            if (f->unkAC == 0) {
-                GSlogWrite("fifo wrap check flag failure!\n");
-                GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
-                GSlogWrite("start=%08X, write=%08X\n", f->unk88, wr);
-                GSlogWrite("reg  =%08X\n", CPU_FIFO_WRITE_REG);
-                f->unkAC++;
+            u32 wr = (u32)FIFO_OBJ(f)->write;
+            if (wr >= f->unk88) {
+                used = wr - f->unk88;
+                used += f->unkAC * f->size;
+            } else {
+                used = (u32)f->data + f->size - f->unk88;
+                used += wr - (u32)f->data;
+                if (f->unkAC == 0) {
+                    GSlogWrite("fifo wrap check flag failure!\n");
+                    GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
+                    GSlogWrite("start=%08X, write=%08X\n", f->unk88, wr);
+                    GSlogWrite("reg  =%08X\n", CPU_FIFO_WRITE_REG);
+                    f->unkAC++;
+                }
+                used += (f->unkAC - 1) * f->size;
             }
-            used += (f->unkAC - 1) * f->size;
+        }
+        f->unkB4 = used;
+        if (f->unkB4 > f->unkB8) {
+            f->unkB8 = f->unkB4;
+        }
+        if (f->unkB4 >= f->size) {
+            f->unkAE = 1;
         }
     }
-    f->unkB4 = used;
-    if (f->unkB4 > f->unkB8) {
-        f->unkB8 = f->unkB4;
-    }
-    if (f->unkB4 >= f->size) {
-        f->unkAE = 1;
-    }
     GXResetWriteGatherPipe();
-    GSgfxRenderWaitInit(&w);
-    while (fifoBusy(FIFO_OBJ(f)) == 1) {
-        GSgfxRenderWaitTick(&w);
+    {
+        GSgfxRenderWaitData w;
+        GSgfxRenderWaitInit(&w);
+        while (fifoBusy(FIFO_OBJ(f)) == 1) {
+            GSgfxRenderWaitTick(&w);
+        }
+        GSgfxRenderWaitExit(&w);
     }
-    GSgfxRenderWaitExit(&w);
 }
 
 static inline void layerUpdateActiveFifoStats() {
@@ -1038,39 +1003,71 @@ void GSgfxLayer::BuildRenderList() {
 extern "C++" {
 void GSgfxLayer::SendFifoToRenderer(_gsgfxLayerFifo* fifo) {
     PassFifo* f = (PassFifo*)fifo;
-    u32* start;
-    u32 n;
-    bool empty;
     int i;
     RenderHook* hook;
 
     if (f->data != NULL) {
-        if (FIFO_OBJ(f) == (GSgfx_GCFifoObj*)GXGetCPUFifo()) {
+        GXFifoObj* cpuFifo = GXGetCPUFifo();
+        if (FIFO_OBJ(f) == (GSgfx_GCFifoObj*)cpuFifo) {
             layerFlushFifo(f);
         }
         f->unk8c = (u32)FIFO_OBJ(f)->write;
     }
-    start = PC_PTR(u32*, f->unk88);
-    n = f->unk8c - (u32)start;
+    u32 n = f->unk8c - f->unk88;
+    bool empty;
     if (n == 0) {
         empty = 1;
     } else if (n != 0x20) {
         empty = 0;
     } else {
-        empty = (start[0] | start[1] | start[2] | start[3] | start[4] | start[5] | start[6] | start[7]) == 0;
+        u32* words = PC_PTR(u32*, f->unk88);
+        u32 combined = 0;
+        for (int w = 0; w != 8; w++) {
+            combined |= words[w];
+        }
+        empty = combined == 0;
     }
     if (empty == 1) {
-        GSgfxGPUSetFifoWritePtr(FIFO_OBJ(f), start);
+        GSgfxGPUSetFifoWritePtr(FIFO_OBJ(f), PC_PTR(u32*, f->unk88));
         f->unk8c = f->unk88;
         f->unkAC = 0;
         f->unkAE = 0;
     }
-    layerCalcFifoUsage(f);
+    {
+        u32 used;
+        if (f->unk88 == 0) {
+            used = 0;
+        } else {
+            u32 wr = (u32)FIFO_OBJ(f)->write;
+            if (wr >= f->unk88) {
+                used = wr - f->unk88;
+                used += f->unkAC * f->size;
+            } else {
+                used = (u32)f->data + f->size - f->unk88;
+                used += wr - (u32)f->data;
+                if (f->unkAC == 0) {
+                    GSlogWrite("fifo wrap check flag failure!\n");
+                    GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
+                    GSlogWrite("start=%08X, write=%08X\n", f->unk88, wr);
+                    GSlogWrite("reg  =%08X\n", CPU_FIFO_WRITE_REG);
+                    f->unkAC++;
+                }
+                used += (f->unkAC - 1) * f->size;
+            }
+        }
+        f->unkB4 = used;
+        if (f->unkB4 > f->unkB8) {
+            f->unkB8 = f->unkB4;
+        }
+        if (f->unkB4 >= f->size) {
+            f->unkAE = 1;
+        }
+    }
     if (f->unkAE == 1) {
         GSlogWrite("fifo overflow in [%s]: %s pass", name, curPass == 0 ? "opaque" : "xluc");
         return;
     }
-    start = PC_PTR(u32*, f->unk88);
+    u32* start = PC_PTR(u32*, f->unk88);
     for (i = 0; i < 4; i++) {
         hook = &hooks[i];
         if (hook->callback == NULL) {
@@ -1086,97 +1083,92 @@ void GSgfxLayer::SendFifoToRenderer(_gsgfxLayerFifo* fifo) {
 }
 
 extern "C++" {
-void GSgfxLayer::Prerender() {
-    bool spD;
-    bool spC;
-    bool spB;
-    u8 spA;
-    u8 sp9;
-    bool var_r6;
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 temp_r7;
-    bool var_r3;
-    u8 var_r3_2;
-    u8 var_r3_3;
-    u8 var_r3_4;
-    bool var_r4;
-    u8 sp8;
-    GSgfxLayer* temp_r3;
+static inline u8 layerGetClearFlag(u32 renderFlags, u32 mask, bool* wantClear) {
+    return ((renderFlags & mask) != 0) || *wantClear;
+}
 
-    ((GSgfxLayer*)(this))->PrerenderPass((GSgfxLayerPass)(0));
-    ((GSgfxLayer*)(this))->PrerenderPass((GSgfxLayerPass)(1));
-    temp_r3 = next;
-    if (temp_r3 == NULL) {
-        var_r3 = var_r4 = var_r6 = 0;
+static inline void layerGetClearFlags(GSgfxLayer* layer, bool* wantClearColor, bool* wantClearAlpha,
+                                      bool* wantClearDepth, bool* clearColor, bool* clearAlpha, bool* clearDepth) {
+    u32 renderFlags;
+    bool alpha;
+    bool color;
+    bool depth;
+    GSgfxLayer* next = layer->next;
+    if (next == 0) {
+        color = false;
+        alpha = false;
+        depth = false;
     } else {
-        if (&sp8 != NULL) {
-            sp8 = ((u32) temp_r3->flags >> 6U) & 1;
+        if (wantClearColor != 0) {
+            *wantClearColor = (next->flags & 0x40) != 0;
         }
-        if (&sp9 != NULL) {
-            sp9 = ((u32) temp_r3->flags >> 7U) & 1;
+        if (wantClearAlpha != 0) {
+            *wantClearAlpha = (next->flags & 0x80) != 0;
         }
-        if (&spA != NULL) {
-            spA = ((u32) temp_r3->flags >> 8U) & 1;
+        if (wantClearDepth != 0) {
+            *wantClearDepth = (next->flags & 0x100) != 0;
         }
-        temp_r7 = flags;
-        var_r3_2 = 0;
-        if ((temp_r7 & 8) || (sp8 != 0)) {
-            var_r3_2 = 1;
-        }
-        var_r3_3 = 0;
-        var_r6 = var_r3_2 != 0;
-        var_r3_3 = !((temp_r7 & 0x10) || (sp9 != 0)) ? var_r3_3 : 1;
-        var_r3_4 = 0;
-        var_r4 = var_r3_3 != 0;
-        var_r3_4 = !((temp_r7 & 0x20) || (spA != 0)) ? var_r3_4 : 1;
-        var_r3 = var_r3_4 != 0;
+        renderFlags = layer->flags;
+        color = layerGetClearFlag(renderFlags, 0x8, wantClearColor) != 0;
+        alpha = layerGetClearFlag(renderFlags, 0x10, wantClearAlpha) != 0;
+        depth = layerGetClearFlag(renderFlags, 0x20, wantClearDepth) != 0;
     }
-    if (&spD != NULL) {
-        spD = var_r6;
+    if (clearColor != 0) {
+        *clearColor = color;
     }
-    if (&spC != NULL) {
-        spC = var_r4;
+    if (clearAlpha != 0) {
+        *clearAlpha = alpha;
     }
-    if (&spB != NULL) {
-        spB = var_r3;
+    if (clearDepth != 0) {
+        *clearDepth = depth;
     }
+}
+
+void GSgfxLayer::Prerender() {
+    bool clearColor;
+    bool clearAlpha;
+    bool clearDepth;
+    bool wantClearDepth;
+    bool wantClearAlpha;
+    bool wantClearColor;
+    PrerenderPass((GSgfxLayerPass)0);
+    PrerenderPass((GSgfxLayerPass)1);
+    layerGetClearFlags(this, &wantClearColor, &wantClearAlpha, &wantClearDepth, &clearColor, &clearAlpha,
+                       &clearDepth);
     if (passes[1].data != NULL) {
-        if (curPass != 1) {
-            curPass = 1;
-            curFifo = &passes[curPass];
-        }
-    } else if (curPass != 0) {
-        curPass = 0;
-        curFifo = &passes[curPass];
+        SetRenderPass(1);
+    } else {
+        SetRenderPass(0);
     }
     if (flags & 1) {
-        temp_r0 = type;
-        switch (temp_r0) {
+        switch (type) {
         case 0:
             break;
         case 1:
-            ((GSgfxLayer*)(this))->EffectDistortion();
+            EffectDistortion();
             break;
         case 4:
+            break;
+        default:
             break;
         }
     }
     if (flags & 0x200) {
-        temp_r0_2 = texCopyMode;
-        switch (temp_r0_2) {
+        switch (texCopyMode) {
         case 0:
-            ((GSgfxLayer*)(this))->EffectTextureCopy(texCopy, 0U, (unsigned char*)(NULL), spD, spC, spB);
-            return;
+            EffectTextureCopy(texCopy, 0U, (unsigned char*)NULL, clearColor, clearAlpha, clearDepth);
+            break;
         case 1:
-            ((GSgfxLayer*)(this))->EffectTextureCopy(texCopy, 1U, (unsigned char*)(NULL), spD, spC, spB);
-            return;
+            EffectTextureCopy(texCopy, 1U, (unsigned char*)NULL, clearColor, clearAlpha, clearDepth);
+            break;
         case 2:
-            ((GSgfxLayer*)(this))->EffectTextureCopy(texCopy, 1U, texCopyData, spD, spC, spB);
-            return;
+            EffectTextureCopy(texCopy, 1U, texCopyData, clearColor, clearAlpha, clearDepth);
+            break;
+        default:
+            break;
         }
     } else {
-        ((GSgfxLayer*)(this))->EffectScreenClear(spD, spC, spB);
+        EffectScreenClear(clearColor, clearAlpha, clearDepth);
     }
 }
 }
@@ -1273,6 +1265,66 @@ void GSgfxLayer::SetupFifo() {
 }
 
 extern "C++" {
+static inline u32 layerSaveCPUFifoAndClearWrap(GSgfx_GCFifoObj* obj) {
+    union {
+        volatile u32 v;
+    } r;
+    GXSaveCPUFifo(obj);
+    r.v = CPU_FIFO_WRITE_REG;
+    u32 wrapped = (r.v >> 26) & 1;
+    if (wrapped == 1) {
+        GXSetCPUFifo(GSgfxGPUGetImmediateFifo());
+        GXSetCPUFifo(obj);
+    }
+    return wrapped;
+}
+
+static inline void layerMarkFlushFifo(GSgfxLayer::PassFifo* f) {
+    u32 wrapped = layerSaveCPUFifoAndClearWrap(FIFO_OBJ(f));
+    if (wrapped == 1) {
+        f->unkAC++;
+    }
+    {
+        u32 used;
+        if (f->unk88 == 0) {
+            used = 0;
+        } else {
+            u32 wr = (u32)FIFO_OBJ(f)->write;
+            if (wr >= f->unk88) {
+                used = wr - f->unk88;
+                used += f->unkAC * f->size;
+            } else {
+                used = (u32)f->data + f->size - f->unk88;
+                used += wr - (u32)f->data;
+                if (f->unkAC == 0) {
+                    GSlogWrite("fifo wrap check flag failure!\n");
+                    GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
+                    GSlogWrite("start=%08X, write=%08X\n", f->unk88, wr);
+                    GSlogWrite("reg  =%08X\n", CPU_FIFO_WRITE_REG);
+                    f->unkAC++;
+                }
+                used += (f->unkAC - 1) * f->size;
+            }
+        }
+        f->unkB4 = used;
+        if (f->unkB4 > f->unkB8) {
+            f->unkB8 = f->unkB4;
+        }
+        if (f->unkB4 >= f->size) {
+            f->unkAE = 1;
+        }
+    }
+    GXResetWriteGatherPipe();
+    {
+        GSgfxRenderWaitData w;
+        GSgfxRenderWaitInit(&w);
+        while (fifoBusy(FIFO_OBJ(f)) == 1) {
+            GSgfxRenderWaitTick(&w);
+        }
+        GSgfxRenderWaitExit(&w);
+    }
+}
+
 void GSgfxLayer::MarkAndInvalidate() {
     u32 temp_r28;
     s32 temp_r4_3;
@@ -1308,13 +1360,13 @@ void GSgfxLayer::MarkAndInvalidate() {
 
     if (passes[0].data != NULL) {
         if (FIFO_OBJ(&passes[0]) == (GSgfx_GCFifoObj*)GXGetCPUFifo()) {
-            layerFlushFifo(&passes[0]);
+            layerMarkFlushFifo(&passes[0]);
         }
         passes[0].unk88 = (u32)FIFO_OBJ(&passes[0])->write;
     }
     if (passes[1].data != NULL) {
         if (FIFO_OBJ(&passes[1]) == (GSgfx_GCFifoObj*)GXGetCPUFifo()) {
-            layerFlushFifo(&passes[1]);
+            layerMarkFlushFifo(&passes[1]);
         }
         passes[1].unk88 = (u32)FIFO_OBJ(&passes[1])->write;
     }

@@ -676,10 +676,21 @@ s32 reliveHallPokemonToAisyou(Pokemon* a, Pokemon* b) {
     return best;
 }
 
+#ifndef __MWERKS__
+extern "C" {
+u8 (*PortXD_ShowReliveNotice)(void) = 0;
+}
+#endif
+
 namespace {
 void _heroCallBackFunc(s32, FootStepCounter, s32 steps) {
     if (GSflagGet(0x3C4) >= flag_etc->reliveOpenFlag) {
         Pokemon* p = hallPtr()->heroWalkReliveCallBack(steps);
+#ifndef __MWERKS__
+        if (p != 0 && PortXD_ShowReliveNotice != 0 && PortXD_ShowReliveNotice() == 0) {
+            return;
+        }
+#endif
         if (p != 0) {
             if (darkPokemonBiosGetInformationFlag(pokemonBiosGetDarkpokemonDataId(p)) == 0) {
                 heroMoveInitEvent();

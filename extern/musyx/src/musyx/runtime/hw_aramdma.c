@@ -21,6 +21,13 @@ typedef struct STREAM_BUFFER {
 #include <dolphin/arq.h>
 #include <dolphin/os.h>
 
+#ifdef __MWERKS__
+#define ARQ_CALLBACK_ARG unsigned long
+#else
+#include <stdint.h>
+#define ARQ_CALLBACK_ARG uintptr_t
+#endif
+
 typedef struct ARAMTransferJob {
   // total size: 0x28
   ARQRequest arq;        // offset 0x0, size 0x20
@@ -61,7 +68,7 @@ static void aramQueueInit() {
   aramQueueHi.write = aramQueueHi.valid = 0;
 }
 
-static void aramQueueCallback(unsigned long ptr) {
+static void aramQueueCallback(ARQ_CALLBACK_ARG ptr) {
   u32 i;                        // r31
   ARQRequest* arq;              // r29
   ARAMTransferQueue* aramQueue; // r30
@@ -455,7 +462,7 @@ static void InitStreamBuffers();
 
 static void aramQueueInit() {}
 
-static void aramQueueCallback(unsigned long ptr) {}
+static void aramQueueCallback(ARQ_CALLBACK_ARG ptr) {}
 
 void aramUploadData(void* mram, unsigned long aram, unsigned long len, unsigned long highPrio,
                     void (*callback)(unsigned long), unsigned long user) {}
