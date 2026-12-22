@@ -1650,24 +1650,35 @@ void Tiga::makeStateData(GSBinWriteStream* stream)
     for (j = 0; j < 8; j++) threads[j]->makeStateData(stream);
 }
 
+union GSBinaryScalar {
+    u32 words[2];
+    f32 single;
+};
+
 s32 Tiga::restoreStateData(void* data, u32 length)
 {
+    struct ThreadRestoreState {
+        long handle;
+        int threadCount;
+        int savedThreadCount;
+    } th;
     GSBinReadStream stream(data, length);
-    int t;
-    s32 i;
-    s32 handle;
-    u32 n;
+    int i;
+    int j;
     CurrentGuard guard(this);
     if (length == 0) return 0;
     if (stream.read32() != 0) return 0;
     stateId = stream.read32();
+    s32 t;
     u32 id = stream.read32();
     if (id != ftblId && (id != 0 || ftblId != 0)) return 0;
-    if (stream.read32() != chankSize) return 0;
+    u32 chunk = stream.read32();
+    if (chunk != chankSize) return 0;
     threadCount = stream.read32();
     for (i = 0; i < 4; i++) {
-        n = stream.read32();
-        timers[i] = *(f32*)&n;
+        GSBinaryScalar value;
+        value.words[0] = stream.read32();
+        timers[i] = value.single;
     }
     for (i = 0; 16 > i; i++) userFlags[i] = stream.read8();
     nextHandle = stream.read32();
@@ -1680,13 +1691,13 @@ s32 Tiga::restoreStateData(void* data, u32 length)
         stream.read8();
         if (arrays[i]->flag == 0) {
             stream.read32();
-            for (s32 j = 0; j < arrays[i]->size; j++) arrays[i]->get(j)->restoreStateData(&stream);
+            for (j = 0; j < arrays[i]->size; j++) arrays[i]->get(j)->restoreStateData(&stream);
         }
     }
-    s32 count = 8;
-    s32 nthreads = stream.read32();
-    if (nthreads < 8) count = nthreads;
-    for (i = 0; i < count; i++) {
+    th.threadCount = 8;
+    th.savedThreadCount = stream.read32();
+    if (th.savedThreadCount < th.threadCount) th.threadCount = th.savedThreadCount;
+    for (i = 0; i < th.threadCount; i++) {
         threads[i]->initTiga();
         threads[i]->restoreStateData(&stream);
         if (threads[i]->state != 0) {
@@ -1695,13 +1706,12 @@ s32 Tiga::restoreStateData(void* data, u32 length)
             if (nextHandle == 0) nextHandle = 1;
         }
     }
-    for (i = 0; i < count; i++) {
+    for (i = 0; i < th.threadCount; i++) {
         if (threads[i]->state != 0) {
-            s32 rf_t = threads[i]->handle;
-            handle = rf_t;
+            th.handle = threads[i]->handle;
             t = GC_ADDR32(floorCreateThreadLocal(1, 0x2000, 1, (void (*)(void*, s32))_executeScriptThread));
             GSthreadSetName(PC_PTRV(t), "GSscript thread");
-            GSthreadSetArgs(PC_PTRV(t), 2, this, handle);
+            GSthreadSetArgs(PC_PTRV(t), 2, this, th.handle);
             threads[i]->gsThread = t;
         }
     }

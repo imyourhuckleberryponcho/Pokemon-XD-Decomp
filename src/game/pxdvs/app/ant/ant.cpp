@@ -455,7 +455,6 @@ void CAnt::draw(PocketVec<short> off) {
         windowDrawSprite(p.x - 0x18, p.y - 0x18, 0, menuRelivehallPcBoxDefaultPokemonSprite, 0, 7);
         return;
     }
-    u8* sp;
     GSgfxColAu8 col;
     switch (colorMode) {
     case 1: {
@@ -484,18 +483,17 @@ void CAnt::draw(PocketVec<short> off) {
         break;
     }
     }
-    u8* r = (u8*)getRes();
-    GStexture* tex = r ? antGetGStexture(r) : 0;
+    u8* animData = (u8*)getRes();
+    GStexture* tex = animData ? antGetGStexture(animData) : 0;
     GStextureGetXsize(tex);
     GStextureGetYsize(tex);
-    r = (u8*)getRes();
-    u8* tbl = r + GC_AT(u32, r, 4);
-    u8* ent = tbl + frame * 4;
-    sp = tbl + GC_AT(u16, ent, 2);
-    for (int i = 0; i < GC_AT(u16, ent, 0); i++) {
-        AntSpritePart* s = (AntSpritePart*)sp;
+    animData = (u8*)getRes();
+    u8* frameSetTable = animData + GC_AT(u32, animData, 4);
+    u8* frameSet = frameSetTable + frame * 4;
+    u8* frames = frameSetTable + GC_AT(u16, frameSet, 2);
+    for (int i = 0; i < GC_AT(u16, frameSet, 0); i++) {
+        AntSpritePart* s = (AntSpritePart*)(frames + i * 0x1C);
         dispTexture(tex, (f32)(p.x + offX + s->x), (f32)(p.y + offY + s->y + 0x20), s->u, s->v, s->w, s->h, col, scale, alpha);
-        sp += 0x1C;
     }
 }
 

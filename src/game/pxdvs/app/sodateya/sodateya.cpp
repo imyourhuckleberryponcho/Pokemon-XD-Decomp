@@ -271,7 +271,16 @@ static inline u16 getDarkId(Pokemon* p, FootStepCounter mode) {
     return d;
 }
 
+#ifndef __MWERKS__
+extern "C" u8 (*PortXD_ShowReliveNotice)(void);
+#endif
+
 static inline void reliveEvent(Pokemon* p) {
+#ifndef __MWERKS__
+    if (PortXD_ShowReliveNotice != 0 && PortXD_ShowReliveNotice() == 0) {
+        return;
+    }
+#endif
     heroMoveInitEvent();
     heroMoveSetColision(true);
     GSthreadSwitch();

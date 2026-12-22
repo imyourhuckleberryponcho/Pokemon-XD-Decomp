@@ -215,11 +215,21 @@ void* memset(void* dst, int val, u32 size);
 extern WINDOW_SYS_WORK winSysWork;
 extern WINDOW_SYS_WORK winSysWork2;
 #ifdef __MWERKS__
-extern u8 uv_cmn_win_00[];
-extern u8 tex_warning[];
-extern u8 tex_warning_pstar[];
-extern u8 uv_cmn_csr_00[];
-extern u8 uv_common_icon_00[];
+static u8 uv_cmn_win_00[] ATTRIBUTE_ALIGN(32) = {
+#include "menu/uv_cmn_win_00.inc"
+};
+static u8 tex_warning[] ATTRIBUTE_ALIGN(32) = {
+#include "menu/tex_warning.inc"
+};
+static u8 tex_warning_pstar[] ATTRIBUTE_ALIGN(32) = {
+#include "menu/tex_warning_pstar.inc"
+};
+static u8 uv_cmn_csr_00[] ATTRIBUTE_ALIGN(32) = {
+#include "menu/uv_cmn_csr_00.inc"
+};
+static u8 uv_common_icon_00[] ATTRIBUTE_ALIGN(32) = {
+#include "menu/uv_common_icon_00.inc"
+};
 #else
 extern "C" u8* PortXD_GetDolTable(const char* name);
 #define uv_cmn_win_00 PortXD_GetDolTable("uv_cmn_win_00")
@@ -231,6 +241,11 @@ extern "C" u8* PortXD_GetDolTable(const char* name);
 }
 
 GSgfxVF menuHyperModeVf;
+
+static inline void getPadDevice(s32 port, s32& padId) {
+    s32 padIds[4] = { 1, 2, 3, 4 };
+    padId = padIds[port];
+}
 
 static u8 connect_bak[4];
 static u8 connect[4];
@@ -1051,7 +1066,6 @@ static u8 _menuGetAgbKeyInfo(s32 port, u16* keys) {
 }
 
 static u8 _menuGetGcKeyInfo(s32 port, u16* keys, u16* keys2) {
-    s32 padIds[4] = { 1, 2, 3, 4 };
     u16 result = 0;
     u16 result2 = 0;
     s32 padId;
@@ -1062,7 +1076,7 @@ static u8 _menuGetGcKeyInfo(s32 port, u16* keys, u16* keys2) {
     u32 buttons;
     f32 angle;
 
-    padId = padIds[port];
+    getPadDevice(port, padId);
     if (GSinputIsConnected(padId) == 0) {
         return 0;
     }
@@ -1126,31 +1140,23 @@ static u8 _menuGetGcKeyInfo(s32 port, u16* keys, u16* keys2) {
 }
 
 static void _menuUpdateKeyInfo(WINDOW_SYS_WORK* a, WINDOW_SYS_WORK* b) {
-    KeyInfo* k1;
-    u16 bit;
-    s32 port;
-    u16 keys;
-    KeyInfo* k2;
-    u16 keys2;
     s32 i;
-    u16 repeat;
-    u16 held;
-    u16 pressed;
-    MenuWindow* window;
-    u16 repeat2;
-    u8 type;
-    u16 held2;
+    u16 bit2;
+    KeyInfo* k1;
+    KeyInfo* k2;
+    s32 port;
 
     for (port = 0; port < 4; port++) {
         k1 = &winSysWork.port[port];
         k2 = &winSysWork2.port[port];
         connect_bak[port] = connect[port];
-        keys = 0;
-        keys2 = 0;
+        u16 keys = 0;
+        u16 keys2 = 0;
+        u8 type;
         if (_menuGetGcKeyInfo(port, &keys, &keys2) == 0) {
             if (_menuGetAgbKeyInfo(port, &keys) == 0) {
-                keys = 0;
                 type = 0;
+                keys = 0;
             } else {
                 type = 2;
             }
@@ -1194,78 +1200,82 @@ static void _menuUpdateKeyInfo(WINDOW_SYS_WORK* a, WINDOW_SYS_WORK* b) {
             break;
         }
 
-        k1->up = k1->on;
-        pressed = (k1->up ^ 0xFFFF) & keys;
-        repeat = 0;
-        held = 0;
-        for (i = 0; i < 16; i++) {
-            bit = 1 << i;
-            if (bit & pressed) {
-                k1->timer[i] = 15;
-                repeat |= bit;
-            } else if (keys & bit) {
-                k1->timer[i] -= timeGetLastFrameTime();
-                if (k1->timer[i] <= 0) {
-                    k1->timer[i] = 5;
+        {
+            k1->up = k1->on;
+            u16 pressed = (k1->up ^ 0xFFFF) & keys;
+            u16 repeat = 0;
+            u16 held = 0;
+            u16 bit;
+            for (i = 0; i < 16; i++) {
+                bit = 1 << i;
+                if (pressed & bit) {
+                    k1->timer[i] = 15;
                     repeat |= bit;
-                    held |= bit;
-                } else {
-                    held |= bit & k1->rel;
+                } else if (keys & bit) {
+                    k1->timer[i] -= timeGetLastFrameTime();
+                    if (k1->timer[i] <= 0) {
+                        k1->timer[i] = 5;
+                        repeat |= bit;
+                        held |= bit;
+                    } else {
+                        held |= bit & k1->rel;
+                    }
                 }
             }
+            if ((pressed & 0xF) != 0) {
+                k1->timer[0] = 15;
+                k1->timer[1] = 15;
+                k1->timer[2] = 15;
+                k1->timer[3] = 15;
+            }
+            k1->on = keys;
+            k1->trg = pressed;
+            k1->rep = repeat;
+            k1->rel = held;
         }
-        if (pressed & 0xF) {
-            k1->timer[0] = 15;
-            k1->timer[1] = 15;
-            k1->timer[2] = 15;
-            k1->timer[3] = 15;
-        }
-        k1->on = keys;
-        k1->trg = pressed;
-        k1->rep = repeat;
-        k1->rel = held;
-
-        k2->up = k2->on;
-        pressed = (k2->up ^ 0xFFFF) & keys2;
-        repeat2 = 0;
-        held2 = 0;
-        for (i = 0; i < 16; i++) {
-            held = 1 << i;
-            bit = held;
-            if (pressed & bit) {
-                k2->timer[i] = 15;
-                repeat2 |= bit;
-            } else if (keys2 & bit) {
-                k2->timer[i] -= timeGetLastFrameTime();
-                if (k2->timer[i] <= 0) {
-                    k2->timer[i] = 5;
-                    repeat2 |= bit;
-                    held2 |= bit;
-                } else {
-                    held2 |= bit & k2->rel;
+        {
+            k2->up = k2->on;
+            u16 pressed = (k2->up ^ 0xFFFF) & keys2;
+            u16 repeat = 0;
+            u16 held = 0;
+            for (i = 0; i < 16; i++) {
+                bit2 = 1 << i;
+                if (pressed & bit2) {
+                    k2->timer[i] = 15;
+                    repeat |= bit2;
+                } else if (keys2 & bit2) {
+                    k2->timer[i] -= timeGetLastFrameTime();
+                    if (k2->timer[i] <= 0) {
+                        k2->timer[i] = 5;
+                        repeat |= bit2;
+                        held |= bit2;
+                    } else {
+                        held |= bit2 & k2->rel;
+                    }
                 }
             }
+            if ((pressed & 0xF) != 0) {
+                k2->timer[0] = 15;
+                k2->timer[1] = 15;
+                k2->timer[2] = 15;
+                k2->timer[3] = 15;
+            }
+            k2->on = keys2;
+            k2->trg = pressed;
+            k2->rep = repeat;
+            k2->rel = held;
         }
-        if (pressed & 0xF) {
-            k2->timer[0] = 15;
-            k2->timer[1] = 15;
-            k2->timer[2] = 15;
-            k2->timer[3] = 15;
-        }
-        k2->on = keys2;
-        k2->trg = pressed;
-        k2->rep = repeat2;
-        k2->rel = held2;
     }
 
-    window = windowSearchID(windowGetActiveID());
+    MenuWindow* window = windowSearchID(windowGetActiveID());
+    u8 portMask;
     if (window == 0) {
-        type = 1;
+        portMask = 1;
     } else {
-        type = window->keyPort;
+        portMask = window->keyPort;
     }
-    winSysWork.key = *windowGetPortKeyInfo(type);
-    winSysWork2.key = *windowGetPortKeyInfo2(type);
+    winSysWork.key = *windowGetPortKeyInfo(portMask);
+    winSysWork2.key = *windowGetPortKeyInfo2(portMask);
 }
 
 extern "C" {

@@ -3580,22 +3580,17 @@ s32 fightAiCombo_Tedasuke_Iryoku_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 
 }
 
 s32 fightAiCombo_Daibakuhatu_Koraeru_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 cnt, FightOutPokemon** oppAry, u16 oppCnt, AllWazaValid* out, u8 bonus) {
-    u8 j;
-    s16 best;
-    s16 cur;
-    u8 num;
-    u8 i;
     AllWazaValid tbl[0x40];
-    u8 m;
+    u8 num = 0;
     u8 buf[0x40];
-    s32 val;
-    u8 n;
-    AllWazaValid* e;
+    u8 i;
+    u8 j;
     u8 k;
-    int rnd;
-    u8 pct;
+    s16 best;
+    s32 val;
+    s16 cur;
+    u8 n;
 
-    num = 0;
     for (i = 0; i < 0x40; i++) {
         fightAi_InitAllWazaValidSub(&tbl[i]);
     }
@@ -3614,66 +3609,67 @@ s32 fightAiCombo_Daibakuhatu_Koraeru_2(FIGHT_TRAINER* t, FightOutPokemon** ary, 
     }
     val = fightAiCombo_GetValidValue(ary, cnt, oppAry, oppCnt);
     best = 0;
-    for (k = 0; k < num; k++) {
-        e = &tbl[k];
-        cur = fightAiCombo_GetAllWazaValueTable(e, val, t, ary, oppAry, -1);
+    for (i = 0; i < num; i++) {
+        cur = fightAiCombo_GetAllWazaValueTable(&tbl[i], val, t, ary, oppAry, -1);
         for (j = 0; j < (u8)ai_allwaza_valid_work; j++) {
-            if (e->waza[j] == 0xCB) {
-                for (m = 0; m < 4; m++) {
-                    if (fightAi_GetTokuseiHaveFlag(t, (FightOutPokemon*)e->a[j], moukakeiTbl[m]) == 2) {
+            if (tbl[i].waza[j] == 0xCB) {
+                for (k = 0; k < 4; k++) {
+                    if (fightAi_GetTokuseiHaveFlag(t, (FightOutPokemon*)tbl[i].a[j], moukakeiTbl[k]) == 2) {
                         cur += 10;
                     }
                 }
-                if (fightAi_GetWazaHaveFlag(t, ((FightOutPokemon*)e->a[j])->getFightPokemonPtr(), 0xB3) == 2
-                    || fightAi_GetWazaHaveFlag(t, ((FightOutPokemon*)e->a[j])->getFightPokemonPtr(), 0xAF) == 2) {
+                if (fightAi_GetWazaHaveFlag(t, ((FightOutPokemon*)tbl[i].a[j])->getFightPokemonPtr(), 0xB3) == 2
+                    || fightAi_GetWazaHaveFlag(t, ((FightOutPokemon*)tbl[i].a[j])->getFightPokemonPtr(), 0xAF) == 2) {
                     cur += 10;
                 }
-                for (m = 0; m < 7; m++) {
-                    if (statusUpKinomiTbl[m] == fightTrainerAiGetFightOutPokemonSoubiItemSoubiDataId(t, (FightOutPokemon*)e->a[j])) {
+                for (k = 0; k < 7; k++) {
+                    if (statusUpKinomiTbl[k] == fightTrainerAiGetFightOutPokemonSoubiItemSoubiDataId(t, (FightOutPokemon*)tbl[i].a[j])) {
                         cur += 10;
                     }
                 }
-                if (fightOutPokemon_GetLastUseWazaDataId((FightOutPokemon*)e->a[j]) == 0xCB) {
+                if (fightOutPokemon_GetLastUseWazaDataId((FightOutPokemon*)tbl[i].a[j]) == 0xCB) {
                     cur = 0;
                 }
             }
-            if (e->waza[j] == 0x59 || e->waza[j] == 0xDE) {
-                for (m = 0; m < oppCnt; m++) {
-                    if (fightTrainerAiIsFightOutPokemonZokuseiDataId(t, oppAry[m], 2) == 1) {
+            if (tbl[i].waza[j] == 0x59 || tbl[i].waza[j] == 0xDE) {
+                for (k = 0; k < oppCnt; k++) {
+                    if (fightTrainerAiIsFightOutPokemonZokuseiDataId(t, oppAry[k], 2) == 1) {
                         cur -= 10;
                     }
                 }
             }
-            if (e->waza[j] == 0x99 || e->waza[j] == 0x78) {
-                if (fightTrainerAiIsFightOutPokemonTokuseiDataId(t, (FightOutPokemon*)e->a[j], 6) == 1
-                    || fightTrainerAiIsFightOutPokemonTokuseiDataId(t, (FightOutPokemon*)e->a[j], 6) == 1) {
+            if (tbl[i].waza[j] == 0x99 || tbl[i].waza[j] == 0x78) {
+                if (fightTrainerAiIsFightOutPokemonTokuseiDataId(t, (FightOutPokemon*)tbl[i].a[j], 6) == 1
+                    || fightTrainerAiIsFightOutPokemonTokuseiDataId(t, (FightOutPokemon*)tbl[i].a[j], 6) == 1) {
                     cur = 0;
                 }
-                for (m = 0; m < oppCnt; m++) {
-                    if (fightTrainerAiIsFightOutPokemonZokuseiDataId(t, oppAry[m], 7) == 1) {
+                for (k = 0; k < oppCnt; k++) {
+                    if (fightTrainerAiIsFightOutPokemonZokuseiDataId(t, oppAry[k], 7) == 1) {
                         cur -= 30;
                     }
-                    if (fightTrainerAiIsFightOutPokemonZokuseiDataId(t, oppAry[m], 5) == 1 || fightTrainerAiIsFightOutPokemonZokuseiDataId(t, oppAry[m], 8) == 1) {
+                    if (fightTrainerAiIsFightOutPokemonZokuseiDataId(t, oppAry[k], 5) == 1 || fightTrainerAiIsFightOutPokemonZokuseiDataId(t, oppAry[k], 8) == 1) {
                         cur -= 10;
                     }
-                    if (fightAi_GetTokuseiHaveFlag(t, oppAry[m], 6) >= 1) {
+                    if (fightAi_GetTokuseiHaveFlag(t, oppAry[k], 6) >= 1) {
                         cur = 0;
                     }
                 }
             }
         }
         if (best < cur) {
-            buf[0] = k;
+            buf[0] = i;
             best = cur;
             n = 1;
         } else if (best == cur && best > 0) {
-            buf[n] = k;
+            buf[n] = i;
             n++;
         }
     }
+    u16 rnd = HSD_Rand();
+    i = AI_PICK(buf, rnd, n);
+    fightAi_CopyAllWazaValidTable(out, &tbl[i]);
     rnd = HSD_Rand();
-    fightAi_CopyAllWazaValidTable(out, &tbl[AI_PICK(buf, rnd, n)]);
-    pct = HSD_Rand() % 100;
+    u8 pct = rnd % 100;
     if (best != 0 && best + bonus > pct) {
         for (i = 0; i < cnt; i++) {
             ary[i]->setComboFuncId(0);

@@ -172,15 +172,28 @@ static inline void fillAll() {
     }
 }
 
-void pcboxDebugPokemonSetupFull() {
-    PCBOX* pcbox = PCBOX::getPointer();
-    for (int i = 0; i < 8; i++) {
-        msgctrlSetValue(0x34, i + 1);
-        GSmsgMakeGScharStr(pcbox->box[i].name, 9, 0x3b39);
-        pokemonInitAry(pcbox->box[i].pokemon, 30);
+static inline PCBOX* pcboxGetStorage(PCBOX* storage) {
+    if (storage == 0) {
+        storage = PCBOX::getPointer();
     }
-    itemInitAry(pcbox->item, 235);
-    pcbox->lastViewBox = 0;
+    return storage;
+}
+
+static inline void pcboxInitialize(PCBOX* storage) {
+    storage = pcboxGetStorage(storage);
+    int box;
+    PCBoxBox* pokemonBox;
+    for (box = 0, pokemonBox = storage->box; box < 8; box++, pokemonBox++) {
+        msgctrlSetValue(0x34, box + 1);
+        GSmsgMakeGScharStr(pokemonBox->name, 9, 0x3b39);
+        pokemonInitAry(pokemonBox->pokemon, 30);
+    }
+    itemInitAry(storage->item, 235);
+    storage->lastViewBox = 0;
+}
+
+void pcboxDebugPokemonSetupFull() {
+    pcboxInitialize(0);
     PCBOX::getPointer();
     fillAll();
 }
@@ -224,14 +237,7 @@ static inline void fillAllFew(Pokemon& pk) {
 
 void pcboxDebugPokemonSetup() {
     Pokemon pk;
-    PCBOX* pcbox = PCBOX::getPointer();
-    for (int i = 0; i < 8; i++) {
-        msgctrlSetValue(0x34, i + 1);
-        GSmsgMakeGScharStr(pcbox->box[i].name, 9, 0x3b39);
-        pokemonInitAry(pcbox->box[i].pokemon, 30);
-    }
-    itemInitAry(pcbox->item, 235);
-    pcbox->lastViewBox = 0;
+    pcboxInitialize(0);
     PCBOX::getPointer();
     fillAllFew(pk);
 }

@@ -342,8 +342,17 @@ static inline void rotateBy(Vec* v, Quaternion* q) {
     PSMTXMultVecSR(m, v, v);
 }
 
-static inline void quatToMtx(Mtx m, Quaternion q) {
-    PSMTXQuat(m, &q);
+static inline void quatToMtx(Mtx m, Quaternion* q) {
+    Quaternion t;
+    f32 x = q->x;
+    f32 y = q->y;
+    f32 z = q->z;
+    f32 w = q->w;
+    t.x = x;
+    t.y = y;
+    t.z = z;
+    t.w = w;
+    PSMTXQuat(m, &t);
 }
 
 static inline void vecCross(Vec* dst, Vec* a, Vec* b) {
@@ -370,12 +379,21 @@ static inline void vecScale(Vec* dst, Vec* a, f32 k) {
     *dst = t;
 }
 
-static inline void projectToNode(Vec* v, Vec* p, peDistortionNodeData* n) {
-    Quaternion qi;
+static inline void projectToNode(Vec* v, Vec* p, peDistortionNodeData* n, Quaternion* qi_) {
+    Quaternion& qi = *qi_;
     Mtx m;
     Vec t;
-    PSQUATInverse(&n->xform->rot, &qi);
-    quatToMtx(m, qi);
+    Quaternion inv;
+    PSQUATInverse(&n->xform->rot, &inv);
+    f32 ix = inv.x;
+    f32 iy = inv.y;
+    f32 iz = inv.z;
+    f32 iw = inv.w;
+    qi.x = ix;
+    qi.y = iy;
+    qi.z = iz;
+    qi.w = iw;
+    PSMTXQuat(m, &qi);
     PSMTXMultVecSR(m, v, &t);
     *p = t;
     p->x *= n->xform->scale.x;
@@ -385,8 +403,8 @@ static inline void projectToNode(Vec* v, Vec* p, peDistortionNodeData* n) {
     PSVECScale(v, v, PSVECDotProduct(v, p));
 }
 
-static inline void spinAround(Vec* up, Vec* right, Vec* axis, f32 angle) {
-    Quaternion q;
+static inline void spinAround(Vec* up, Vec* right, Vec* axis, f32 angle, Quaternion* q_) {
+    Quaternion& q = *q_;
     C_QUATRotAxisRad(&q, axis, angle);
     rotateBy(up, &q);
     rotateBy(right, &q);
@@ -405,16 +423,27 @@ static inline void emitCorner(char* out, Vec* v, Vec* off, bool hasOff, Vec* pos
     }
 }
 
-static inline u8 OSf32tou8(register f32 inF) {
-    u8 out;
-    u8* outP = &out;
-    register u8* ptr = outP;
+static inline u8 __OSf32tou8(register f32 inF) {
+    f32 a;
+    register f32* tmpPtr = &a;
+    u8 ret;
 #ifdef __MWERKS__
-    asm { psq_st inF, 0(ptr), 1, 2 }
+    asm { psq_st inF, 0(tmpPtr), 1, 2 }
 #else
-    PSQ_STORE(ptr, 0, inF, 2);
+    PSQ_STORE(tmpPtr, 0, inF, 2);
 #endif
-    return *ptr;
+    ret = *(u8*)tmpPtr;
+    return ret;
+}
+
+static inline void OSf32tou8(f32* in, u8* out) {
+    *out = __OSf32tou8(*in);
+}
+
+static inline u8 FloatToUnsigned8(f32 component) {
+    u8 result;
+    OSf32tou8(&component, &result);
+    return result;
 }
 
 struct peDLView {
@@ -785,15 +814,19 @@ void peDistortionNode::UpdateRenderData(peEmitterNode* emitter, _peDistortion* d
     peEmitterNodeData* e = (peEmitterNodeData*)emitter;
     peDistortionDef* p = (peDistortionDef*)dist;
     u32 flags = p->flags;
-    Quaternion pos;
+    Vec right;
     Vec up;
     Vec v;
     Vec off;
     Vec fwd;
-    f32 angle;
-    Vec right;
+    Vec pos;
     Quaternion q;
     Vec euler;
+    Quaternion rotBefore;
+    Quaternion rotAfter;
+    Quaternion inverse;
+    Quaternion verticalInverse;
+    f32 angle;
 
     {
         f32 py = n->pos.y * n->xform->scale.y;
@@ -822,12 +855,8 @@ void peDistortionNode::UpdateRenderData(peEmitterNode* emitter, _peDistortion* d
         right = xAxisVector;
         up = yAxisVector;
         if (*e->params & 0x400) {
-            f32 vx;
-            f32 vz;
-            vz = n->vel.z;
-            vx = n->vel.x;
-            f32 h = sqrtf(vx * vx + vz * vz);
-            euler.x = atan2(-n->vel.y, h);
+            f32 vx = n->vel.x, vz = n->vel.z, vy = n->vel.y;
+            euler.x = atan2(-vy, sqrtf(vx * vx + vz * vz));
             euler.y = atan2(vx, vz);
             euler.z = 0.0f;
             EulerToQuat(&euler, &q);
@@ -846,14 +875,14 @@ void peDistortionNode::UpdateRenderData(peEmitterNode* emitter, _peDistortion* d
     }
     u32 spinFirst = flags & 0x8000;
     if (spinFirst && (angle < 0.0f ? -angle : angle) > 0.00001f) {
-        spinAround(&up, &right, &fwd, angle);
+        spinAround(&up, &right, &fwd, angle, &rotBefore);
     }
-    projectToNode(&right, &v, n);
-    projectToNode(&up, &v, n);
+    projectToNode(&right, &v, n, &inverse);
+    projectToNode(&up, &v, n, &verticalInverse);
     PSVECScale(&right, &right, n->sizeX * evalSpline(p->scaleX, t));
     PSVECScale(&up, &up, n->sizeY * evalSpline(p->scaleY, t));
     if (!spinFirst && (angle < 0.0f ? -angle : angle) > 0.00001f) {
-        spinAround(&up, &right, &fwd, angle);
+        spinAround(&up, &right, &fwd, angle, &rotAfter);
     }
     bool hasOff = (flags >> 11) & 1;
     if (hasOff) {
@@ -881,7 +910,7 @@ void peDistortionNode::UpdateRenderData(peEmitterNode* emitter, _peDistortion* d
         c.b = 0xff;
         c.g = 0xff;
         c.r = 0xff;
-        c.a = OSf32tou8(255.0f * e->color[3] * evalSpline(p->alpha, t));
+        c.a = FloatToUnsigned8((255.0f * e->color[3]) * evalSpline(p->alpha, t));
         *(u32*)(out + 0x30) = *(u32*)&c;
     }
 }

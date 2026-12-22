@@ -572,67 +572,68 @@ bool CReliveHall::isOpen() {
     return flag_etc->reliveOpenFlag <= GSflagGet(0x3C4);
 }
 
+static inline void putDancer(CReliveStage* st, Pokemon& p) {
+    s32 slot = findEmptySlot(st);
+    Pokemon* dst = stageDancer(st, slot);
+    memcpy(dst, &p, 0xC4);
+    pokemonSetupAfterInsert(0, st, dst);
+    pokemonInit((GCuptr)&p);
+}
+
+static inline void putVisitorHere(CReliveStage* st, Pokemon& p) {
+    memcpy(st->visitor, &p, 0xC4);
+    pokemonSetupAfterInsert(0, st, (Pokemon*)st->visitor);
+    pokemonInit((GCuptr)&p);
+}
+
 void CReliveHall::debugPokemonSetup(s32 mode) {
-    static f32 darkRateTbl[20] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0 };
+    static f32 darkRateTbl[2][10] = { { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0 } };
+    static u16 tempMaxTbl2294[4] = { 0xB9, 0x118, 0x183, 0x132 };
+    static u16 tempMaxTbl2298[4] = { 0x186, 0x124, 0x138, 0 };
+    static u16 tempMaxTbl2317[4] = { 0xB9, 0x118, 0x183, 0x132 };
+    static u16 dptbl[10] = { 0x44, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1, 0 };
+    static u16 dptbl2[10] = { 0x49, 1, 2, 3, 4, 5, 6, 7, 8, 0 };
     if (mode == 0 || mode == 1) {
-        u8 tmp[0xC4];
-        static u16 tempMaxTbl2294[4] = { 0xB9, 0x118, 0x183, 0x132 };
-        static u16 tempMaxTbl2298[3] = { 0x186, 0x124, 0x138 };
-        static u16 dptbl[9] = { 0x44, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1 };
         memset(this, 0, 0x2298);
-        for (u32 i = 0; i < 9; i++) {
-            memset(&stage[i], 0, 0x3D8);
-            pokemonInitAry((GCuptr)stageDancer(&stage[i], 0), 4);
-            pokemonInit((GCuptr)stageVisitor(&stage[i]));
+        for (u32 k = 0; k < 9; k++) {
+            memset(&stage[k], 0, 0x3D8);
+            pokemonInitAry((GCuptr)stageDancer(&stage[k], 0), 4);
+            pokemonInit((GCuptr)stageVisitor(&stage[k]));
         }
-        u32 base = 0;
-        for (s32 s = 0; s < 8; s++, base += 2) {
+        for (s32 i = 0; i < 8; i++) {
+            CReliveStage* st = &stage[i];
+            u8 tmp[0xC4];
             s32 counts[10] = { 4, 3, 2, 1, 1, 1, 1, 1, 1, 0 };
-            u32 id = base;
-            for (s32 d = 0; d < counts[s]; d++, id++) {
-                u16 pick;
-                if (s == 0) pick = tempMaxTbl2294[d];
-                else if (s == 1) pick = tempMaxTbl2298[d];
-                else pick = id;
-                menuPocketDebugMakePokemonByID(*(Pokemon*)tmp, pick, false, 0.0f);
-                s32 slot = findEmptySlot(&stage[s]);
-                Pokemon* dst = stageDancer(&stage[s], slot);
-                memcpy(dst, tmp, 0xC4);
-                pokemonSetupAfterInsert(this, &stage[s], dst);
-                pokemonInit((GCuptr)(Pokemon*)tmp);
+            s32 count = counts[i];
+            for (s32 j = 0; j < count; j++) {
+                u16 id;
+                if (i == 0) id = tempMaxTbl2294[j];
+                else if (i == 1) id = tempMaxTbl2298[j];
+                else id = i * 2 + j;
+                menuPocketDebugMakePokemonByID(*(Pokemon*)tmp, id, false, 0.0f);
+                putDancer(st, *(Pokemon*)tmp);
             }
-            menuPocketDebugMakePokemonByID(*(Pokemon*)tmp, dptbl[s], true, darkRateTbl[(mode != 1) * 10 + s]);
-            memcpy(stage[s].visitor, tmp, 0xC4);
-            pokemonSetupAfterInsert(this, &stage[s], (Pokemon*)stage[s].visitor);
-            pokemonInit((GCuptr)(Pokemon*)tmp);
-            stage[s].hit = 0;
+            menuPocketDebugMakePokemonByID(*(Pokemon*)tmp, dptbl[i], true, darkRateTbl[mode == 1 ? 0 : 1][i]);
+            putVisitorHere(st, *(Pokemon*)tmp);
+            st->hit = 0;
         }
-        return;
-    }
-    if (mode == 2) {
-        u8 tmp[0xC4];
-        static u16 tempMaxTbl2317[4] = { 0xB9, 0x118, 0x183, 0x132 };
-        static u16 dptbl2[9] = { 0x49, 1, 2, 3, 4, 5, 6, 7, 8 };
+    } else if (mode == 2) {
         memset(this, 0, 0x2298);
-        for (u32 i = 0; i < 9; i++) {
-            memset(&stage[i], 0, 0x3D8);
-            pokemonInitAry((GCuptr)stageDancer(&stage[i], 0), 4);
-            pokemonInit((GCuptr)stageVisitor(&stage[i]));
+        for (u32 k = 0; k < 9; k++) {
+            memset(&stage[k], 0, 0x3D8);
+            pokemonInitAry((GCuptr)stageDancer(&stage[k], 0), 4);
+            pokemonInit((GCuptr)stageVisitor(&stage[k]));
         }
-        for (s32 s = 0; s < 9; s++) {
-            for (s32 d = 0; d < 4; d++) {
-                menuPocketDebugMakePokemonByID(*(Pokemon*)tmp, tempMaxTbl2317[d], false, 0.0f);
-                s32 slot = findEmptySlot(&stage[s]);
-                Pokemon* dst = stageDancer(&stage[s], slot);
-                memcpy(dst, tmp, 0xC4);
-                pokemonSetupAfterInsert(this, &stage[s], dst);
-                pokemonInit((GCuptr)(Pokemon*)tmp);
+        for (s32 i = 0; i < 9; i++) {
+            CReliveStage* st = &stage[i];
+            u8 tmp[0xC4];
+            for (s32 j = 0; j < 4; j++) {
+                menuPocketDebugMakePokemonByID(*(Pokemon*)tmp, tempMaxTbl2317[j], false, 0.0f);
+                putDancer(st, *(Pokemon*)tmp);
             }
-            menuPocketDebugMakeDarkPokemonByID(*(Pokemon*)tmp, dptbl2[s], darkRateTbl[10 + s]);
-            memcpy(stage[s].visitor, tmp, 0xC4);
-            pokemonSetupAfterInsert(this, &stage[s], (Pokemon*)stage[s].visitor);
-            pokemonInit((GCuptr)(Pokemon*)tmp);
-            stage[s].hit = 0;
+            menuPocketDebugMakeDarkPokemonByID(*(Pokemon*)tmp, dptbl2[i], darkRateTbl[1][i]);
+            putVisitorHere(st, *(Pokemon*)tmp);
+            st->hit = 0;
         }
     }
 }
@@ -709,6 +710,11 @@ void _heroCallBackFunc(s32, FootStepCounter, s32 steps) {
 }
 
 extern "C" void reliveHallInfomationPokemonDP0(Pokemon* p) {
+#ifndef __MWERKS__
+    if (PortXD_ShowReliveNotice != 0 && PortXD_ShowReliveNotice() == 0) {
+        return;
+    }
+#endif
     if (darkPokemonBiosGetInformationFlag(pokemonBiosGetDarkpokemonDataId(p)) == 0) {
         heroMoveInitEvent();
         heroMoveSetColision(1);

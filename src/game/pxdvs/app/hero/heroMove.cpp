@@ -713,6 +713,10 @@ static inline void heroInitAllFootWork() {
     }
 }
 
+static inline void heroInitFootWorkAll() {
+    heroInitAllFootWork();
+}
+
 static void initFloor() {
     f32 h;
     f32 bestAny;
@@ -771,7 +775,7 @@ static void initFloor() {
             setDisp((HEROMOVE_MEMBER)i, heroMoveIsMember((HEROMOVE_MEMBER)i));
         }
     }
-    heroInitAllFootWork();
+    heroInitFootWorkAll();
     tsLoopHelper2226();
     HeroMove.members[0].unk10 = 300;
     HeroMove.members[1].unk10 = 300;

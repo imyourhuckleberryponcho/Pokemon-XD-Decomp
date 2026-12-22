@@ -137,17 +137,12 @@ extern "C" {
 
 void fadeFluidDispSecond(int layerID, GStexture* tex, f32 progress, f32 blend) {
     enum TsE { TsE0 };
-    GSvec** page;
-    GSvec2* tc;
-    u32 row1;
     s32 y;
-    u32 row0;
     GSgfxLayer* layer = GSgfxLayerFindByID(layerID);
     GSvec interpolated;
     GSvec to;
     GSvec from;
     enum TsE alpha;
-    u32 x;
 
     to.z = to.y = to.x = 1.0f;
     from.z = from.y = from.x = 0.0f;
@@ -209,21 +204,44 @@ void fadeFluidDispSecond(int layerID, GStexture* tex, f32 progress, f32 blend) {
     for (y = 0; y < work->rows; y++) {
         (*(u32*)&layer->unk1998) = 0x98;
         layer->beginSurface(stride * 2);
+        u32 row;
+        GSvec** page;
+        GSvec2* tc;
+        u32 row1;
+        u32 bottom;
+        u32 x;
         page = &_fadeFluidWork.heightPage[_fadeFluidSw];
-        row0 = y * stride;
+        row = y * stride;
         row1 = (y + 1) * stride;
         tc = work->texCoord;
         for (x = 0; x < stride; x++) {
-            GSvec* p0 = &(*page)[x + row0];
-            GSvec2* t0 = &tc[x + row0];
-            GXPosition3f32(p0->x * xScale, p0->y * yScale, p0->z * xScale);
+            u32 top = x + row;
+            bottom = x + row1;
+            GSvec* position = &(*page)[top];
+            GSvec2* uvTop = &tc[top];
+            f32 px;
+            f32 py;
+            f32 pz;
+            px = position->x;
+            py = position->y;
+            pz = position->z;
+            px *= xScale;
+            py *= yScale;
+            pz *= xScale;
+            GXPosition3f32(px, py, pz);
             GXColor4u8(0xFF, 0xFF, 0xFF, (u8)alpha);
-            GXTexCoord2f32(t0->x, t0->y);
-            GSvec* p1 = &(*page)[x + row1];
-            GSvec2* t1 = &tc[x + row1];
-            GXPosition3f32(p1->x * xScale, p1->y * yScale, p1->z * xScale);
+            f32 u = uvTop->x;
+            f32 v = uvTop->y;
+            GXTexCoord2f32(u, v);
+            position = &(*page)[bottom];
+            px = position->x * xScale;
+            pz = position->z * xScale;
+            py = position->y * yScale;
+            GXPosition3f32(px, py, pz);
             GXColor4u8(0xFF, 0xFF, 0xFF, (u8)alpha);
-            GXTexCoord2f32(t1->x, t1->y);
+            u = tc[bottom].x;
+            v = tc[bottom].y;
+            GXTexCoord2f32(u, v);
         }
         layer->endSurface();
     }
@@ -231,17 +249,12 @@ void fadeFluidDispSecond(int layerID, GStexture* tex, f32 progress, f32 blend) {
 
 void fadeFluidDisp(GStexture* tex, f32 progress, f32 blend) {
     enum TsE { TsE0 };
-    GSvec** page;
-    GSvec2* tc;
-    u32 row1;
     s32 y;
-    u32 row0;
     GSgfxLayer* layer = GSgfxLayerFindByID(7);
     GSvec interpolated;
     GSvec to;
     GSvec from;
     enum TsE alpha;
-    u32 x;
 
     to.z = to.y = to.x = 1.0f;
     from.z = from.y = from.x = 0.0f;
@@ -263,21 +276,44 @@ void fadeFluidDisp(GStexture* tex, f32 progress, f32 blend) {
     f32 yScale = work->yScale;
     for (y = 0; y < work->rows; y++) {
         layer->beginSurface(stride * 2);
+        u32 row;
+        GSvec** page;
+        GSvec2* tc;
+        u32 row1;
+        u32 bottom;
+        u32 x;
         page = &_fadeFluidWork.heightPage[_fadeFluidSw];
-        row0 = y * stride;
+        row = y * stride;
         row1 = (y + 1) * stride;
         tc = work->texCoord;
         for (x = 0; x < stride; x++) {
-            GSvec* p0 = &(*page)[x + row0];
-            GSvec2* t0 = &tc[x + row0];
-            GXPosition3f32(p0->x * xScale, p0->y * yScale, p0->z * xScale);
+            u32 top = x + row;
+            bottom = x + row1;
+            GSvec* position = &(*page)[top];
+            GSvec2* uvTop = &tc[top];
+            f32 px;
+            f32 py;
+            f32 pz;
+            px = position->x;
+            py = position->y;
+            pz = position->z;
+            px *= xScale;
+            py *= yScale;
+            pz *= xScale;
+            GXPosition3f32(px, py, pz);
             GXColor4u8(0xFF, 0xFF, 0xFF, (u8)alpha);
-            GXTexCoord2f32(t0->x, t0->y);
-            GSvec* p1 = &(*page)[x + row1];
-            GSvec2* t1 = &tc[x + row1];
-            GXPosition3f32(p1->x * xScale, p1->y * yScale, p1->z * xScale);
+            f32 u = uvTop->x;
+            f32 v = uvTop->y;
+            GXTexCoord2f32(u, v);
+            position = &(*page)[bottom];
+            px = position->x * xScale;
+            pz = position->z * xScale;
+            py = position->y * yScale;
+            GXPosition3f32(px, py, pz);
             GXColor4u8(0xFF, 0xFF, 0xFF, (u8)alpha);
-            GXTexCoord2f32(t1->x, t1->y);
+            u = tc[bottom].x;
+            v = tc[bottom].y;
+            GXTexCoord2f32(u, v);
         }
         layer->endSurface();
     }

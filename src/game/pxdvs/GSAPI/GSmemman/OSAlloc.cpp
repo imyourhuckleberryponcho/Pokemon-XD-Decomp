@@ -41,7 +41,7 @@ struct GSmemCell {
     u32 get_area(GSmemHeapDesc*);
     u32 start() { return addr; }
     s32 getSize() { return size; }
-    GSmemCell* getNext() { GSmemCell* n = next; return n; }
+    GSmemCell* getNext() { return next; }
     u32 end() { return addr + size; }
     void init(int);
     void clear();
@@ -439,25 +439,27 @@ void* OSAllocFromHeap(OSHeapHandle heap, u32 size) {
     GSmemCell* newCell;
     u32 leftoverSize;
     s32 max;
+    u32 area;
 
     hd = &((GSmemHeapDesc*)HeapArray)[heap];
     size += hd->getHeaderSize();
     size = (size + 0x1F) & 0xFFFFFFE0;
     if (hd->unk10 == 1) {
         cell = NULL;
-        for (c = hd->free; c != NULL; c = c->next) {
-            if ((s32)size <= c->getSize()) {
-                if ((s32)size == c->getSize()) {
+        for (c = hd->free; c != NULL; c = c->getNext()) {
+            if ((s32)size > c->getSize()) {
+                continue;
+            }
+            if ((s32)size == c->getSize()) {
+                cell = c;
+                break;
+            }
+            if (cell != NULL) {
+                if (c->getSize() < cell->getSize()) {
                     cell = c;
-                    break;
                 }
-                if (cell != NULL) {
-                    if (c->getSize() < cell->getSize()) {
-                        cell = c;
-                    }
-                } else {
-                    cell = c;
-                }
+            } else {
+                cell = c;
             }
         }
     } else if (hd->unk10 == 3) {
@@ -465,7 +467,7 @@ void* OSAllocFromHeap(OSHeapHandle heap, u32 size) {
         cell = NULL;
         for (c = hd->free; c != NULL; c = c->getNext()) {
             if (max <= c->getSize()) {
-                max = c->size;
+                max = c->getSize();
                 cell = c;
             }
         }
@@ -509,7 +511,8 @@ void* OSAllocFromHeap(OSHeapHandle heap, u32 size) {
             }
             cell->size = size;
             newCell->init(leftoverSize);
-            newCell->addr = cell->end();
+            area = cell->end();
+            newCell->addr = area;
         } else {
             newCell = (GSmemCell*)((u8*)cell + size);
             cell->size = size;

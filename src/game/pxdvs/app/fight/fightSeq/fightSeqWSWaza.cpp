@@ -1411,18 +1411,19 @@ void fightSeqWazaExec(void* floor, u16 wazaId) {
 }
 
 void fightSeqCallExec(void* floor) {
+    FightOutPokemon* attack;
+    FIGHT_TRAINER* trainer;
     u16 msgId;
     u8 kaijo;
     u8 hyper;
-    FightOutPokemon* attack;
+    u8 raised;
     u8 fightType;
-    u8 abicnt;
-    FIGHT_TRAINER* trainer;
     u8 kakuritu;
+    u16 rnd;
 
     kaijo = 0;
     hyper = 0;
-    abicnt = 0;
+    raised = 0;
     fightType = fightFloor_GetFightType(0);
     attack = fightFloor_GetAttackPokemonPtr(0);
     trainer = fightFloorGetFightOutPokemonPtrToFightTrainerPtr(0, attack);
@@ -1430,7 +1431,8 @@ void fightSeqCallExec(void* floor) {
     if (pokemonIsDarkPokemon(fightOutPokemonGetPokemonPtr(attack)) == 1) {
         kakuritu = pokemonGetDarkPokemonCallKakuritu(fightOutPokemonGetPokemonPtr(attack));
         if (fightOutPokemonIsJoutaiDataId(attack, 0x3E) == 1) {
-            if ((u16)HSD_Rand() % 100 < kakuritu) {
+            rnd = HSD_Rand();
+            if (rnd % 100 < (u8)kakuritu) {
                 msgId = 0x4FD3;
                 hyper = 1;
                 if (fightOutPokemonIsJoutaiDataId(attack, 8) == 1) {
@@ -1438,39 +1440,42 @@ void fightSeqCallExec(void* floor) {
                 }
             } else {
                 msgId = 0x4FD4;
-                if (fightOutPokemonIsJoutaiDataId(attack, 8) == 1 && (u16)HSD_Rand() % 100 < kakuritu / 2) {
-                    kaijo = 1;
+                if (fightOutPokemonIsJoutaiDataId(attack, 8) == 1) {
+                    rnd = HSD_Rand();
+                    if (rnd % 100 < ((kakuritu >> 1) & 0x7F)) {
+                        kaijo = 1;
+                    }
                 }
             }
         } else if (fightOutPokemonIsJoutaiDataId(attack, 8) == 1) {
             msgId = 0x4FD2;
             kaijo = 1;
         } else {
-            abicnt = 1;
+            raised = 1;
         }
     } else if (fightOutPokemonIsJoutaiDataId(attack, 8) == 1) {
         msgId = 0x4FD2;
         kaijo = 1;
     } else {
-        abicnt = 1;
+        raised = 1;
     }
-    if (abicnt == 1) {
-        abicnt = fightOutPokemon_GetAbicntAverage(attack);
+    if (raised == 1) {
+        u8 abicnt = fightOutPokemon_GetAbicntAverage(attack);
         if (abicnt < 0xC) {
             msgId = 0x4F13;
             GSmsgGetGSchar(wazaGetStatus(0, 0xDB, 1, 0));
             fightMsgctrlSetValue(0xD, GSmsgGetGSchar(0x4F79));
             fightMsgctrlSetValue(0xE, GSmsgGetGSchar(0x4F9C));
             fightMsgctrlSetValue(0x41, GSmsgGetGSchar(0x4F10));
+            raised = 1;
             fightOutPokemon_SetAbicntAverage(attack, abicnt + 1);
-            abicnt = 1;
         } else {
             msgId = 0x4F18;
-            abicnt = 0;
+            raised = 0;
         }
     }
     fightTrainerCallEffect(trainer, 0);
-    fightOutPokemonDarkPokemonKaijoEffect(attack, kaijo, hyper, abicnt, 0, 0);
+    fightOutPokemonDarkPokemonKaijoEffect(attack, kaijo, hyper, raised, 0, 0);
     fightMsgctrlSetValue(0x13, fightTrainerGetNamePtr(trainer));
     fightMainAllCamera(1, 0);
     fightMenuOpenMsg(0x4FD0);
@@ -1496,12 +1501,12 @@ void fightSeqCallExec(void* floor) {
             fightSeqCheckSetHensinBuffToMotoPokemon(attack, 0xC5);
         }
     }
-    fightOutPokemonDarkPokemonKaijoEffect(attack, kaijo, hyper, abicnt, msgId, 1);
-    fightOutPokemonDarkPokemonKaijoEffect(attack, kaijo, hyper, abicnt, 0, 2);
+    fightOutPokemonDarkPokemonKaijoEffect(attack, kaijo, hyper, raised, msgId, 1);
+    fightOutPokemonDarkPokemonKaijoEffect(attack, kaijo, hyper, raised, 0, 2);
     fightMenuCloseMsg();
     fightMenuFightOutPokemonCloseStatusMenu(attack, fightType, 0);
     fightTrainerCallEffect(trainer, 3);
-    fightOutPokemonDarkPokemonKaijoEffect(attack, kaijo, hyper, abicnt, 0, 3);
+    fightOutPokemonDarkPokemonKaijoEffect(attack, kaijo, hyper, raised, 0, 3);
     wazaSequenceSysFreeAllWaza();
     fightMenuAllFightTrainerCloseStatusMenu(0);
     fightMenuAllFightOutPokemonCloseStatusMenu(0);

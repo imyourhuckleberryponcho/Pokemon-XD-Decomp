@@ -359,6 +359,7 @@ void* FloorModuleList::makePushState(FloorStateMode mode) {
     u32 total;
     void* state;
     FloorModuleEntry* entry;
+    u32* words;
 
     dumpModule();
     total = 0;
@@ -377,9 +378,10 @@ void* FloorModuleList::makePushState(FloorStateMode mode) {
         return 0;
     }
     pushSize = total + 8;
-    hdr[0] = 0x464C4F52;
-    hdr[1] = total + 8;
-    p = (u8*)(hdr + 2);
+    words = hdr;
+    *words++ = 0x464C4F52;
+    *words++ = total + 8;
+    p = (u8*)words;
     for (entry = head; entry != 0; entry = entry->getNext()) {
         iface = entry->getModuleInterface();
         if (iface != 0 && iface->getPushSize != 0) {

@@ -1472,6 +1472,20 @@ void HSD_JObjAddAnimAll(HSD_JObj* jobj, HSD_AnimJoint* ajoint,
     }
 }
 
+#ifndef __MWERKS__
+
+
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+void (*PortXD_JObjUpdateTrace)(void* jobj, u32 type, f32 value, const f32* pathPoint) = 0;
+#ifdef __cplusplus
+}
+#endif
+#endif
+
 static void JObjUpdateFunc(void* obj, u32 type, HSD_ObjData* val)
 {
     HSD_JObj* jobj = obj;
@@ -1481,6 +1495,11 @@ static void JObjUpdateFunc(void* obj, u32 type, HSD_ObjData* val)
     HSD_RObj* robj;
     Mtx mtx;
 
+#ifndef __MWERKS__
+    if (jobj != NULL && PortXD_JObjUpdateTrace != 0) {
+        PortXD_JObjUpdateTrace(jobj, type, val->fv, NULL);
+    }
+#endif
     if (jobj != NULL) {
         switch (type) {
         case HSD_A_J_PATH:
@@ -1495,6 +1514,15 @@ static void JObjUpdateFunc(void* obj, u32 type, HSD_ObjData* val)
             HSD_ASSERT(0x24F, jp);
             HSD_ASSERT(0x250, jp->u.spline);
             splArcLengthPoint(&p, jp->u.spline, val->fv);
+#ifndef __MWERKS__
+            if (PortXD_JObjUpdateTrace != 0) {
+                f32 pt[3];
+                pt[0] = p.x;
+                pt[1] = p.y;
+                pt[2] = p.z;
+                PortXD_JObjUpdateTrace(jobj, type, val->fv, pt);
+            }
+#endif
             HSD_JObjSetTranslateX(jobj, p.x);
             HSD_JObjSetTranslateY(jobj, p.y);
             HSD_JObjSetTranslateZ(jobj, p.z);

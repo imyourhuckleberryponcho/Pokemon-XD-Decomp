@@ -357,8 +357,7 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
     s32 id = (*(s32*)&layer->id);
     u16 i;
     f32 dist, cx, cy;
-    f32 x0, y0, x1, sz;
-    f32 fade, bright, refSize, farDist, baseSize, ang;
+    f32 ang;
     f32 mtx[16];
     f32 m[12];
     f32 m2[12];
@@ -377,6 +376,7 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
         GSvec right;
         GSvec camPos;
         s32 status;
+        f32 x0, y0, x1, sz, fade, k, step, bright, refSize, farDist, baseSize;
         if (lf == 0) {
             continue;
         }
@@ -398,10 +398,12 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
             GScameraLoadActiveCameraMatrix(-1);
             m = (f32*)GScameraGetMatrixPtr(cam);
             GScameraGetPosition(cam, (f32*)&camPos);
+            f32 upY = m[5], upZ = m[9];
+            up.set(m[1], upY, upZ);
             cx = 320.0f;
             cy = 240.0f;
-            up.set(m[1], m[5], m[9]);
-            right.set(m[0], m[4], m[8]);
+            f32 rightY = m[4], rightZ = m[8];
+            right.set(m[0], rightY, rightZ);
             GSgfxProjectSetupParameters();
             projReady = 1;
         }
@@ -420,10 +422,10 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
         if (d->flags & 0x10) {
             if (d->flags & 0x20) {
                 GSvec pts[21];
-                f32 step = 0.2f * d->sunRadius;
+                step = 0.2f * d->sunRadius;
                 u16 j;
                 for (j = 0; j < 5; j++) {
-                    f32 k = step * OSu16tof32(j);
+                    k = step * OSu16tof32(j);
                     _lfSub(&pts[j], &lf->m_sun, &up, k);
                     _lfAdd(&pts[j + 5], &lf->m_sun, &up, k);
                     _lfSub(&pts[j + 10], &lf->m_sun, &right, k);
@@ -567,8 +569,9 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
                         } else {
                             t = 1.0f - 1.0f / e->pos;
                         }
-                        f32 adj = t * (800.0f / farDist) * (baseSize / refSize - 1.0f);
-                        sz *= 1.0f + adj;
+                        t *= 800.0f / farDist;
+                        t *= baseSize / refSize - 1.0f;
+                        sz *= 1.0f + t;
                     } else {
                         sz *= 1.0f + (baseSize - 1.0f) * PSVECMag(&off) / 800.0f;
                     }

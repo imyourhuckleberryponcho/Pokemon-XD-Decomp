@@ -95,6 +95,10 @@ static inline f32 OSs16tof32(s16 v) {
     return __OSs16tof32(&v);
 }
 
+static inline void OSs16tof32Out(s16* in, f32* out) {
+    *out = __OSs16tof32(in);
+}
+
 static inline void __OSf32tos16(register f32 arg, volatile register s16* out) {
 #ifdef __MWERKS__
     asm { psq_st arg, 0(out), 1, 5 }
@@ -166,6 +170,26 @@ struct VEC_RECT {
     s16 dx2, dy2, dx, dy;
 };
 
+struct VGGradRecord {
+    u8 ratio;
+    u32 color;
+};
+struct VGGradient {
+    u8 recordCount;
+    VGGradRecord records[8];
+};
+struct VGColor {
+    u8 r, g, b, a;
+};
+struct VGFillStyle {
+    u8 flags;
+    gc_bes32 color;
+    FLASHMATRIX gradientMatrix;
+    VGGradient gradient;
+    gc_be32 bitmapID;
+    FLASHMATRIX bitmapMatrix;
+};
+
 struct VEC_GRAPH_DATA {
     s32 on[2];
     s32 idx[2];
@@ -175,9 +199,9 @@ struct VEC_GRAPH_DATA {
     GCsptr cxform;
     s32 color2;
     u32 numStyles;
-    u8* styles;
+    VGFillStyle* styles;
     s32 f3C;
-    u8* grad;
+    VGGradient* grad;
     s32 gx;
     s32 gy;
     f32 gf[6];
@@ -240,7 +264,6 @@ static VEC_GRAPH_DATA gVecDat;
 static u32 scanline_buffer[0x1E0][0x50];
 static VEC_RECT vecRect;
 static LPOINT lPoint[4];
-static u32 lList[0x601];
 static s32 debugstep = 1;
 static s32 _type = 1;
 static s32 _src = 4;
@@ -259,145 +282,208 @@ static void getUV(GSvec2* a, GSvec2* b, GSvec2* c, FLASHMATRIXF* m, FLASHMATRIXF
 static void SpriteDisp(GStexture* tex, FLASHMATRIXF* mf, FLASHMATRIX* m, GSvec2* pts, VEC_GRAPH_DATA* d, FLASHCXFORM* cx);
 static _SHAPERECORD* SpriteCode(u32, _SHAPERECORD* rec, u16 id, FLASHMATRIXF* mf, FLASHMATRIX* m, s32 x, s32 y, VEC_GRAPH_DATA* d, FLASHCXFORM* cx);
 
-static inline void lListPush(u32 color, s16 x, s16 y) {
-    if (lList[0] >= 0x200) {
-        if (debugstep == 0x1229) {
-            lList[0] = 0;
-        } else {
-            if (lList[0] != 0) GSprimDraw2DLineListC(&lList[0x201], lList[0] >> 1, &lList[1]);
-            lList[0] = 0;
-        }
+struct VEC_LINELIST {
+    u32 count;
+    SDCol4 colors[512];
+    GSvec2 positions[512];
+};
+static VEC_LINELIST lList;
+
+static inline void flushLineList() {
+    if (debugstep == 0x1229) {
+        lList.count = 0;
+        return;
     }
+    if (lList.count != 0) GSprimDraw2DLineListC(lList.positions, lList.count >> 1, lList.colors);
+    lList.count = 0;
+}
+
+static inline void lListPush(s16 x, s16 y, u32 color) {
+    if (lList.count >= 0x200) flushLineList();
 #ifdef __MWERKS__
-    memcpy(&(&lList[1])[lList[0]], &color, 4);
+    memcpy(&lList.colors[lList.count], &color, 4);
 #else
-    GC_SETBYTES32(&lList[1 + lList[0]], color);
+    GC_SETBYTES32(&lList.colors[lList.count], color);
 #endif
-    ((f32*)lList)[0x201 + lList[0] * 2] = __OSs16tof32(&x);
-    ((f32*)lList)[0x201 + lList[0] * 2 + 1] = __OSs16tof32(&y);
-    lList[0] += 1;
+    OSs16tof32Out(&x, &lList.positions[lList.count].x);
+    OSs16tof32Out(&y, &lList.positions[lList.count].y);
+    lList.count++;
+}
+
+static inline void drawLineSegment(s16 x1, s16 x2, s16 y, VEC_GRAPH_DATA* d) {
+    if (d->grad != 0) {
+        gradientline(x1, x2, y, d);
+    } else {
+        lListPush(x1, y, d->color);
+        lListPush(x2, y, d->color);
+    }
 }
 
 static void SBscan(void) {
-    u32* p;
+    s32 j;
     s16 y;
-    s16 x;
     VEC_GRAPH_DATA* gd = &gVecDat;
     if (gd->numStyles > 4) {
         printf("ERROR:style count %d\n", gd->numStyles);
         return;
     }
     if (debugstep == 0x174B || debugstep == 0x77F) return;
-    {
-        {
-        GSprimSetLineWidth(1.0f);
-        lList[0] = 0;
-        for (u32 i = 0; i < gd->numStyles; i++) {
-            calcVecRect(&vecRect, gd, i);
-            lPoint[i].d = *gd;
+
+    GSprimSetLineWidth(1.0f);
+    lList.count = 0;
+
+    u32 i;
+    for (i = 0; i < gd->numStyles; i++) {
+        calcVecRect(&vecRect, gd, i);
+        lPoint[i].d = *gd;
+    }
+
+    for (y = vecRect.y0; y <= vecRect.y1; ++y) {
+        lPoint[3].n = 0;
+        lPoint[2].n = 0;
+        lPoint[1].n = 0;
+        lPoint[0].n = 0;
+
+        for (s16 wordCol = vecRect.x0 / 8; wordCol <= vecRect.x1 / 8; ++wordCol) {
+            u32 word = scanline_buffer[y][wordCol];
+            if (word != 0) SBdec(word, wordCol, gd->numStyles);
         }
-        u32* row = scanline_buffer[0];
-        y = vecRect.y0;
-        row = scanline_buffer[y];
-        for (; y <= vecRect.y1; row += 0x50, y++) {
-            lPoint[3].n = 0;
-            lPoint[2].n = 0;
-            lPoint[1].n = 0;
-            lPoint[0].n = 0;
-            x = (s16)(vecRect.x0 / 8);
-            p = row + x;
-            for (; x <= vecRect.x1 / 8; p++, x++) {
-                if (*p != 0) SBdec(*p, x, gd->numStyles);
+
+        for (i = 0; i < gd->numStyles; i++) {
+            if (lPoint[i].n % 2 != 0) continue;
+            for (j = 0; j < lPoint[i].n; j += 2) {
+                drawLineSegment(lPoint[i].x[j], lPoint[i].x[j + 1], y, &lPoint[i].d);
             }
-            for (u32 i = 0; i < gd->numStyles; i++) {
-                LPOINT* lp = &lPoint[i];
-                if (lp->n % 2 == 0) {
-                    u8** gp = &lp->d.grad;
-                    VEC_GRAPH_DATA* dp = &lp->d;
-                    s32* cp = &lp->d.color;
-                    for (int j = 0; j < lp->n; j += 2) {
-                        u16 rf_t = lp->x[j + 1];
-                        s16 x1 = rf_t;
-                        s16 x0 = lp->x[j];
-                        if (*gp != 0) {
-                            gradientline(x0, x1, y, dp);
-                        } else {
-                            lListPush(*cp, x0, y);
-                            lListPush(*cp, x1, y);
-                        }
-                    }
-                }
-            }
-        }
-        if (debugstep == 0x1229) {
-            lList[0] = 0;
-            return;
-        }
-        if (lList[0] != 0) GSprimDraw2DLineListC(&lList[0x201], lList[0] >> 1, &lList[1]);
-        lList[0] = 0;
         }
     }
+
+    flushLineList();
 }
 
 static inline void plot(s16 x, s16 y) {
-    s16 px = x;
-    if (px < 0) px = 0;
-    if (px >= 0x280) px = 0x27F;
-    if (y >= 0 && y < 0x1E0) {
-        u32* word = &scanline_buffer[y][px / 8];
-        if (gVecDat.on[0] != 0) {
-            u32 bit = bit_value[gVecDat.idx[0] + (px % 8) * 4];
-            if ((*word & bit) != 0) *word = *word ^ bit;
-            else *word = *word | bit;
-        }
-        if (gVecDat.on[1] != 0) {
-            u32 bit = bit_value[gVecDat.idx[1] + (px % 8) * 4];
-            if ((*word & bit) != 0) *word = *word ^ bit;
-            else *word = *word | bit;
-        }
-        if (debugstep == 0) printf("x = %3d\t\ty = %3d\n", y);
+    if (x < 0) x = 0;
+    if (x >= 0x280) x = 0x27F;
+
+    if (y < 0 || y >= 0x1E0) return;
+
+    s32 wordCol = x / 8;
+    u32* wordPtr = &scanline_buffer[y][wordCol];
+    if (gVecDat.on[0] != 0) {
+        u32 bit = bit_value[gVecDat.idx[0] + (x % 8) * 4];
+        if ((*wordPtr & bit) != 0) *wordPtr ^= bit;
+        else *wordPtr |= bit;
+    }
+    if (gVecDat.on[1] != 0) {
+        u32 bit = bit_value[gVecDat.idx[1] + (x % 8) * 4];
+        if ((*wordPtr & bit) != 0) *wordPtr ^= bit;
+        else *wordPtr |= bit;
+    }
+    if (debugstep == 0) printf("x = %3d\t\ty = %3d\n", x, y);
+}
+
+static inline void updateBounds(GSvec2* point) {
+    s16 x = OSf32tos16(point->x);
+    s16 y = OSf32tos16(point->y);
+    if (x < gVecDat.box[0]) gVecDat.box[0] = x;
+    if (x > gVecDat.box[2]) gVecDat.box[2] = x;
+    if (y < gVecDat.box[1]) gVecDat.box[1] = y;
+    if (y > gVecDat.box[3]) gVecDat.box[3] = y;
+}
+
+static void scanCurve(const GSvec2* transformed) {
+    GSvec2 curve[3];
+    GSvec2 current;
+    GSvec2 sample;
+    f32 parameter = 0.0f;
+    curve[1] = transformed[2];
+    if (transformed[0].y < transformed[1].y) {
+        curve[0].x = transformed[0].x;
+        curve[0].y = transformed[0].y;
+        curve[2].x = transformed[1].x;
+        curve[2].y = transformed[1].y;
+    } else {
+        curve[0].x = transformed[1].x;
+        curve[0].y = transformed[1].y;
+        curve[2].x = transformed[0].x;
+        curve[2].y = transformed[0].y;
+    }
+
+    current = curve[0];
+    for (s32 segment = 0; segment < 10 - 1; ++segment) {
+        parameter += 1.0f / 10;
+        flcalcBezier3(&sample, curve, parameter);
+        SBline(&current, &sample);
+        current.x = sample.x;
+        current.y = sample.y;
+        updateBounds(&sample);
+    }
+    sample = curve[2];
+    SBline(&current, &sample);
+    updateBounds(&sample);
+}
+
+static inline void calcCross(VEC_GRAPH_DATA* d) {
+    for (s16 i = 0; i < d->grad->recordCount; ++i) {
+        u8 ratio = d->grad->records[i].ratio;
+        f32 stopX = (f32)(ratio - 128);
+        stopX = stopX * d->gf[0] + 128;
+        getCrossPoint(i, (s16)(d->gx + (s16)stopX), -0x100, 0x200, (s16)(d->gx + 128), 128, d);
     }
 }
 
-static inline void buildGradient(VEC_GRAPH_DATA* d) {
-    s32 off = 0;
-    s16 i = 0;
-    for (; i < *d->grad; i++, off += 8) {
-        s32 gx = d->gx;
-        f32 v = (f32)(d->grad[off + 4] - 0x80);
-        getCrossPoint(i, (s16)(gx + (s16)(v * d->gf[0] + 128.0f)), -0x100, 0x200, (s16)(gx + 0x80), 0x80, d);
-    }
-    u32 prev;
-    memcpy(&prev, d->grad + 8, 4);
-    s32 k = 0;
-    s32 n = 0;
-    off = n << 3;
-    for (; k < *d->grad; k++, off += 8) {
-        s32 span = d->grad[off + 4] - n;
-        if (span != 0) {
-            u8* a = (u8*)&prev;
-            u8* b = d->grad + off + 8;
-            f32 b0 = __OSu8tof32(&b[0]);
-            f32 b1 = __OSu8tof32(&b[1]);
-            f32 b2 = __OSu8tof32(&b[2]);
-            f32 b3 = __OSu8tof32(&b[3]);
-            f32 d0 = (b0 - (f32)a[0]) / (f32)span;
-            f32 d1 = (b1 - (f32)a[1]) / (f32)span;
-            f32 d2 = (b2 - (f32)a[2]) / (f32)span;
-            f32 d3 = (b3 - (f32)a[3]) / (f32)span;
-            for (s32 j = 0; j < span; j++) {
-                u8 c0 = (u8)(s32)(d0 * (f32)j + (f32)a[0]);
-                u8 c1 = (u8)(s32)(d1 * (f32)j + (f32)a[1]);
-                u8 c2 = (u8)(s32)(d2 * (f32)j + (f32)a[2]);
-                u8 c3 = (u8)(s32)(d3 * (f32)j + (f32)a[3]);
-                d->palette[j + n] = flcalcMultiTransformColor(d->cxform, (c0 << 24) | (c1 << 16) | (c2 << 8) | c3);
+static inline void calcRamp(VEC_GRAPH_DATA* d, f32& slopeR, f32& slopeG, f32& slopeB, f32& slopeA) {
+    VGColor color;
+    memcpy(&color, &d->grad->records[0].color, sizeof(color));
+
+    s32 i;
+    s32 j;
+    s32 total;
+    s32 segmentLength;
+    for (i = total = 0; i < d->grad->recordCount; ++i) {
+        segmentLength = d->grad->records[i].ratio - total;
+        if (segmentLength != 0) {
+            u8* stopColor = (u8*)&d->grad->records[i].color;
+            f32 endR = __OSu8tof32(&stopColor[0]);
+            f32 endG = __OSu8tof32(&stopColor[1]);
+            f32 endB = __OSu8tof32(&stopColor[2]);
+            f32 endA = __OSu8tof32(&stopColor[3]);
+            slopeR = (endR - color.r) / segmentLength;
+            slopeG = (endG - color.g) / segmentLength;
+            slopeB = (endB - color.b) / segmentLength;
+            slopeA = (endA - color.a) / segmentLength;
+            for (j = 0; j < segmentLength; ++j) {
+                u32 packed = ((u32)(u8)(s32)(slopeR * j + color.r) << 24) |
+                             ((u32)(u8)(s32)(slopeG * j + color.g) << 16) |
+                             ((u32)(u8)(s32)(slopeB * j + color.b) << 8) |
+                             (u32)(u8)(s32)(slopeA * j + color.a);
+                d->palette[j + total] = flcalcMultiTransformColor(d->cxform, packed);
             }
         }
-        memcpy(&prev, d->grad + off + 8, 4);
-        n += span;
+        memcpy(&color, &d->grad->records[i].color, sizeof(color));
+        total += segmentLength;
     }
-    memcpy(&prev, &d->palette[n - 1], 4);
-    for (; n < 0x100; n++) memcpy(&d->palette[n], &prev, 4);
+
+    memcpy(&color, &d->palette[total - 1], sizeof(color));
+    for (; total < 0x100; ++total) memcpy(&d->palette[total], &color, sizeof(color));
+}
+
+static inline void calcGradientRamp(VEC_GRAPH_DATA* d, f32& slopeR, f32& slopeG, f32& slopeB, f32& slopeA) {
+    calcCross(d);
+    calcRamp(d, slopeR, slopeG, slopeB, slopeA);
+}
+
+static inline void setGradientTrig(VEC_GRAPH_DATA* d) {
+    d->gf[2] = sin(d->gf[1]);
+    d->gf[3] = cos(d->gf[1]);
+    d->gf[4] = sin(-d->gf[1]);
+    d->gf[5] = cos(-d->gf[1]);
+}
+
+static inline void writeVecRect(VEC_RECT* r, VEC_GRAPH_DATA* d) {
+    r->y0 = (d->box[1] < 0) ? 0 : d->box[1];
+    r->y1 = (d->box[3] >= 0x1E0) ? 0x1E0 - 1 : d->box[3];
+    r->x0 = (d->box[0] < 0) ? 0 : d->box[0];
+    r->x1 = (d->box[2] >= 0x280) ? 0x280 - 1 : d->box[2];
 }
 
 extern "C++" {
@@ -450,161 +536,144 @@ static void SBdec(u32 mask, s16 x, u32 n) {
 }
 }
 
+static inline void storeVecRect(bool swapped, GSvec2* start, GSvec2* end) {
+    vecRect.x0 = (swapped ? OSf32tos16(end->x) : OSf32tos16(start->x));
+    vecRect.y0 = (swapped ? OSf32tos16(end->y) : OSf32tos16(start->y));
+    vecRect.x1 = (swapped ? OSf32tos16(start->x) : OSf32tos16(end->x));
+    vecRect.y1 = (swapped ? OSf32tos16(start->y) : OSf32tos16(end->y));
+}
+
 static void SBline(GSvec2* p0, GSvec2* p1) {
-    f32 y1;
-    s16 last = -1;
-    if (debugstep != 0x77F) {
-        f32 y0 = p0->y;
-        y1 = p1->y;
-        if (y0 < y1) {
-            vecRect.x0 = OSf32tos16(p0->x);
-            vecRect.y0 = OSf32tos16(p0->y);
-            vecRect.x1 = OSf32tos16(p1->x);
-            vecRect.y1 = OSf32tos16(p1->y);
-        } else if (y0 > y1) {
-            vecRect.x0 = OSf32tos16(p1->x);
-            vecRect.y0 = OSf32tos16(p1->y);
-            vecRect.x1 = OSf32tos16(p0->x);
-            vecRect.y1 = OSf32tos16(p0->y);
-        } else {
-            return;
+    s16 prevY = -1;
+    if (debugstep == 0x77F) return;
+    bool swap;
+    if (p0->y < p1->y) {
+        swap = false;
+        storeVecRect(swap, p0, p1);
+    } else if (p0->y > p1->y) {
+        swap = true;
+        storeVecRect(swap, p0, p1);
+    } else {
+        return;
+    }
+
+    vecRect.dy = (s16)(vecRect.y1 - vecRect.y0);
+    if (vecRect.dy == 0) return;
+
+    s16 x;
+    s16 y;
+    s16 dxSign = (vecRect.x1 > vecRect.x0) ? 1 : -1;
+    vecRect.dx = (vecRect.x1 > vecRect.x0) ? (vecRect.x1 - vecRect.x0) : (vecRect.x0 - vecRect.x1);
+    vecRect.dx2 = (s16)(vecRect.dx * 2);
+    vecRect.dy2 = (s16)(vecRect.dy * 2);
+
+    x = vecRect.x0;
+    y = vecRect.y0;
+    s16 i;
+    s16 error;
+
+    if (vecRect.dx == 0) {
+        for (i = 0; i < vecRect.dy; ++i) plot(x, y++);
+        return;
+    }
+    if (vecRect.dy < 2) {
+        plot(x, y);
+        return;
+    }
+    if (vecRect.dx >= vecRect.dy) {
+        error = (s16)-vecRect.dx;
+        for (i = 0; i <= vecRect.dx; ++i) {
+            if (y == vecRect.y1) break;
+            if (prevY != y) {
+                plot(x, y);
+                prevY = y;
+            }
+            x += dxSign;
+            error += vecRect.dy2;
+            if (error >= 0) {
+                ++y;
+                error -= vecRect.dx2;
+            }
         }
-        vecRect.dy = vecRect.y1 - vecRect.y0;
-        if (vecRect.dy != 0) {
-            s16 step = (vecRect.x1 > vecRect.x0) ? 1 : -1;
-            s16 dx = (vecRect.x1 > vecRect.x0) ? vecRect.x1 - vecRect.x0 : vecRect.x0 - vecRect.x1;
-            vecRect.dx = dx;
-            s16 x = vecRect.x0;
-            vecRect.dx2 = dx * 2;
-            s16 y = vecRect.y0;
-            vecRect.dy2 = vecRect.dy * 2;
-            if (dx == 0) {
-                for (s16 i = 0; i < vecRect.dy; i++) {
-                    s16 yy = y;
-                    y++;
-                    plot(x, yy);
-                }
-                return;
-            }
-            if (vecRect.dy < 2) {
-                plot(x, y);
-                return;
-            }
-            if (dx >= vecRect.dy) {
-                s16 i;
-                s16 err;
-                for (i = 0, err = -dx; i <= vecRect.dx; i++) {
-                    if (y == vecRect.y1) return;
-                    if (last != y) {
-                        plot(x, y);
-                        last = y;
-                    }
-                    x += step;
-                    err += vecRect.dy2;
-                    if (err >= 0) {
-                        y++;
-                        err -= vecRect.dx2;
-                    }
-                }
-                return;
-            }
-            s16 err = -vecRect.dy;
-            for (s16 i = 0; i < vecRect.dy; i++) {
-                plot(x, y);
-                y++;
-                err += vecRect.dx2;
-                if (err >= 0) {
-                    x += step;
-                    err -= vecRect.dy2;
-                }
-            }
+        return;
+    }
+    error = (s16)-vecRect.dy;
+    for (i = 0; i < vecRect.dy; ++i) {
+        plot(x, y);
+        ++y;
+        error += vecRect.dx2;
+        if (error >= 0) {
+            x += dxSign;
+            error -= vecRect.dy2;
         }
     }
 }
 
+#define FILLSTYLE(d, i) ((d)->styles[i])
+
 static void calcVecRect(VEC_RECT* r, VEC_GRAPH_DATA* d, s32 idx) {
-    f32 sy;
-    f32 len;
-    u32 tmp = d->box[2] + d->box[0];
-    d->box[4] = (s16)((s32)((tmp >> 31) + tmp) >> 1);
-    tmp = d->box[3] + d->box[1];
-    d->box[5] = (s16)((s32)((tmp >> 31) + tmp) >> 1);
+    d->box[4] = (s16)((d->box[2] + d->box[0]) / 2);
+    d->box[5] = (s16)((d->box[3] + d->box[1]) / 2);
     d->box[6] = (s16)(d->box[2] - d->box[0]);
     d->box[7] = (s16)(d->box[3] - d->box[1]);
-    u8* styles = d->styles;
-    if (styles != 0) {
+
+    if (d->styles != 0) {
         if (idx != 0) {
-            u8* st = styles + (idx << 7);
-            switch (st[0]) {
+            switch (FILLSTYLE(d, idx).flags) {
             case 0:
-                d->color = flcalcMultiTransformColor(d->cxform, GC_AT(s32, st, 4));
-                d->grad = 0;
-                return;
-            case 16:
-                d->grad = st + 0x20;
-                if (d->gf[0] == 0.0f) d->gf[0] = 1.0f;
-                buildGradient(d);
-                return;
-            }
-        } else {
-            u8* st = styles + (idx << 7);
-            s32 sx = GC_AT(s32, st, 8);
-            f32 fx = (f32)sx;
-            sy = (f32)GC_AT(s32, st, 0xC);
-            d->gx = GC_AT(s32, st, 0x18) / 20 - d->box[4];
-            len = fx * fx + sy * sy;
-            u8* stb = d->styles;
-            stb += (idx << 7);
-            d->gy = GC_AT(s32, stb, 0x1C) / 20 - d->box[5];
-            if (len > 0.0f) len = vgSqrtf(len);
-            d->gf[1] = vgAcosf(fx / len);
-            if (sy < 0.0f) d->gf[1] = -d->gf[1];
-            s16 hh = d->box[6];
-            s32 hm = hh - 1;
-            if (hm != 0) d->gf[0] = (1638.4f * (len / 65536.0f)) / (f32)hm;
-            else d->gf[0] = 1638.4f * (len / 65536.0f);
-            d->gf[2] = sin(d->gf[1]);
-            d->gf[3] = cos(d->gf[1]);
-            d->gf[4] = sin(-d->gf[1]);
-            d->gf[5] = cos(-d->gf[1]);
-            u8* st2 = d->styles + (idx << 7);
-            switch (st2[0]) {
-            case 0:
-                d->color = flcalcMultiTransformColor(d->cxform, GC_AT(s32, st2, 4));
+                d->color = flcalcMultiTransformColor(d->cxform, FILLSTYLE(d, idx).color);
                 d->grad = 0;
                 break;
             case 16:
-                d->grad = st2 + 0x20;
+                d->grad = &FILLSTYLE(d, idx).gradient;
                 if (d->gf[0] == 0.0f) d->gf[0] = 1.0f;
-                buildGradient(d);
+
+                f32 slopeR;
+                f32 slopeG;
+                f32 slopeB;
+                f32 slopeA;
+                calcGradientRamp(d, slopeR, slopeG, slopeB, slopeA);
                 break;
             }
-            goto fin;
+            return;
+        }
+        f32 m00 = FILLSTYLE(d, idx).gradientMatrix.a;
+        f32 m01 = FILLSTYLE(d, idx).gradientMatrix.b;
+        d->gx = FILLSTYLE(d, idx).gradientMatrix.tx / 20 - d->box[4];
+        d->gy = FILLSTYLE(d, idx).gradientMatrix.ty / 20 - d->box[5];
+        f32 length = vgSqrtf(m00 * m00 + m01 * m01);
+        d->gf[1] = vgAcosf(m00 / length);
+        if (m01 < 0.0f) d->gf[1] = -d->gf[1];
+        if (d->box[6] - 1 != 0) d->gf[0] = (1638.4f * (length / 65536.0f)) / (d->box[6] - 1);
+        else d->gf[0] = 1638.4f * (length / 65536.0f);
+        setGradientTrig(d);
+        switch (FILLSTYLE(d, idx).flags) {
+        case 0:
+            d->color = flcalcMultiTransformColor(d->cxform, FILLSTYLE(d, idx).color);
+            d->grad = 0;
+            break;
+        case 16:
+            d->grad = &FILLSTYLE(d, idx).gradient;
+            if (d->gf[0] == 0.0f) d->gf[0] = 1.0f;
+
+            f32 slopeR;
+            f32 slopeG;
+            f32 slopeB;
+            f32 slopeA;
+            calcGradientRamp(d, slopeR, slopeG, slopeB, slopeA);
+            break;
         }
     } else {
         d->gy = 0;
         d->gx = 0;
         d->gf[0] = 0.0f;
         d->gf[1] = 0.0f;
-        d->gf[2] = sin(d->gf[1]);
-        d->gf[3] = cos(d->gf[1]);
-        d->gf[4] = sin(-d->gf[1]);
-        d->gf[5] = cos(-d->gf[1]);
-    fin:
-        s32 v = d->box[1];
-        if (v < 0) v = 0;
-        r->y0 = v;
-        v = d->box[3];
-        if (v >= 0x1E0) v = 0x1DF;
-        r->y1 = v;
-        v = d->box[0];
-        if (v < 0) v = 0;
-        r->x0 = v;
-        v = d->box[2];
-        if (v >= 0x280) v = 0x27F;
-        r->x1 = v;
+        setGradientTrig(d);
     }
+    writeVecRect(r, d);
 }
+
+#undef FILLSTYLE
 
 static _SHAPERECORD* SpriteCode(u32 flashId, _SHAPERECORD* rec, u16 id, FLASHMATRIXF* mf, FLASHMATRIX* m, s32 x, s32 y, VEC_GRAPH_DATA* d, FLASHCXFORM* cx) {
     u8 more = 1;
@@ -668,314 +737,281 @@ static void SpriteDisp(GStexture* tex, FLASHMATRIXF* mf, FLASHMATRIX* m, GSvec2*
     }
 }
 
-static void getUV(GSvec2* out, GSvec2* uv, GSvec2* pts, FLASHMATRIXF* mat, FLASHMATRIXF* mat2, GStexture* tex) {
-    GSvec2 zero;
-    zero.x = 0.0f;
-    zero.y = 0.0f;
-    flcalcMatrix(uv, mat2, &zero);
-    s32 bi;
-    f32 ux = uv->x;
-    f32 uy = uv->y;
-    f32 sx = vgSqrtf(mat2->a * mat2->a + mat2->b * mat2->b);
-    f32 sy = vgSqrtf(mat2->c * mat2->c + mat2->d * mat2->d);
-    f32 best = 1e9f;
-    for (s32 i = 0; i < 4; i++) {
-        f32 dx = pts[i].x - ux;
-        f32 dy = pts[i].y - uy;
-        f32 dist = vgSqrtf(dx * dx + dy * dy);
-        if (dist < best) {
-            bi = i;
-            best = dist;
+static inline s32 findNearestPoint(GSvec2* points, f32 originX, f32 originY) {
+    f32 minDistance = 1000000000.0f;
+    s32 nearest;
+    f32 dx;
+    f32 dy;
+    f32 distance;
+    s32 i;
+    for (i = 0; i < 4; ++i) {
+        dx = points[i].x - originX;
+        dy = points[i].y - originY;
+        distance = vgSqrtf(dx * dx + dy * dy);
+        if (minDistance > distance) {
+            nearest = i;
+            minDistance = distance;
         }
     }
-    GSvec2* o = out;
-    GSvec2* u = uv;
-    for (s32 i = 0; i < 4; i++, o++, u++) {
-        GSvec2* p = &pts[(bi + i) & 3];
-        o->x = p->x;
-        o->y = p->y;
-        u->x = (o->x - ux) / (f32)AT(u16, tex, 0);
-        u->x /= sx;
-        if (u->x < 0.0f) u->x = -u->x;
-        if (u->x > 1.0f) u->x = 1.0f;
-        u->y = (o->y - uy) / (f32)AT(u16, tex, 2);
-        u->y = u->y / sy;
-        if (u->y < 0.0f) u->y = -u->y;
-        if (u->y > 1.0f) u->y = 1.0f;
-        flcalcMatrix(o, mat, o);
+    return nearest;
+}
+
+static void getUV(GSvec2* vertices, GSvec2* texCoords, GSvec2* points, FLASHMATRIXF* vertexMatrix, FLASHMATRIXF* uvMatrix, GStexture* texture) {
+    GSvec2 zeroPoints[4];
+    zeroPoints[0].x = 0.0f;
+    zeroPoints[0].y = 0.0f;
+    f32 originX;
+    f32 originY;
+    f32 scaleX;
+    f32 scaleY;
+    s32 nearest;
+    s32 i;
+    flcalcMatrix(texCoords, uvMatrix, &zeroPoints[0]);
+    originX = texCoords[0].x;
+    originY = texCoords[0].y;
+
+    scaleX = vgSqrtf(uvMatrix->a * uvMatrix->a + uvMatrix->b * uvMatrix->b);
+    scaleY = vgSqrtf(uvMatrix->c * uvMatrix->c + uvMatrix->d * uvMatrix->d);
+
+    nearest = findNearestPoint(points, originX, originY);
+
+    for (i = 0; i < 4; ++i) {
+        vertices[i] = points[(nearest + i) & 3];
+
+        texCoords[i].x = (vertices[i].x - originX) / AT(u16, texture, 0);
+        texCoords[i].x /= scaleX;
+        if (texCoords[i].x < 0.0f) texCoords[i].x = -texCoords[i].x;
+        if (texCoords[i].x > 1.0f) texCoords[i].x = 1.0f;
+
+        texCoords[i].y = (vertices[i].y - originY) / AT(u16, texture, 2);
+        texCoords[i].y /= scaleY;
+        if (texCoords[i].y < 0.0f) texCoords[i].y = -texCoords[i].y;
+        if (texCoords[i].y > 1.0f) texCoords[i].y = 1.0f;
+
+        flcalcMatrix(&vertices[i], vertexMatrix, &vertices[i]);
     }
 }
 
 extern "C++" {
-static inline u32 gradColor(VEC_GRAPH_DATA* d, s16 x, s16 y) {
-    s32 gyv = d->gy + ((y - d->box[1]) << 8) / d->box[7];
-    s32 gxv = ((x - d->box[0]) << 8) / d->box[6] - d->gx;
-    f32 fy = (f32)gyv - 128.0f;
-    f32 fx = (f32)gxv - 128.0f;
-    s16 idx = OSf32tos16(128.0f + (fx * d->gf[5] - fy * d->gf[4]) / d->gf[0]);
+static inline s16 gradientIndex(s16 x, s16 y, VEC_GRAPH_DATA* d) {
+    s32 row = ((y - d->box[1]) << 8) / d->box[7];
+    s32 col = ((x - d->box[0]) << 8) / d->box[6];
+    f32 centeredX = (f32)(col - d->gx) - 128;
+    f32 centeredY = (f32)(d->gy + row) - 128;
+    f32 value = 128 + (centeredX * d->gf[5] - centeredY * d->gf[4]) / d->gf[0];
+    s16 idx = OSf32tos16(value);
     if (idx < 0) idx = 0;
     if (idx >= 0x100) idx = 0xFF;
-    return d->palette[idx % 256];
+    return idx;
 }
 
-static void gradientline(short p0, short p1, short p2, VEC_GRAPH_DATA* p3) {
-    s16* b;
-    s16 xs[10];
+static inline u32 gradColor(s16 x, s16 y, VEC_GRAPH_DATA* d) {
+    return d->palette[gradientIndex(x, y, d) % 256];
+}
+
+static void gradientline(short x1, short x2, short y, VEC_GRAPH_DATA* d) {
+    u8 gradientCount = d->grad->recordCount;
+    u32 color;
     s32 n;
+    s16 crosses[10];
     s32 i;
-    s32 cnt = *p3->grad;
-    for (i = n = 0; i < cnt; i++) {
-        s16 v = p3->box[0] + (p3->cross[((p2 - p3->box[1]) << 8) / p3->box[7]][i] * p3->box[6]) / 256;
-        if (p0 < v && p1 > v) {
-            xs[n++] = v;
-        }
+
+    for (i = n = 0; i < gradientCount; ++i) {
+        s32 row = ((y - d->box[1]) << 8) / d->box[7];
+        s16 cross = d->box[0] + (d->cross[row][i] * d->box[6]) / 256;
+        if (x1 < cross && x2 > cross) crosses[n++] = cross;
     }
-    for (s32 i = 0; i < n - 1; i++) {
-        s16* a = &xs[i];
-        s32 j;
-        j = i + 1;
-        b = &xs[j];
-        for (; j < n; b++, j++) {
-            if (*a > *b) {
-                s16 t = *a;
-                *a = *b;
-                *b = t;
+
+    for (i = 0; i < n - 1; ++i) {
+        for (s32 j = i + 1; j < n; ++j) {
+            if (crosses[i] > crosses[j]) {
+                s16 temp = crosses[i];
+                crosses[i] = crosses[j];
+                crosses[j] = temp;
             }
         }
     }
-    u32 col = gradColor(p3, p0, p2);
-    lListPush(col, p0, p2);
-    for (i = 0; i < n; i++) {
-        u32 c = gradColor(p3, xs[i], p2);
-        lListPush(c, xs[i], p2);
-        lListPush(c, xs[i], p2);
+
+    color = gradColor(x1, y, d);
+    lListPush(x1, y, color);
+
+    for (i = 0; i < n; ++i) {
+        color = gradColor(crosses[i], y, d);
+        lListPush(crosses[i], y, color);
+        lListPush(crosses[i], y, color);
     }
-    lListPush(gradColor(p3, p1, p2), p1, p2);
+
+    color = gradColor(x2, y, d);
+    lListPush(x2, y, color);
 }
 }
 
 extern "C++" {
-static void getCrossPoint(s32 p0, short p1, short p2, short p3, short p4, short p5, VEC_GRAPH_DATA* p6) {
-    s32 dy0 = p2 - p5;
-    s32 dy1 = p3 - p5;
-    s32 dx0 = p1 - p4;
-    vecRect.x0 = (s16)(p6->gf[3] * (f32)dx0 - p6->gf[2] * (f32)dy0);
-    vecRect.y0 = (s16)(p6->gf[2] * (f32)dx0 + p6->gf[3] * (f32)dy0);
-    vecRect.x1 = (s16)(p6->gf[3] * (f32)dx0 - p6->gf[2] * (f32)dy1);
-    vecRect.y1 = (s16)(p6->gf[2] * (f32)dx0 + p6->gf[3] * (f32)dy1);
-    s16 x1 = vecRect.x1;
-    s16 x0 = vecRect.x0;
-    s32 dx;
-    if (x1 > x0) {
-        dx = x1 - x0;
-    } else {
-        dx = x0 - x1;
+static inline s32 absDiff(s32 a, s32 b) {
+    if (b > a) return b - a;
+    return a - b;
+}
+
+static void getCrossPoint(s32 stopIndex, short stopX, short startY, short endY, short centerX, short centerY, VEC_GRAPH_DATA* d) {
+    s32 relativeStartY = startY - centerY;
+    s32 relativeEndY = endY - centerY;
+    s32 relativeStopX = stopX - centerX;
+    vecRect.x0 = d->gf[3] * relativeStopX - d->gf[2] * relativeStartY;
+    vecRect.y0 = d->gf[2] * relativeStopX + d->gf[3] * relativeStartY;
+    vecRect.x1 = d->gf[3] * relativeStopX - d->gf[2] * relativeEndY;
+    vecRect.y1 = d->gf[2] * relativeStopX + d->gf[3] * relativeEndY;
+    vecRect.dx = absDiff(vecRect.x0, vecRect.x1);
+    vecRect.dy = absDiff(vecRect.y0, vecRect.y1);
+
+    if (vecRect.dx == 0 || vecRect.dy == 0) {
+        s16 cross = vecRect.x0 + centerX;
+        for (s32 row = 0; row < 0x100; ++row) d->cross[row][stopIndex] = cross;
+        return;
     }
-    vecRect.dx = dx;
-    s32 dy;
-    if (vecRect.y1 > vecRect.y0) {
-        dy = vecRect.y1;
-        dy -= vecRect.y0;
-    } else {
-        dy = vecRect.y0 - vecRect.y1;
-    }
-    vecRect.dy = dy;
-    if (vecRect.dx == 0 || dy == 0) {
-        s16 v = vecRect.x0 + p4;
-        for (s32 i = 0; i < 0x100; i++) {
-            p6->cross[i][p0] = v;
+
+    for (s32 i = 0; i < 0x100; ++i) {
+        s16 dd = i + d->gy - centerY;
+        s16 diff = absDiff(vecRect.y0, dd);
+        f32 ratio = (f32)diff / vecRect.dy;
+        s16 point;
+        if (vecRect.x0 < vecRect.x1) {
+            point = vecRect.x0 + vecRect.dx * ratio;
+            if (vecRect.x1 < point) point = vecRect.x1;
+        } else {
+            point = vecRect.x0 - vecRect.dx * ratio;
+            if (vecRect.x1 > point) point = vecRect.x1;
         }
-    } else {
-        for (s32 i = 0; i < 0x100; i++) {
-            s16 y = (i + p6->gy) - p5;
-            s32 d;
-            if (y > vecRect.y0) {
-                d = y - vecRect.y0;
-            } else {
-                d = vecRect.y0 - y;
-            }
-            f32 t = (f32)d / (f32)vecRect.dy;
-            s32 r;
-            if (vecRect.x0 < vecRect.x1) {
-                r = (s16)((f32)vecRect.dx * t + (f32)vecRect.x0);
-                if (vecRect.x1 < r) r = vecRect.x1;
-            } else {
-                r = (s16)(-((f32)vecRect.dx * t - (f32)vecRect.x0));
-                if (vecRect.x1 > r) r = vecRect.x1;
-            }
-            p6->cross[i][p0] = r + p4;
-        }
+        point += centerX;
+        d->cross[i][stopIndex] = point;
     }
 }
 }
 
-static void vecExec(u32 a0, _FILLSTYLEARRAY* fills, _LINESTYLEARRAY* lines, _SHAPERECORD* rec, FLASHMATRIXF* parent, FLASHMATRIXF* mat, FLASHCXFORM* cx) {
-    SHAPEDATA* sd;
-    FLASHMATRIXF m;
-    GSvec2 ctl;
-    GSvec2 pt;
-    GSvec2* ctlp = &ctl;
-    GSvec2 next;
-    GSvec2 seg[3];
-    GSvec2 cur;
-    GSvec2 bez;
-    GSvec2 prev;
-    u8 inLine;
-    u8 loop = 1;
-    GSvec2* ptp = &pt;
-    if (fills->count == 0) {
+static void vecExec(u32 resourceId, _FILLSTYLEARRAY* fills, _LINESTYLEARRAY* lines, _SHAPERECORD* records, FLASHMATRIXF* parentMatrix, FLASHMATRIXF* objectMatrix, FLASHCXFORM* colorTransform) {
+    bool suppressScanConversion = false;
+    bool continueLoop = true;
+
+    if ((u32)fills->count == 0) {
         void* t = fills->list;
         if (t != 0) GC_AT(s32, t, 4) = -1;
     }
-    s32 y = 0;
-    s32 x = 0;
-    if (parent != 0) {
-        flcalcMulMatrixf(&m, mat, parent);
-    } else {
-        m = *mat;
-    }
-    inLine = 0;
+
+    s32 currentX;
+    s32 currentY;
+    currentY = 0;
+    currentX = 0;
+
+    FLASHMATRIXF combined;
+    GSvec2 transformed[3];
+    GSvec2 point;
+    if (parentMatrix != 0) flcalcMulMatrixf(&combined, objectMatrix, parentMatrix);
+    else combined = *objectMatrix;
+
     do {
-        switch (rec->type) {
+        switch (records->type) {
         case 0:
-            loop = 0;
+            continueLoop = false;
             break;
         case 1: {
-            sd = (SHAPEDATA*)rec->data;
-            inLine = 0;
-            if ((sd->flags & 1) != 0) {
-                x = sd->x;
-                y = sd->y;
-                cur.x = (f32)x / 20.0f;
-                cur.y = (f32)y / 20.0f;
-                flcalcMatrix(&next, &m, &cur);
+            suppressScanConversion = false;
+            SHAPEDATA* style = (SHAPEDATA*)records->data;
+            s32 slot;
+            if ((style->flags & 1) != 0) {
+                currentX = style->x;
+                currentY = style->y;
+                point.x = (f32)currentX / 20.0f;
+                point.y = (f32)currentY / 20.0f;
+                flcalcMatrix(&transformed[0], &combined, &point);
             }
-            if ((sd->flags & 4) != 0) {
-                if (sd->fill != 0) {
-                    gVecDat.idx[1] = sd->fill - 1;
+            if ((style->flags & 4) != 0) {
+                if (style->fill != 0) {
+                    gVecDat.idx[1] = style->fill - 1;
                     gVecDat.on[1] = 1;
                 } else {
                     gVecDat.on[1] = 0;
                 }
             }
-            if ((sd->flags & 2) != 0) {
-                if (sd->line != 0) {
-                    gVecDat.idx[0] = sd->line - 1;
+            if ((style->flags & 2) != 0) {
+                if (style->line != 0) {
+                    gVecDat.idx[0] = style->line - 1;
                     gVecDat.on[0] = 1;
                 } else {
                     gVecDat.on[0] = 0;
                 }
             }
-            if ((sd->flags & 8) != 0) {
-                for (s32 i = 0; i < 2; i++) {
-                    if (gVecDat.on[i] != 0) {
-                        gVecDat.width[i] = sd->lineWidth;
-                        if (sd->lineWidth != 0 && (sd->flags & 6) == 0) inLine = 1;
+            if ((style->flags & 8) != 0) {
+                for (slot = 0; slot < 2; ++slot) {
+                    if (gVecDat.on[slot] != 0) {
+                        gVecDat.width[slot] = style->lineWidth;
+                        if (style->lineWidth != 0 && (style->flags & (2 | 4)) == 0) suppressScanConversion = true;
                     }
                 }
             }
-            if ((sd->flags & 0x10) != 0 && sd->newStyles != 0) {
+            if ((style->flags & 0x10) != 0 && style->newStyles != 0) {
                 SBscan();
                 gVecDat.box[1] = 0x7FFF;
                 gVecDat.box[0] = 0x7FFF;
                 gVecDat.box[3] = -0x8000;
                 gVecDat.box[2] = -0x8000;
-                memset(scanline_buffer, 0, 0x25800);
-                gVecDat.styles = VG_STYLES(sd);
+                memset(scanline_buffer, 0, sizeof(scanline_buffer));
+                gVecDat.styles = (VGFillStyle*)VG_STYLES(style);
                 gVecDat.idx[1] = 0;
                 gVecDat.idx[0] = 0;
                 gVecDat.on[1] = 0;
                 gVecDat.on[0] = 0;
-                if ((sd->flags & 4) == 0) {
+                if ((style->flags & 4) == 0) {
                     gVecDat.idx[1] = 0;
                     gVecDat.on[1] = 0;
                 }
-                if ((sd->flags & 2) == 0) {
+                if ((style->flags & 2) == 0) {
                     gVecDat.idx[0] = 0;
                     gVecDat.on[0] = 0;
                 }
             } else {
-                for (s32 i = 0; i < 2; i++) {
-                    if (gVecDat.on[i] != 0) {
-                        s32 si = gVecDat.idx[i];
-                        if ((gVecDat.styles[si * 0x80] & 0x40) != 0) {
-                            if ((sd->flags & 1) == 0) {
-                                y = 0;
-                                x = 0;
-                            }
-                            u8* st = gVecDat.styles;
-                            st += (si << 7);
-                            rec = SpriteCode((s32)a0, rec->next, (u16)GC_AT(u32, st, 0x64), &m, (FLASHMATRIX*)(st + 0x68), x, y, &gVecDat, cx);
-                            inLine = 1;
-                        }
+                for (slot = 0; slot < 2; ++slot) {
+                    if (gVecDat.on[slot] == 0) continue;
+                    if ((gVecDat.styles[gVecDat.idx[slot]].flags & 0x40) == 0) continue;
+                    if ((style->flags & 1) == 0) {
+                        currentY = 0;
+                        currentX = 0;
                     }
+                    VGFillStyle* fillStyle = &gVecDat.styles[(u32)gVecDat.idx[slot]];
+                    records = SpriteCode(resourceId, records->next, (u16)fillStyle->bitmapID, &combined, &fillStyle->bitmapMatrix, currentX, currentY, &gVecDat, colorTransform);
+                    suppressScanConversion = true;
                 }
             }
             break;
         }
         case 2: {
-            vg_s32* data = (vg_s32*)rec->data;
-            x += data[1];
-            y += data[2];
-            cur.x = (f32)x / 20.0f;
-            cur.y = (f32)y / 20.0f;
-            if (inLine == 0) {
-                    flcalcMatrix(ptp, &m, &cur);
-                    SBline(&next, ptp);
-                    s16 ptX = OSf32tos16(pt.x);
-                    s16 ptY = OSf32tos16(pt.y);
-                    if (ptX < gVecDat.box[0]) gVecDat.box[0] = ptX;
-                    if (ptX > gVecDat.box[2]) gVecDat.box[2] = ptX;
-                    if (ptY < gVecDat.box[1]) gVecDat.box[1] = ptY;
-                    if (ptY > gVecDat.box[3]) gVecDat.box[3] = ptY;
-                    next = pt;
+            vg_s32* edge = (vg_s32*)records->data;
+            currentX += edge[1];
+            currentY += edge[2];
+            point.x = (f32)currentX / 20.0f;
+            point.y = (f32)currentY / 20.0f;
+            if (!suppressScanConversion) {
+                flcalcMatrix(&transformed[1], &combined, &point);
+                SBline(&transformed[0], &transformed[1]);
+                updateBounds(&transformed[1]);
+                transformed[0] = transformed[1];
             }
             break;
         }
         case 3: {
-            vg_s32* data = (vg_s32*)rec->data;
-            s32 cx_ = x + data[0];
-            s32 cy_ = y + data[1];
-            cur.x = (f32)cx_ / 20.0f;
-            cur.y = (f32)cy_ / 20.0f;
-            flcalcMatrix(ctlp, &m, &cur);
-            x = cx_ + data[2];
-            y = cy_ + data[3];
-            cur.x = (f32)x / 20.0f;
-            cur.y = (f32)y / 20.0f;
-            if (inLine == 0) {
-                flcalcMatrix(ptp, &m, &cur);
-                seg[1] = ctl;
-                f32 t = 0.0f;
-                if (next.y < pt.y) {
-                    seg[0] = next;
-                    seg[2] = pt;
-                } else {
-                    seg[0] = pt;
-                    seg[2] = next;
-                }
-                prev = seg[0];
-                for (s32 i = 0; i < 9; i++) {
-                    t = t + 0.1f;
-                    flcalcBezier3(&bez, seg, t);
-                    SBline(&prev, &bez);
-                    prev = bez;
-                    s16 bezX = OSf32tos16(prev.x);
-                    s16 bezY = OSf32tos16(prev.y);
-                    if (bezX < gVecDat.box[0]) gVecDat.box[0] = bezX;
-                    if (bezX > gVecDat.box[2]) gVecDat.box[2] = bezX;
-                    if (bezY < gVecDat.box[1]) gVecDat.box[1] = bezY;
-                    if (bezY > gVecDat.box[3]) gVecDat.box[3] = bezY;
-                }
-                bez = seg[2];
-                SBline(&prev, &bez);
-                s16 bezX = OSf32tos16(bez.x);
-                s16 bezY = OSf32tos16(bez.y);
-                if (bezX < gVecDat.box[0]) gVecDat.box[0] = bezX;
-                if (bezX > gVecDat.box[2]) gVecDat.box[2] = bezX;
-                if (bezY < gVecDat.box[1]) gVecDat.box[1] = bezY;
-                if (bezY > gVecDat.box[3]) gVecDat.box[3] = bezY;
-                next = pt;
+            vg_s32* edge = (vg_s32*)records->data;
+            currentX += edge[0];
+            currentY += edge[1];
+            point.x = (f32)currentX / 20.0f;
+            point.y = (f32)currentY / 20.0f;
+            flcalcMatrix(&transformed[2], &combined, &point);
+            currentX += edge[2];
+            currentY += edge[3];
+            point.x = (f32)currentX / 20.0f;
+            point.y = (f32)currentY / 20.0f;
+            if (!suppressScanConversion) {
+                flcalcMatrix(&transformed[1], &combined, &point);
+
+                scanCurve(transformed);
+                transformed[0] = transformed[1];
             }
             break;
         }
@@ -983,11 +1019,14 @@ static void vecExec(u32 a0, _FILLSTYLEARRAY* fills, _LINESTYLEARRAY* lines, _SHA
             printf("error flash record!\n");
             break;
         }
-        rec = rec->next;
-        if (rec->next == 0) loop = 0;
-    } while (loop != 0);
-    if (inLine == 0) SBscan();
+
+        records = records->next;
+        if (records->next == 0) continueLoop = false;
+    } while (continueLoop);
+
+    if (!suppressScanConversion) SBscan();
 }
+
 static inline void vecLayerSetBlend(u8* l, s32 type, s32 src, s32 dst) {
     if (type == 0) {
         if (VL(s32, l, 0x1994, curPass) != 0) {
@@ -1046,7 +1085,8 @@ extern "C" void vectorGraph(u32 a0, _FILLSTYLEARRAY* fills, _LINESTYLEARRAY* lin
         gVecDat.numStyles = fills->count;
         gVecDat.cxform = (GCsptr)cx;
         gVecDat.color2 = flcalcMultiTransformColor((GCsptr)cx, -1);
-        gVecDat.styles = fills->list;
+        u8* fillList = fills->list;
+        gVecDat.styles = (VGFillStyle*)fillList;
         gVecDat.f3C = GC_AT(s32, lines, 4);
         gVecDat.box[1] = 0x7FFF;
         gVecDat.box[0] = 0x7FFF;

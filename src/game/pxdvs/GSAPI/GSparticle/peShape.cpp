@@ -1620,7 +1620,7 @@ inline float sqrtf(float x) {
 #include <math.h>
 #endif
 
-static inline f32 __OSu8tof32(register const u8* arg) {
+static inline f32 __OSu8tof32(register u8* arg) {
     register f32 ret;
 #ifdef __MWERKS__
     asm { psq_l ret, 0(arg), 1, 2 }
@@ -1630,28 +1630,37 @@ static inline f32 __OSu8tof32(register const u8* arg) {
     return ret;
 }
 
-static inline f32 OSu8tof32(u8 in) {
-    return __OSu8tof32(&in);
+static inline void OSu8tof32(u8* in, f32* out) {
+    *out = __OSu8tof32(in);
+}
+
+static inline f32 ColorComponent(u8 component) {
+    f32 value;
+    OSu8tof32(&component, &value);
+    return value;
 }
 
 static inline u8 __OSf32tou8(register f32 inF) {
-    u32 tmp;
-    register u32* tmpPtr = &tmp;
-    register u8 ret;
+    f32 a;
+    register f32* tmpPtr = &a;
+    u8 ret;
 #ifdef __MWERKS__
-    asm {
-        psq_st inF, 0(tmpPtr), 1, 2
-        lbz ret, 0(tmpPtr)
-    }
+    asm { psq_st inF, 0(tmpPtr), 1, 2 }
 #else
     PSQ_STORE(tmpPtr, 0, inF, 2);
-    ret = *(u8*)tmpPtr;
 #endif
+    ret = *(u8*)tmpPtr;
     return ret;
 }
 
-static inline u8 OSf32tou8(f32 in) {
-    return __OSf32tou8(in);
+static inline void OSf32tou8(f32* in, u8* out) {
+    *out = __OSf32tou8(*in);
+}
+
+static inline u8 ColorByte(f32 component) {
+    u8 result;
+    OSf32tou8(&component, &result);
+    return result;
 }
 
 static inline f32 evalSpline(peShapeSpline* s, f32 t) {
@@ -1756,15 +1765,15 @@ u8 peShapeNode::Update(peEmitterNode* p0, _peShape* p1, float p2) {
     }
     f32 t = 1.0f - n->life / n->life0;
     u32 pf = e->params->flags;
-    Vec euler;
     peShapeXform local;
+    f32 mtx[3][4];
+    Vec euler;
     peShapeQuat fq;
     Vec v;
     peShapeQuat q;
     Vec d2;
     Vec d;
     Vec delta;
-    f32 mtx[3][4];
     peShapeQuat out;
     if (pf & 0x400) {
         v.x = n->vel.x;
@@ -1796,10 +1805,10 @@ u8 peShapeNode::Update(peEmitterNode* p0, _peShape* p1, float p2) {
     euler.y = n->offset.y * evalSpline(s->sclYSpline, t);
     euler.z = n->offset.z * evalSpline(s->sclZSpline, t);
     peColorSplineGetValue(n->color, s->color, t);
-    n->color[0] = OSf32tou8(e->color[0] * OSu8tof32(n->color[0]));
-    n->color[1] = OSf32tou8(e->color[1] * OSu8tof32(n->color[1]));
-    n->color[2] = OSf32tou8(e->color[2] * OSu8tof32(n->color[2]));
-    n->color[3] = OSf32tou8(255.0f * e->color[3] * evalSpline(s->alpha, t));
+    n->color[0] = ColorByte(e->color[0] * ColorComponent(n->color[0]));
+    n->color[1] = ColorByte(e->color[1] * ColorComponent(n->color[1]));
+    n->color[2] = ColorByte(e->color[2] * ColorComponent(n->color[2]));
+    n->color[3] = ColorByte(evalSpline(s->alpha, t) * (255.0f * e->color[3]));
     fq.x = (n->flip & 1) ? -n->rotQuat.x : n->rotQuat.x;
     if (n->flip & 2) {
         fq.y = -n->rotQuat.y;

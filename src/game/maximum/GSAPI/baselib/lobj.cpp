@@ -666,6 +666,54 @@ void HSD_LObjSetup(HSD_LObj* lobj, GXColor color, f32 shininess)
     }
 }
 
+static inline int LObjNormalizePosition(Vec3* position, Vec3* viewVec)
+{
+    double ax;
+    double ay;
+    double az;
+
+    ax = __fabs(position->x);
+    if (ax <= XD_FLOAT_MIN) {
+        ay = __fabs(position->y);
+        if (ay <= XD_FLOAT_MIN) {
+            az = __fabs(position->z);
+            if (az <= XD_FLOAT_MIN) {
+                return -1;
+            }
+        }
+    }
+    PSVECNormalize(position, viewVec);
+    return 0;
+}
+
+static inline void LObjSetupSpecularDir(HSD_LObj* lobj, Vec3* jpos, Vec3* cdir, Vec3* half)
+{
+    Vec3 ldir;
+
+    switch (HSD_LObjGetType(lobj)) {
+    case LOBJ_POINT:
+    case LOBJ_SPOT:
+        PSVECSubtract(jpos, &lobj->lvec, &ldir);
+        if (LObjNormalize(&ldir, &ldir) == 0) {
+            PSVECAdd(&ldir, cdir, half);
+        } else {
+            half->x = 0.0F;
+            half->y = 0.0F;
+            half->z = 1.0F;
+            return;
+        }
+        break;
+
+    case LOBJ_INFINITE:
+        PSVECAdd(&lobj->lvec, cdir, half);
+        break;
+
+    default:
+        HSD_ASSERT(634, 0);
+    }
+    LObjNormalizeOrZ(half, half);
+}
+
 void HSD_LObjSetupSpecularInit(Mtx pmtx)
 {
     int i;
@@ -676,7 +724,7 @@ void HSD_LObjSetupSpecularInit(Mtx pmtx)
     jpos.x = pmtx[0][3];
     jpos.y = pmtx[1][3];
     jpos.z = pmtx[2][3];
-    if (LObjNormalize(&jpos, &cdir) != 0) {
+    if (LObjNormalizePosition(&jpos, &cdir) != 0) {
         cdir.x = 0.0F;
         cdir.y = 0.0F;
         cdir.z = -1.0F;
@@ -684,34 +732,14 @@ void HSD_LObjSetupSpecularInit(Mtx pmtx)
 
     num = HSD_LObjGetNbActive();
     for (i = 0; i < num; i++) {
-        Vec3 half, ldir;
+        Vec3 half;
         HSD_LObj* lobj = HSD_LObjGetActiveByIndex(i);
 
         if (lobj->spec_id == GX_LIGHT_NULL) {
             continue;
         }
 
-        switch (HSD_LObjGetType(lobj)) {
-        case LOBJ_POINT:
-        case LOBJ_SPOT:
-            PSVECSubtract(&jpos, &lobj->lvec, &ldir);
-            if (LObjNormalize(&ldir, &ldir) == 0) {
-                PSVECAdd(&ldir, &cdir, &half);
-            } else {
-                half.x = 0.0F;
-                half.y = 0.0F;
-                half.z = 1.0F;
-            }
-            break;
-
-        case LOBJ_INFINITE:
-            PSVECAdd(&lobj->lvec, &cdir, &half);
-            break;
-
-        default:
-            HSD_ASSERT(634, 0);
-        }
-        LObjNormalizeOrZ(&half, &half);
+        LObjSetupSpecularDir(lobj, &jpos, &cdir, &half);
         GXInitLightDir(&lobj->spec_lightobj, half.x, half.y, half.z);
         lobj->flags |= LOBJ_SPEC_DIRTY;
     }

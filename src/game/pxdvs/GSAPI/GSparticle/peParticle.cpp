@@ -449,22 +449,20 @@ static inline void vecScale(Vec* dst, Vec* a, f32 k) {
     *dst = t;
 }
 
-static inline void projectToNode(Vec* v, peParticleNodeData* n) {
-    Quaternion qi;
+static inline void projectToNode(Vec* v, Vec* p, peParticleNodeData* n, Quaternion* qi) {
     Mtx m;
     Vec t;
-    Vec p;
-    PSQUATInverse(&n->xform->rot, &qi);
+    PSQUATInverse(&n->xform->rot, qi);
     Quaternion q2;
-    q2.x = qi.x; q2.y = qi.y; q2.z = qi.z; q2.w = qi.w;
+    q2.x = qi->x; q2.y = qi->y; q2.z = qi->z; q2.w = qi->w;
     PSMTXQuat(m, &q2);
     PSMTXMultVecSR(m, v, &t);
-    p = t;
-    p.x *= n->xform->scale.x;
-    p.y *= n->xform->scale.y;
-    p.z *= n->xform->scale.z;
-    rotateBy(&p, &n->xform->rot);
-    PSVECScale(v, v, PSVECDotProduct(v, &p));
+    *p = t;
+    p->x *= n->xform->scale.x;
+    p->y *= n->xform->scale.y;
+    p->z *= n->xform->scale.z;
+    rotateBy(p, &n->xform->rot);
+    PSVECScale(v, v, PSVECDotProduct(v, p));
 }
 
 static inline void emitCorner(char* out, Vec* v, Vec* off, bool hasOff, Vec* pos) {
@@ -480,7 +478,7 @@ static inline void emitCorner(char* out, Vec* v, Vec* off, bool hasOff, Vec* pos
     }
 }
 
-static inline f32 __OSu8tof32(register const u8* arg) {
+static inline f32 __OSu8tof32(register u8* arg) {
     register f32 ret;
 #ifdef __MWERKS__
     asm { psq_l ret, 0(arg), 1, 2 }
@@ -490,20 +488,37 @@ static inline f32 __OSu8tof32(register const u8* arg) {
     return ret;
 }
 
-static inline f32 OSu8tof32(u8 in) {
-    return __OSu8tof32(&in);
+static inline void OSu8tof32(u8* in, f32* out) {
+    *out = __OSu8tof32(in);
 }
 
-static inline u8 OSf32tou8(register f32 inF) {
-    u8 out;
-    u8* outP = &out;
-    register u8* ptr = outP;
+static inline f32 Unsigned8ToFloat(u8 component) {
+    f32 value;
+    OSu8tof32(&component, &value);
+    return value;
+}
+
+static inline u8 __OSf32tou8(register f32 inF) {
+    f32 a;
+    register f32* tmpPtr = &a;
+    u8 ret;
 #ifdef __MWERKS__
-    asm { psq_st inF, 0(ptr), 1, 2 }
+    asm { psq_st inF, 0(tmpPtr), 1, 2 }
 #else
-    PSQ_STORE(ptr, 0, inF, 2);
+    PSQ_STORE(tmpPtr, 0, inF, 2);
 #endif
-    return *ptr;
+    ret = *(u8*)tmpPtr;
+    return ret;
+}
+
+static inline void OSf32tou8(f32* in, u8* out) {
+    *out = __OSf32tou8(*in);
+}
+
+static inline u8 FloatToUnsigned8(f32 component) {
+    u8 result;
+    OSf32tou8(&component, &result);
+    return result;
 }
 
 struct _EmitParamsP {
@@ -1153,21 +1168,26 @@ void peParticleNode::Start(peEmitterNode* emitter, _peParticle* particle, GSgfxD
 extern "C++" {
 extern "C++" {
 void peParticleNode::UpdateRenderData(peEmitterNode* emitter, _peParticle* part, char* out_in, float t) {
-    Quaternion q;
     peParticleNodeData* n = (peParticleNodeData*)this;
     peEmitterNodeData* e = (peEmitterNodeData*)emitter;
     peParticleDef* p = (peParticleDef*)part;
     u32 flags = p->flags;
-    u32 hasColor2 = (flags >> 25) & 1;
-    Vec offY;
+    bool hasColor2 = ((flags >> 25) & 1) != 0;
     Vec right;
     Vec up;
     Vec fwd;
     Vec off;
-    char* out = out_in;
     Vec v;
     Vec pos;
+    Quaternion qy;
+    Quaternion qz;
+    Vec euler;
+    Quaternion inverse;
+    Quaternion verticalInverse;
+    Vec offY;
+    Vec d;
     f32 angle;
+    char* out = out_in;
 
     {
         f32 py = n->pos.y * n->xform->scale.y;
@@ -1205,19 +1225,14 @@ void peParticleNode::UpdateRenderData(peEmitterNode* emitter, _peParticle* part,
         }
         angle = p->yaw;
     } else {
-        Quaternion qy;
-        Quaternion qz;
         C_QUATRotAxisRad(&qy, &yAxisVector, p->yaw);
         C_QUATRotAxisRad(&qz, &zAxisVector, p->roll);
         PSQUATMultiply(&qz, &qy, &qz);
         mtxMulVec(&right, &qz, &xAxisVector);
         mtxMulVec(&up, &qz, &yAxisVector);
         if (*e->params & 0x400) {
-            Vec euler;
-            f32 vz = n->vel.z;
-            f32 vx = n->vel.x;
-            f32 h = sqrtf(vx * vx + vz * vz);
-            euler.x = atan2(-n->vel.y, h);
+            f32 vx = n->vel.x, vz = n->vel.z, vy = n->vel.y;
+            euler.x = atan2(-vy, sqrtf(vx * vx + vz * vz));
             euler.y = atan2(vx, vz);
             euler.z = 0.0f;
             EulerToQuat(&euler, &qy);
@@ -1236,18 +1251,18 @@ void peParticleNode::UpdateRenderData(peEmitterNode* emitter, _peParticle* part,
     }
     u32 spinFirst = flags & 0x10;
     if (spinFirst && (angle < 0.0f ? -angle : angle) > 0.00001f) {
-        C_QUATRotAxisRad(&q, &fwd, angle);
-        rotateBy(&up, &q);
-        rotateBy(&right, &q);
+        C_QUATRotAxisRad(&qy, &fwd, angle);
+        rotateBy(&up, &qy);
+        rotateBy(&right, &qy);
     }
-    projectToNode(&right, n);
-    projectToNode(&up, n);
+    projectToNode(&right, &v, n, &inverse);
+    projectToNode(&up, &v, n, &verticalInverse);
     PSVECScale(&right, &right, n->sizeX * evalSpline(p->scaleX, t));
     PSVECScale(&up, &up, n->sizeY * evalSpline(p->scaleY, t));
     if (!spinFirst && (angle < 0.0f ? -angle : angle) > 0.00001f) {
-        C_QUATRotAxisRad(&q, &fwd, angle);
-        rotateBy(&up, &q);
-        rotateBy(&right, &q);
+        C_QUATRotAxisRad(&qy, &fwd, angle);
+        rotateBy(&up, &qy);
+        rotateBy(&right, &qy);
     }
     bool hasOff = (flags >> 18) & 1;
     if (hasOff) {
@@ -1261,7 +1276,6 @@ void peParticleNode::UpdateRenderData(peEmitterNode* emitter, _peParticle* part,
         out += n->index * 0x34;
     }
     {
-        Vec d;
         vecSub(&d, &pos, &g_CameraPosition);
         n->depth = PSVECDotProduct(&g_CameraLookDir, &d);
     }
@@ -1281,10 +1295,10 @@ void peParticleNode::UpdateRenderData(peEmitterNode* emitter, _peParticle* part,
     {
         GSColor c;
         peColorSplineGetValue((u8*)&c, p->color, t);
-        c.r = OSf32tou8(e->color[0] * OSu8tof32(c.r));
-        c.g = OSf32tou8(e->color[1] * OSu8tof32(c.g));
-        c.b = OSf32tou8(e->color[2] * OSu8tof32(c.b));
-        c.a = OSf32tou8(255.0f * e->color[3] * evalSpline(p->alpha, t));
+        c.r = FloatToUnsigned8(e->color[0] * Unsigned8ToFloat(c.r));
+        c.g = FloatToUnsigned8(e->color[1] * Unsigned8ToFloat(c.g));
+        c.b = FloatToUnsigned8(e->color[2] * Unsigned8ToFloat(c.b));
+        c.a = FloatToUnsigned8((255.0f * e->color[3]) * evalSpline(p->alpha, t));
         *(u32*)(out + 0x30) = *(u32*)&c;
         if (hasColor2) {
             peColorSplineGetValue((u8*)&c, p->color2, t);

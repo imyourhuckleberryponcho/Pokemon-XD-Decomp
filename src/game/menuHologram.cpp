@@ -40,10 +40,7 @@ struct GSvec {
 };
 
 struct GSgfxColAu8 {
-    union {
-        u32 rgba;
-        u8 v[4];
-    };
+    u8 r, g, b, a;
 };
 #define CB_R 0
 #define CB_G 1
@@ -443,6 +440,19 @@ public:
     GSgfxColAu8 pokemonToAisyouColor(Pokemon*, Pokemon*);
     void bgmStop();
     void bgmKick();
+    inline void scriptModelLoad(s32 index, u32 resource)
+    {
+        memset(&models[index], 0, sizeof(ModelSlot));
+        s32 layer[1] = { 0 };
+        models[index].id = scriptModelOpen(resource);
+        models[index].model = (GSmodel*)GSresGetResourceAllGroup(models[index].id);
+        GSmodelSetRenderLayer(models[index].model, 1, layer);
+        if (models[index].model != 0) {
+            GSmodelSetAnimIndex(models[index].model, 1);
+            GSmodelSetAnimType(models[index].model, 0);
+            GSmodelStartAnimation(models[index].model);
+        }
+    }
     void stageAllModelLoad();
     void releaseOffscreenData();
     void renderOffscreenData();
@@ -994,150 +1004,74 @@ s32 colorLineIndexTbl[4][5][5] = {
 
 void CMenuHologram::stageAllModelLoad()
 {
-    stageAllModelUnLoad();
-    initializeOffscreenData();
-    GSColor4 col;
     u16 wazaId;
-    s8 dancers;
     u32 camId;
     u32 sceneId;
-    int st;
-    st = stage->getState();
-    dancers = stage->getDancerQuantity();
+
+    stageAllModelUnLoad();
+    initializeOffscreenData();
+    s32 st = stage->getState();
+    s32 dancers = stage->getDancerQuantity();
+
     switch (st) {
-    case 0: {
-        if (stage->getVisitorPointer()) {
+    case 0:
+        if (stage->getVisitorPointer() != 0) {
             wazaId = 0xF0;
         } else {
             wazaId = 0;
         }
         group = 0x8E4;
         GSfsysReadWait(group);
-        memset(&models[0], 0, sizeof(models[0]));
-        s32 la[1] = { 0 };
-        models[0].id = scriptModelOpen(0x18D91000);
-        models[0].model = (GSmodel*)GSresGetResourceAllGroup(models[0].id);
-        GSmodelSetRenderLayer(models[0].model, 1, la);
-        if (models[0].model != 0) {
-            GSmodelSetAnimIndex(models[0].model, 1);
-            GSmodelSetAnimType(models[0].model, 0);
-            GSmodelStartAnimation(models[0].model);
-        }
-        memset(&models[1], 0, sizeof(models[1]));
-        s32 lb[1] = { 0 };
-        models[1].id = scriptModelOpen(0x18D91001);
-        models[1].model = (GSmodel*)GSresGetResourceAllGroup(models[1].id);
-        GSmodelSetRenderLayer(models[1].model, 1, lb);
-        if (models[1].model != 0) {
-            GSmodelSetAnimIndex(models[1].model, 1);
-            GSmodelSetAnimType(models[1].model, 0);
-            GSmodelStartAnimation(models[1].model);
-        }
+        scriptModelLoad(0, 0x18D91000);
+        scriptModelLoad(1, 0x18D91001);
         camId = 0x18D71800;
         sceneId = 0x18D90400;
         break;
-    }
-    case 1: {
-        group = 0x8E5;
+    case 1:
         wazaId = 0xF3;
+        group = 0x8E5;
         GSfsysReadWait(group);
-        memset(&models[0], 0, sizeof(models[0]));
-        s32 la[1] = { 0 };
-        models[0].id = scriptModelOpen(0x18DC1000);
-        models[0].model = (GSmodel*)GSresGetResourceAllGroup(models[0].id);
-        GSmodelSetRenderLayer(models[0].model, 1, la);
-        if (models[0].model != 0) {
-            GSmodelSetAnimIndex(models[0].model, 1);
-            GSmodelSetAnimType(models[0].model, 0);
-            GSmodelStartAnimation(models[0].model);
-        }
-        memset(&models[1], 0, sizeof(models[1]));
-        s32 lb[1] = { 0 };
-        models[1].id = scriptModelOpen(0x18DC1000 + dancers);
-        models[1].model = (GSmodel*)GSresGetResourceAllGroup(models[1].id);
-        GSmodelSetRenderLayer(models[1].model, 1, lb);
-        if (models[1].model != 0) {
-            GSmodelSetAnimIndex(models[1].model, 1);
-            GSmodelSetAnimType(models[1].model, 0);
-            GSmodelStartAnimation(models[1].model);
-        }
+        scriptModelLoad(0, 0x18DC1000);
+        scriptModelLoad(1, 0x18DC1000 + dancers);
         camId = 0x18DA1800;
         sceneId = 0x18DC0400;
         break;
-    }
-    case 2: {
-        group = 0x8E6;
+    case 2:
         wazaId = 0xEF;
+        group = 0x8E6;
         GSfsysReadWait(group);
-        memset(&models[0], 0, sizeof(models[0]));
-        s32 la[1] = { 0 };
-        models[0].id = scriptModelOpen(0x18DF1000);
-        models[0].model = (GSmodel*)GSresGetResourceAllGroup(models[0].id);
-        GSmodelSetRenderLayer(models[0].model, 1, la);
-        if (models[0].model != 0) {
-            GSmodelSetAnimIndex(models[0].model, 1);
-            GSmodelSetAnimType(models[0].model, 0);
-            GSmodelStartAnimation(models[0].model);
-        }
-        memset(&models[1], 0, sizeof(models[1]));
-        s32 lb[1] = { 0 };
-        models[1].id = scriptModelOpen(0x18DF1001);
-        models[1].model = (GSmodel*)GSresGetResourceAllGroup(models[1].id);
-        GSmodelSetRenderLayer(models[1].model, 1, lb);
-        if (models[1].model != 0) {
-            GSmodelSetAnimIndex(models[1].model, 1);
-            GSmodelSetAnimType(models[1].model, 0);
-            GSmodelStartAnimation(models[1].model);
-        }
+        scriptModelLoad(0, 0x18DF1000);
+        scriptModelLoad(1, 0x18DF1001);
         camId = 0x18DD1800;
         sceneId = 0x18DF0400;
         break;
-    }
-    case 3: {
-        group = 0x8E7;
+    case 3:
         wazaId = 0xEF;
+        group = 0x8E7;
         GSfsysReadWait(group);
-        memset(&models[0], 0, sizeof(models[0]));
-        s32 la[1] = { 0 };
-        models[0].id = scriptModelOpen(0x18E41000);
-        models[0].model = (GSmodel*)GSresGetResourceAllGroup(models[0].id);
-        GSmodelSetRenderLayer(models[0].model, 1, la);
-        if (models[0].model != 0) {
-            GSmodelSetAnimIndex(models[0].model, 1);
-            GSmodelSetAnimType(models[0].model, 0);
-            GSmodelStartAnimation(models[0].model);
-        }
-        memset(&models[1], 0, sizeof(models[1]));
-        s32 lb[1] = { 0 };
-        models[1].id = scriptModelOpen(0x18E41000 + dancers);
-        models[1].model = (GSmodel*)GSresGetResourceAllGroup(models[1].id);
-        GSmodelSetRenderLayer(models[1].model, 1, lb);
-        if (models[1].model != 0) {
-            GSmodelSetAnimIndex(models[1].model, 1);
-            GSmodelSetAnimType(models[1].model, 0);
-            GSmodelStartAnimation(models[1].model);
-        }
+        scriptModelLoad(0, 0x18E41000);
+        scriptModelLoad(1, 0x18E41000 + dancers);
         camId = 0x18E01800;
         sceneId = 0x18E40400;
         break;
     }
-    }
     Pokemon* visitor = stage->getVisitorPointer();
     if (visitor != 0) {
         ModelSlot* slot = modelPokemonLoad(2);
-        GSpart* part = GSmodelGetPart(models[1].model, ((u8*)relivehall_data)[plateIndexTbl[st][dancers][0] + 6]);
+        GSpart* part = GSmodelGetPart(models[1].model, relivehall_data->parts[plateIndexTbl[st][dancers][0]]);
         GSmodelAttachToGSpart(slot->model, part, 7, 0, 1);
         GSpartFree(part);
         modelVisitorSetYPosition(2);
         modelPokemonSetScale(2);
     }
     for (int i = 0; i < dancers; i++) {
-        ModelSlot* slot = modelPokemonLoad(i + 3);
-        int k = (dancers + (i - stage->hit)) % dancers + 1;
-        GSpart* part = GSmodelGetPart(models[1].model, ((u8*)relivehall_data)[(int)(plateIndexTbl[st][dancers][k]) + 6]);
+        int modelIndex = i + 3;
+        ModelSlot* slot = modelPokemonLoad(modelIndex);
+        s32 k = (i - stage->hit + dancers) % dancers + 1;
+        GSpart* part = GSmodelGetPart(models[1].model, relivehall_data->parts[(int)(plateIndexTbl[st][dancers][k])]);
         GSmodelAttachToGSpart(slot->model, part, 7, 0, 1);
         GSpartFree(part);
-        modelPokemonSetScale(i + 3);
+        modelPokemonSetScale(modelIndex);
     }
     GSmaterial* mats;
     if (models[1].model != 0) {
@@ -1151,23 +1085,20 @@ void CMenuHologram::stageAllModelLoad()
     }
     GSmodelDisableModulation(models[1].model);
     if (dancers != 0) {
+        GSgfxColAu8 col;
         memset(&col, 0, 4);
         if (visitor != 0) {
-            GSgfxColAu8 c = pokemonToAisyouColor(visitor, stage->getDancerPointer(stage->hit));
-            col.r = c.v[CB_R];
-            col.g = c.v[CB_G];
-            col.b = c.v[CB_B];
-            col.a = c.v[CB_A];
+            col = pokemonToAisyouColor(visitor, stage->getDancerPointer(stage->hit));
         }
-        u8 pl = ((u8*)relivehall_data)[colorLineIndexTbl[st][dancers][0] + 6];
+        u8 pl = relivehall_data->parts[colorLineIndexTbl[st][dancers][0]];
         GSmaterial* mat = (GSmaterial*)((u8*)mats + (pl - 1) * GSMATERIAL_SIZE);
         GSmaterialSetModulate(mat, &col);
         GSmaterialEnableExtension(mat, 1);
     }
     for (int i = 0; i < dancers; i++) {
         GSgfxColAu8 c = pokemonToAisyouColor(stage->getDancerPointer(i), (Pokemon*)(stage->getDancerPointer((i + 1) % dancers)));
-        int k = (dancers + (i - stage->hit)) % dancers + 1;
-        u8 pl = ((u8*)relivehall_data)[colorLineIndexTbl[st][dancers][k] + 6];
+        s32 k = (i - stage->hit + dancers) % dancers + 1;
+        u8 pl = relivehall_data->parts[colorLineIndexTbl[st][dancers][k]];
         GSmaterial* mat = (GSmaterial*)((u8*)mats + (pl - 1) * GSMATERIAL_SIZE);
         GSmaterialSetModulate(mat, &c);
         GSmaterialEnableExtension(mat, 1);
@@ -1201,7 +1132,8 @@ void CMenuHologram::stageAllModelLoad()
     GSmodelSetVisibility(object, 1);
     GSmodelSetAnimType(object, 1);
     GSmodelSetRenderLayer(object, 2, layers);
-    GSpart* neckPart = GSmodelGetPart(object, peopleInfoBiosGetNeckIndex(peopleInfoBiosGetPtr(0x16C90400)));
+    s8 neckIndex = peopleInfoBiosGetNeckIndex(peopleInfoBiosGetPtr(0x16C90400));
+    GSpart* neckPart = GSmodelGetPart(object, neckIndex);
     GSpartRegisterAnimMix(neckPart, 2, 0x20202, _getNeckRotationCB, 0);
     GSpartFree(neckPart);
     if (wazaId != 0) {

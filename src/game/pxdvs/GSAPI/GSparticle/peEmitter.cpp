@@ -439,11 +439,10 @@ enum GSgfxLayerType { GSgfxLayerType_draft_dummy };
 #define PENR PEN
 #define PE_EMITTER_NODE_SIZE PE_NODE_SIZE(0x104, peEmitterNodeE)
 #endif
-inline peEmitterContainer::peEmitterContainer(peEmitterNode* e, _peEmitter* em, unsigned short n) : peContainer(e, PE_EMITTER_NODE_SIZE, n) {
+inline peEmitterContainer::peEmitterContainer(peEmitterNode* e, _peEmitter* em, unsigned short n) : peContainer(e, PE_EMITTER_NODE_SIZE, n), data(em) {
     peEmitterNode* node;
     peEmitterNode* next;
 
-    data = em;
     node = (peEmitterNode*)freeList;
     while (node != 0) {
         next = PEN(node, peEmitterNode **, 0x28, slot28);
@@ -1085,59 +1084,67 @@ void peEmitterNode::GetPositionParameter(GSvec* outPos, GSvec* outDir, _pePositi
     }
 }
 
+static inline void rotateByE(Vec* dst, Vec* a, Quaternion* q) {
+    PeMtx m;
+    peMtxQuat(m, q);
+    mtxMultVecSRE(dst, m, a);
+}
+
+static inline void GetVelocityParameterE(Vec* vel, Vec* dir, peEmitterDefE* def, f32 phase) {
+    switch (def->velFlags & 2) {
+    case 0: {
+        Quaternion q;
+        C_QUATRotAxisRad(&q, GC_VEC3P(Vec, &def->axis), HSD_Randf() * def->coneRange + def->coneBase);
+        rotateByE(vel, GC_VEC3P(Vec, &def->dir), &q);
+        f32 r = HSD_Randf();
+        C_QUATRotAxisRad(&q, GC_VEC3P(Vec, &def->dir), 3.1415927f * (2.0f * r));
+        rotateForwardE(vel, &q);
+        f32 s;
+        if (def->velFlags & 0x20) {
+            s = phase * def->magRange + def->magBase;
+        } else {
+            s = HSD_Randf() * def->magRange + def->magBase;
+        }
+        PSVECScale(vel, vel, s);
+        break;
+    }
+    case 2: {
+        f32 s;
+        if (def->velFlags & 0x20) {
+            s = phase * def->dir.y + def->dir.x;
+        } else {
+            s = HSD_Randf() * def->dir.y + def->dir.x;
+        }
+        vecScaleE(vel, dir, s);
+        break;
+    }
+    default:
+        vel->x = 0.0f;
+        vel->y = 0.0f;
+        vel->z = 0.0f;
+        break;
+    }
+}
+
 void peEmitterNode::CreateParameters(unsigned short count, float dt) {
     peEmitterNodeE* self = (peEmitterNodeE*)this;
     peEmitterDefE* def = self->def;
     _EmitParamsE* ep;
-    int interp = (def->flags >> 6) & 1;
+    u32 interp = (def->flags >> 6) & 1;
     f32 rate = def->rate;
     f32 phase = rate * u16tof32E(self->emitted + count);
     f32 inv = 1.0f / u16tof32E(count);
-    ep = (_EmitParamsE*)g_emitParams;
     _pePositionFunction* posFn;
     posFn = (_pePositionFunction*)&def->posFlags;
     f32 lerpT = 1.0f;
     f32 timeOff = 0.0f;
+    ep = (_EmitParamsE*)g_emitParams;
     f32 dtStep = dt * inv;
+    Vec dir;
 
     while (count-- != 0) {
-        Vec dir;
         GetPositionParameter((GSvec*)&ep->pos, (GSvec*)&dir, posFn, phase);
-        switch (def->velFlags & 2) {
-        case 0: {
-            Quaternion q;
-            PeMtx m;
-            C_QUATRotAxisRad(&q, GC_VEC3P(Vec, &def->axis), HSD_Randf() * def->coneRange + def->coneBase);
-            peMtxQuat(m, &q);
-            mtxMultVecSRE(&ep->vel, m, GC_VEC3P(Vec, &def->dir));
-            f32 r = HSD_Randf();
-            C_QUATRotAxisRad(&q, GC_VEC3P(Vec, &def->dir), 3.1415927f * (2.0f * r));
-            rotateForwardE(&ep->vel, &q);
-            f32 s;
-            if (def->velFlags & 0x20) {
-                s = phase * def->magRange + def->magBase;
-            } else {
-                s = HSD_Randf() * def->magRange + def->magBase;
-            }
-            PSVECScale(&ep->vel, &ep->vel, s);
-            break;
-        }
-        case 2: {
-            f32 s;
-            if (def->velFlags & 0x20) {
-                s = phase * def->dir.y + def->dir.x;
-            } else {
-                s = HSD_Randf() * def->dir.y + def->dir.x;
-            }
-            vecScaleE(&ep->vel, &dir, s);
-            break;
-        }
-        default:
-            ep->vel.x = 0.0f;
-            ep->vel.y = 0.0f;
-            ep->vel.z = 0.0f;
-            break;
-        }
+        GetVelocityParameterE((Vec*)&ep->vel, &dir, def, phase);
         vecScaleE(&dir, &ep->vel, timeOff);
         PSVECAdd(&ep->pos, &dir, &ep->pos);
         f32 r = HSD_Randf();

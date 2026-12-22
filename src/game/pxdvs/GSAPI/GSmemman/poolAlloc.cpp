@@ -137,31 +137,35 @@ void* GSmemPoolAllocator::allocCell() {
     return cell + 1;
 }
 
+struct PoolCellLink {
+    PoolCellLink* next;
+};
+
 void GSmemPoolAllocator::init(u32 num, u32 size) {
-    u8* cell;
-    u8* prev;
     u32 i;
+    PoolCellLink* prev;
+    PoolCellLink* cell;
 
 #ifdef __MWERKS__
-    size = (size + 7) & ~3;
-#else
-    size = (size + sizeof(void*) + 7) & ~7;
-#endif
     m_num = num;
-    m_cellSize = size;
+    m_cellSize = size = (size + 7) & ~3;
+#else
+    m_num = num;
+    m_cellSize = size = (size + sizeof(void*) + 7) & ~7;
+#endif
     m_start = (u8*)GSmemAllocClr((num + 1) * size);
     m_end = m_start + num * size;
     m_free = (void**)m_start;
     prev = NULL;
-    cell = m_start;
-    for (i = 0; i < num; i++) {
-        u8* next = cell + size;
+    i = 0;
+    cell = (PoolCellLink*)m_start;
+    for (; i < num; i++) {
+        PoolCellLink* nextCell = (PoolCellLink*)((u8*)cell + size);
         prev = cell;
-        *(u8**)cell = next;
-        cell = next;
+        cell->next = nextCell;
+        cell = nextCell;
     }
-    cell = prev;
-    *(u8**)cell = NULL;
+    prev->next = NULL;
 }
 
 static void _setDabr(u32 addr) {}

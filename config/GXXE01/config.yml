@@ -18,6 +18,26 @@ block_relocations:
 
 # Font/message blobs embedded in pokecolo.cpp (function statics); extracted at build time, not stored in the repo.
 extract:
+- symbol: uv_cmn_win_00
+  binary: menu/uv_cmn_win_00.bin
+  header: menu/uv_cmn_win_00.inc
+  header_type: raw
+- symbol: tex_warning
+  binary: menu/tex_warning.bin
+  header: menu/tex_warning.inc
+  header_type: raw
+- symbol: tex_warning_pstar
+  binary: menu/tex_warning_pstar.bin
+  header: menu/tex_warning_pstar.inc
+  header_type: raw
+- symbol: uv_cmn_csr_00
+  binary: menu/uv_cmn_csr_00.bin
+  header: menu/uv_cmn_csr_00.inc
+  header_type: raw
+- symbol: uv_common_icon_00
+  binary: menu/uv_common_icon_00.bin
+  header: menu/uv_common_icon_00.inc
+  header_type: raw
 - symbol: resident_fnt$2161
   binary: pokecolo/resident_fnt.bin
   header: pokecolo/resident_fnt.inc

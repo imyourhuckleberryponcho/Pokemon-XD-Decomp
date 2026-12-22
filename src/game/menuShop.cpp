@@ -716,8 +716,10 @@ static int getExchangeMax(u16 id, u8 kind) {
     return n;
 }
 static void setDefMenuItem(void) {
-    DEF_MENU_ITEM* item = (DEF_MENU_ITEM*)&DefMenuItem;
-    item->y = menuItemBiosGetPtr(0x3C, item->id)->y;
+    for (int i = 0; i < sizeof(DefMenuItem) / sizeof(DEF_MENU_ITEM); i++) {
+        DEF_MENU_ITEM* item = &DefMenuItem + i;
+        item->y = menuItemBiosGetPtr(0x3C, item->id)->y;
+    }
 }
 static u16 selectItem(int shop, u8 mode, u8 flags, SHOP_MENU_ARG* arg) {
     static int first = 1;
@@ -909,25 +911,25 @@ int menuShopDrawBallCursor(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
 }
 extern "C" {
 int menuShopDrawListText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
-    SHOP_MENU_ARG* arg;
-    int listY;
-    int count;
-    int row;
-    s32 priceX;
-    int idx;
-    int last;
-    int scroll;
-    int y;
-    int first;
     u16 id;
-    u32 nameMsg;
-    u32 nameW;
+    s32 nameW;
     MENU_ITEM_POS* base;
+    s32 listY;
+    int priceX;
+    SHOP_MENU_ARG* arg;
+    s32 row;
+    s32 idx;
+    s32 y;
+    int count;
+    s32 first;
+    s32 last;
+    s32 scroll;
+    s32 prefixW;
     MENU_ITEM_POS* item;
-    arg = (SHOP_MENU_ARG*)w->params[0];
     first = 0;
     last = 10;
     scroll = 0;
+    arg = (SHOP_MENU_ARG*)w->params[0];
     base = menuItemBiosGetPtr(w->menuID, 0x66);
     item = menuItemBiosGetPtr(w->menuID, sp->id);
     spriteSetScissor(w->layer, base->x - item->x, base->y - item->y, base->w, base->h);
@@ -935,7 +937,8 @@ int menuShopDrawListText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
     idx = w->top;
     msgctrlSetValue(0x50, 99999);
     nameW = (u32)GSmsgGetRect(0x434E) >> 16;
-    priceX = sp->w - nameW - ((u32)GSmsgGetRect(0x42AF) >> 16);
+    prefixW = (u32)GSmsgGetRect(0x42AF) >> 16;
+    u32 posX = sp->w - nameW - prefixW;
     if (*arg->curPos != 0.0f && *arg->isScroll != 0) {
         if (*arg->curPos < 0.0f) {
             idx--;
@@ -943,19 +946,21 @@ int menuShopDrawListText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
         } else {
             last = 11;
         }
-        scroll = (int)*arg->curPos;
+        scroll = (s32)*arg->curPos;
     }
     listY = first * 30;
-    for (row = first; row < last && idx < count; listY += 30, row++, idx++) {
+    row = first;
+    priceX = posX;
+    while (row < last && idx < count) {
         if (idx >= 0) {
             y = listY - scroll;
             id = getItem(arg, idx);
-            nameMsg = getItemNameMsg(id);
+            u32 nameMsg = getItemNameMsg(id);
             if (nameMsg != 0) {
                 GSmsgPrint2(w->layer, 0, y, -1, nameMsg);
             }
             if (arg->mode == 0 || arg->mode == 1 || arg->mode == 5 || arg->mode == 6) {
-                if (_getIsBattleDiskSellOut(row)) {
+                if ((u8)_getIsBattleDiskSellOut(row) != 0) {
                     GSmsgPrint2(w->layer, priceX, y, -1, 0xC5EB);
                 } else {
 #ifndef __MWERKS__
@@ -963,23 +968,29 @@ int menuShopDrawListText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
                         u32 pm_ = menuShopPortGoods->moneyMsg;
                         msgctrlSetValue(0x50, getItemPrice(id));
                         GSmsgPrint2(w->layer, sp->w - ((u32)GSmsgGetRect(pm_) >> 16), y, -1, pm_);
-                        continue;
-                    }
+                    } else
 #endif
-                    GSmsgPrint2(w->layer, priceX, y, -1, 0x42AF);
-                    s32 tmp1 = getItemPrice(id);
-                    msgctrlSetValue(0x50, tmp1);
-                    GSmsgPrint2(w->layer, sp->w - ((u32)GSmsgGetRect(0x434E) >> 16), y, -1, 0x434E);
+                    {
+                        GSmsgPrint2(w->layer, priceX, y, -1, 0x42AF);
+                        s32 price = getItemPrice(id);
+                        msgctrlSetValue(0x50, price);
+                        s32 width = (u32)GSmsgGetRect(0x434E) >> 16;
+                        GSmsgPrint2(w->layer, sp->w - width, y, -1, 0x434E);
+                    }
                 }
             } else {
                 msgctrlSetValue(0x50, getItemCouponPoint(id));
-                GSmsgPrint2(w->layer, sp->w - ((u32)GSmsgGetRect(0x4359) >> 16), y, -1, 0x4359);
+                s32 width = (u32)GSmsgGetRect(0x4359) >> 16;
+                GSmsgPrint2(w->layer, sp->w - width, y, -1, 0x4359);
             }
         }
+        listY += 30;
+        row++;
+        idx++;
     }
     if (row < last) {
-        int msg;
-        y = row * 30 - scroll;
+        s32 y2 = row * 30 - scroll;
+        u32 msg;
         if ((arg->flags & 1) != 0) {
             msg = 0x3ABE;
         } else {
@@ -988,7 +999,7 @@ int menuShopDrawListText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
         if (arg->mode == 1) {
             msg = 0x3C3F;
         }
-        GSmsgPrint2(w->layer, 0, y, -1, msg);
+        GSmsgPrint2(w->layer, 0, y2, -1, msg);
     }
     spriteClearScissor(w->layer);
     spriteSetEnv(w->layer);

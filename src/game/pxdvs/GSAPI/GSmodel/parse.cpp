@@ -245,12 +245,13 @@ static inline void _modelParseSetupMtx0(GSmtx* pmtx, GSmtx* stack) {
 }
 
 static inline void _modelParseSetupMtx01(HSD_PObj* pobj, GSmtx* vmtx, GSmtx* pmtx, GSmtx* mtxStack) {
-    bool setup0 = false;
-    bool setup1 = false;
-    HSD_JObj* jobj = HSD_JObjGetCurrent();
+    HSD_JObj* jobj;
     void* markObj;
     u32 mark;
+    bool setup0 = false;
+    bool setup1 = false;
 
+    jobj = HSD_JObjGetCurrent();
     HSD_PObjGetMtxMark(0, &markObj, &mark);
     if (markObj != jobj && mark != 1) {
         setup0 = true;
@@ -274,49 +275,48 @@ static inline void _modelParseSetupMtx01(HSD_PObj* pobj, GSmtx* vmtx, GSmtx* pmt
     }
 }
 
-static inline void _modelParseDObjDispBody(HSD_DObj* dobj, GSmtx* vmtx, GSmtx* pmtx, bool rendering, GSmodelParseFunc func, void* arg) {
-    HSD_PObj* pobj;
+static inline void _modelParsePObjDisp(HSD_PObj* pobj, GSmtx* vmtx, GSmtx* pmtx, bool rendering, GSmodelParseFunc func, void* arg) {
+    static GSmtx mtxStack[10];
 
-    for (pobj = dobj->pobj; pobj != 0; pobj = pobj->next) {
-        static GSmtx mtxStack[10];
-
-        if (pobj->flags & 0x800) {
-            continue;
-        }
-        if (rendering) {
-            switch (pobj->flags & 0x3000) {
-            case 0:
-                if (pobj->u.jobj == 0) {
-                    _modelParseSetupMtx0(pmtx, mtxStack);
-                } else {
-                    _modelParseSetupMtx01(pobj, vmtx, pmtx, mtxStack);
-                }
-                break;
-            case 0x1000:
+    if (pobj->flags & 0x800) {
+        return;
+    }
+    if (rendering) {
+        switch (pobj->flags & 0x3000) {
+        case 0:
+            if (pobj->u.jobj == 0) {
                 _modelParseSetupMtx0(pmtx, mtxStack);
-                break;
-            case 0x2000:
-                _modelParseLoadEnvelopeMatrix(pobj, vmtx, pmtx, mtxStack);
-                break;
-            }
-        }
-        if ((pobj->flags & 0x3000) == 0x1000) {
-            func(pobj, vmtx, pmtx, 0, arg);
-        } else if (func != 0) {
-            if (rendering) {
-                func(pobj, vmtx, pmtx, mtxStack, arg);
             } else {
-                func(pobj, vmtx, pmtx, 0, arg);
+                _modelParseSetupMtx01(pobj, vmtx, pmtx, mtxStack);
             }
+            break;
+        case 0x1000:
+            _modelParseSetupMtx0(pmtx, mtxStack);
+            break;
+        case 0x2000:
+            _modelParseLoadEnvelopeMatrix(pobj, vmtx, pmtx, mtxStack);
+            break;
+        }
+    }
+    if ((pobj->flags & 0x3000) == 0x1000) {
+        func(pobj, vmtx, pmtx, 0, arg);
+    } else if (func != 0) {
+        if (rendering) {
+            func(pobj, vmtx, pmtx, mtxStack, arg);
+        } else {
+            func(pobj, vmtx, pmtx, 0, arg);
         }
     }
 }
 
 static void _modelParseDObjDisp(HSD_DObj* dobj, GSmtx* vmtx, GSmtx* pmtx, bool rendering, GSmodelParseFunc func, void* arg) {
-    _modelParseDObjDispBody(dobj, vmtx, pmtx, rendering, func, arg);
+    HSD_PObj* pobj;
+
+    for (pobj = dobj->pobj; pobj != 0; pobj = pobj->next) {
+        _modelParsePObjDisp(pobj, vmtx, pmtx, rendering, func, arg);
+    }
 }
 
-#pragma dont_inline on
 static void _modelParseJObjDispSub(HSD_JObj* jobj, GSmtx* vmtx, GSmtx* pmtx, HSD_TrspMask trsp_mask, bool rendering, GSmodelParseFunc func, void* arg) {
     HSD_DObj* dobj;
     u32 mask;
@@ -327,7 +327,7 @@ static void _modelParseJObjDispSub(HSD_JObj* jobj, GSmtx* vmtx, GSmtx* pmtx, HSD
     for (dobj = jobj->dobj; dobj != 0; dobj = dobj->next) {
         if (!(dobj->flags & 1) && (dobj->flags & mask)) {
             HSD_DObjSetCurrent(dobj);
-            _modelParseDObjDispBody(dobj, vmtx, pmtx, rendering, func, arg);
+            _modelParseDObjDisp(dobj, vmtx, pmtx, rendering, func, arg);
         }
     }
     HSD_DObjSetCurrent(0);
@@ -359,7 +359,6 @@ static void _modelParseJObjDispDObj(HSD_JObj* jobj, GSmtx* vmtx, HSD_TrspMask tr
         }
     }
 }
-#pragma dont_inline reset
 
 static void _modelParseJObjDisp(HSD_JObj* jobj, GSmtx* vmtx, HSD_TrspMask trsp_mask, bool rendering, GSmodelParseFunc func, void* arg) {
     if (jobj != 0 && union_type_dobj(jobj)) {
@@ -372,7 +371,7 @@ static void _modelParseSetupInstanceMtx(GSmtx* vmtx, HSD_JObj* jobj, GSmtx* mtx)
     HSD_JObjSetupMatrix(jobj->child);
     PSMTXInverse(&jobj->child->mtx, mtx);
     PSMTXConcat(&jobj->mtx, mtx, mtx);
-    if (vmtx != 0) {
+    if (vmtx) {
         PSMTXConcat(vmtx, mtx, mtx);
     }
 }
@@ -396,8 +395,6 @@ static s32 HSD_JObjMtxIsDirty(HSD_JObj* jobj) {
 }
 
 static void _modelParseJObjDispAll(HSD_JObj* jobj, GSmtx* vmtx, HSD_TrspMask trsp_mask, bool rendering, GSmodelParseFunc func, void* arg) {
-    GSmtx mtx;
-
     if (jobj == 0) {
         return;
     }
@@ -405,16 +402,17 @@ static void _modelParseJObjDispAll(HSD_JObj* jobj, GSmtx* vmtx, HSD_TrspMask trs
         if (jobj->flags & JOBJ_HIDDEN) {
             return;
         }
+        GSmtx mtx;
         _modelParseSetupInstanceMtx(vmtx, jobj, &mtx);
         _modelParseJObjDispAll(jobj->child, &mtx, trsp_mask, rendering, func, arg);
-    } else {
-        if (jobj->flags & (trsp_mask << 18)) {
-            _modelParseJObjDisp(jobj, vmtx, trsp_mask, rendering, func, arg);
-        }
-        if (jobj->flags & (trsp_mask << 28)) {
-            for (jobj = jobj->child; jobj != 0; jobj = jobj->next) {
-                _modelParseJObjDispAll(jobj, vmtx, trsp_mask, rendering, func, arg);
-            }
+        return;
+    }
+    if (jobj->flags & (trsp_mask << 18)) {
+        _modelParseJObjDisp(jobj, vmtx, trsp_mask, rendering, func, arg);
+    }
+    if (jobj->flags & (trsp_mask << 28)) {
+        for (jobj = jobj->child; jobj != 0; jobj = jobj->next) {
+            _modelParseJObjDispAll(jobj, vmtx, trsp_mask, rendering, func, arg);
         }
     }
 }

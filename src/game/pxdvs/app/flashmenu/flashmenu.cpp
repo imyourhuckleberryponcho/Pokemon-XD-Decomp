@@ -735,7 +735,7 @@ static inline void blendRecs(u8* ms, u8* hdrBlend, f32 ratio) {
                         u8* dst = AT(u8*, hdrBlend, 8) + so + 0x20;
                         u8* cnt = r + 0x3C;
                         u8* src = cnt;
-                        for (int g = 0; g < *cnt; g++, src += 0xC, dst += 8) {
+                        for (int g = 0; g < *cnt; src += 0xC, dst += 8, g++) {
                             dst[4] = flcalcBlend(src[4], src[5], ratio);
                             AT(s32, dst, 8) = flcalcBlendColor(AT(s32, src, 8), AT(s32, src, 0xC), ratio);
                         }
@@ -792,15 +792,16 @@ void FlashMenu::DrawSprite(_DEFINESPRITE* sp, FLASHMATRIXF* parent, FLASHCXFORM*
                 }
             }
             if ((ch->type & 2) != 0) {
+                u8 placementFlags = e->flags;
                 u8* shape = (u8*)ch->data;
                 if (_drawflag != 0) {
-                    vectorGraph(userArg, shape + 4, shape + 0xC, AT(_SHAPERECORD*, shape, 0x18), parent, (FLASHMATRIXF*)mat, (FLASHCXFORM*)cxf, e->flags);
+                    vectorGraph(userArg, shape + 4, shape + 0xC, AT(_SHAPERECORD*, shape, 0x18), parent, (FLASHMATRIXF*)mat, (FLASHCXFORM*)cxf, placementFlags);
                 }
                 drawCount++;
             }
             if ((ch->type & 0x10) != 0) {
                 u8* et = (u8*)ch->data;
-                int cmpv = AT(u32, et, 0x1C);
+                u32 cmpv = AT(u32, et, 0x1C);
                 if (cmpv != 0) {
                     f32 tmp[6];
                     s32 text = AT(s32, et, 4);
@@ -854,7 +855,7 @@ static inline void blendRecs2(u8* ms, u8* hdrBlend, f32 ratio) {
             u8* cnt = r + 0x3C;
             u8* src = cnt;
             u8* dst = AT(u8*, hdrBlend, 8) + k * 0x80 + 0x20;
-            for (int g = 0; g < *cnt; g++, src += 0xC, dst += 8) {
+            for (int g = 0; g < *cnt; src += 0xC, dst += 8, g++) {
                 dst[4] = flcalcBlend(src[4], src[5], ratio);
                 AT(s32, dst, 8) = flcalcBlendColor(AT(s32, src, 8), AT(s32, src, 0xC), ratio);
             }
@@ -917,9 +918,10 @@ void FlashMenu::DrawSub(GSgfxLayerID id, tagWINDOW_WORK* w, tagSPRITE_WORK* s) {
                 DrawSprite((_DEFINESPRITE*)child, (FLASHMATRIXF*)mat, ecx, di, e->flags);
             }
             if ((ch->type & 2) != 0) {
+                u8 placementFlags = e->flags;
                 shape = (u8*)ch->data;
                 if (_drawflag != 0) {
-                    vectorGraph(userArg, shape + 4, shape + 0xC, AT(_SHAPERECORD*, shape, 0x18), 0, (FLASHMATRIXF*)mat, ecx, e->flags);
+                    vectorGraph(userArg, shape + 4, shape + 0xC, AT(_SHAPERECORD*, shape, 0x18), 0, (FLASHMATRIXF*)mat, ecx, placementFlags);
                 }
                 drawCount++;
             }

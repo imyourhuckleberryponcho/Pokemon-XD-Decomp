@@ -60,10 +60,11 @@ struct GSgfxVFArray {
 #endif
     u32 size;
 };
+enum VFFmtIdx { VFFMT_0 };
 struct GSgfxVF {
     u16 flags;
     u8 pad2[2];
-    s32 fmt;
+    VFFmtIdx fmt;
     u8 attrFmt[0x1b8 - 8];
     u8 vtxDesc[0x290 - 0x1b8];
     GSgfxVFArray arrays[1];
@@ -1491,20 +1492,21 @@ inline void GSgfx_GCSetTevIndBumpXYZ(s32 stage, u8 indId, s32 mtx) {
 
 #pragma push
 inline void GSgfx_GCSetTevIndWarp(s32 stage, u8 indId, u8 signMod, u8 wrap, s32 mtx) {
-    u8 b = 0;
-    int w = 0;
-    if (wrap) w = 6;
-    gsgfxState->indCmd[stage].indId = indId;
-    gsgfxState->indCmd[stage].fmt = b;
-    if (signMod) b = 7;
-    gsgfxState->indCmd[stage].bias = b;
+    enum IndWrap { ITW_OFF = 0, ITW_0 = 6 };
+    enum IndBias { ITB_NONE = 0, ITB_STU = 7 };
+    const IndWrap w = wrap ? ITW_0 : ITW_OFF;
+    const u8 indStage = indId;
+    gsgfxState->indCmd[stage].indId = indStage;
+    gsgfxState->indCmd[stage].fmt = 0;
+    const IndBias bias = signMod ? ITB_STU : ITB_NONE;
+    gsgfxState->indCmd[stage].bias = bias;
     gsgfxState->indCmd[stage].alpha = 0;
     gsgfxState->indCmd[stage].matrix = mtx;
     gsgfxState->indCmd[stage].wrapS = w;
     gsgfxState->indCmd[stage].wrapT = w;
     gsgfxState->indCmd[stage].utcLod = 0;
     gsgfxState->indCmd[stage].addPrev = 0;
-    gsgfxState->indDirty |= 1 << stage;
+    gsgfxState->indDirty |= 1UL << stage;
     gsgfxState->indStatus[stage] = 2;
 }
 #pragma pop
@@ -1787,7 +1789,7 @@ void GSgfx_GCWriteArrayPC(s32 id, void* addr, u8 stride, u32 size, u8 native);
 #endif
 }
 extern "C" {
-void GSgfx_GCWriteVtxAttrFmt(u32 idx, void* fmt);
+void GSgfx_GCWriteVtxAttrFmt(VFFmtIdx idx, void* fmt);
 }
 extern "C" {
 void DCStoreRangeNoSync(void*, u32);
@@ -1813,6 +1815,40 @@ extern "C" {
 void GXLoadPosMtxImm(Mtx, u32);
 void GXLoadNrmMtxImm(Mtx, u32);
 void PSMTXInvXpose(const Mtx, Mtx);
+}
+
+static inline void LoadPassLights(GSgfxLayer* l) {
+    GSgfxLayerHW* r = &l->hw;
+    GSgfxLayer::DirtyState* d = &l->dirty[l->curPass];
+    if ((d->groups & 4) && (d->lightDirty & 0x10)) {
+        const u8 n = r->lightCount;
+        for (u8 i = 0; i < n; ++i) {
+            ((GSgfxLight*)r->lights[i])->Load(i);
+        }
+        d->lightDirty &= ~0x10;
+    }
+}
+
+static inline void LoadPassTextures(GSgfxLayer* l) {
+    GSgfxLayer::DirtyState* dd = &l->dirty[l->curPass];
+    if (dd->texMask != 0 && l->hw.nTexGens != 0) {
+        GSgfxTex* t;
+        for (int j = 0; j < 8; j++) {
+            if (dd->texMask & (1 << j)) {
+                t = dd->tex[j];
+                if (t->w == 0 || t->h == 0) {
+                    _foo++;
+                }
+                if (t->tlut != 0) {
+                    GXInitTexObjTlut(t->texObj, j);
+                    GSgfx_GCWriteLoadTlut(t->tlutObj, j);
+                }
+                GSgfx_GCWriteLoadTexObj(t->texObj, j);
+                t->reload = 0;
+            }
+        }
+        dd->texMask = 0;
+    }
 }
 
 static inline void LoadLayerMtx(GSgfxLayer* l) {
@@ -1876,41 +1912,9 @@ void GSgfxLayer::SetupRenderState() {
         GX_WGPIPE.u32 = RAW(c);
         flags &= ~0x40000000;
     }
-    u8 i;
-    u8 n;
-    DirtyState* d;
-    GSgfxLayerHW* r;
-    r = &hw;
-    d = &dirty[curPass];
-    if ((d->groups & 4) && (d->lightDirty & 0x10)) {
-        for (i = 0, n = r->lightCount; i < n; i++) {
-            ((GSgfxLight*)r->lights[i])->Load(i);
-        }
-        d->lightDirty &= ~0x10;
-    }
+    LoadPassLights(this);
     SetupGPUState();
-    int j;
-    GSgfxTex* t;
-    DirtyState* dd;
-    GSgfxTex** tp;
-    dd = &dirty[curPass];
-    if (dd->texMask != 0 && hw.nTexGens != 0) {
-        for (j = 0, tp = (GSgfxTex**)dd; j < 8; j++, tp++) {
-            if (dd->texMask & (1 << j)) {
-                t = dd->tex[j];
-                if (t->w == 0 || t->h == 0) {
-                    _foo++;
-                }
-                if (t->tlut != 0) {
-                    GXInitTexObjTlut(t->texObj, j);
-                    GSgfx_GCWriteLoadTlut(t->tlutObj, j);
-                }
-                GSgfx_GCWriteLoadTexObj(t->texObj, j);
-                t->reload = 0;
-            }
-        }
-        dd->texMask = 0;
-    }
+    LoadPassTextures(this);
     GSgfxVF* vf = curVF;
     if (vf != 0) {
         DirtyState* v = &dirty[curPass];
@@ -1928,8 +1932,7 @@ void GSgfxLayer::SetupRenderState() {
             v->last = vf;
         }
         if (v->vf[vf->fmt] != vf || (vf->flags & 2)) {
-            s16 rf_t = vf->fmt;
-            GSgfx_GCWriteVtxAttrFmt(rf_t, vf->attrFmt);
+            GSgfx_GCWriteVtxAttrFmt(vf->fmt, vf->attrFmt);
             v->vf[vf->fmt] = vf;
         }
         GSgfxVFArray* a = vf->arrays;
