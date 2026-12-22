@@ -1,6 +1,7 @@
 #include <dolphin/types.h>
 #include <game/pcret.h>
 #include <dolphin/os.h>
+#include <game/gcdata.h>
 
 #pragma pool_strings off
 #pragma opt_common_subs off
@@ -309,7 +310,7 @@ u32 GSgfxVideoBuildEFB2XFBCopy(void* cmd, void* xfb) {
     CopyReq req;
     initCopyReq(&req);
     u8* p = GSgfx_GCWriteCopyFilterDirect((u8*)cmd, _videoState.aa, _videoState.samplePattern, 1, _videoState.vfilter);
-    p = GSgfx_GCWriteCopyDispDirect(p, &req, (u32)e->buf, 1, 1, 1);
+    p = GSgfx_GCWriteCopyDispDirect(p, &req, GC_ADDR32(e->buf), 1, 1, 1);
     u32 size = p - (u8*)cmd;
     u32 rounded = (size + 31) & ~31;
     u32 pad = rounded - size;
@@ -372,7 +373,7 @@ void* GSgfxVideoCopyEFBToXFB() {
     CopyReq req;
     initCopyReq(&req);
     GSgfx_GCWriteCopyFilter(_videoState.aa, _videoState.samplePattern, 1, _videoState.vfilter);
-    GSgfx_GCWriteCopyDisp(&req, (u32)buf, 1, 1, 1);
+    GSgfx_GCWriteCopyDisp(&req, GC_ADDR32(buf), 1, 1, 1);
     return e->buf;
 }
 
@@ -573,7 +574,7 @@ static inline void secondInitCopy() {
     void* buf = _videoState.cur->buf;
     initCopyReq(&req);
     GSgfx_GCWriteCopyFilter(_videoState.aa, _videoState.samplePattern, 1, _videoState.vfilter);
-    GSgfx_GCWriteCopyDisp(&req, (u32)buf, 1, 1, 1);
+    GSgfx_GCWriteCopyDisp(&req, GC_ADDR32(buf), 1, 1, 1);
 }
 
 void GSgfxVideoSecondInit() {
@@ -581,7 +582,7 @@ void GSgfxVideoSecondInit() {
     void* buf = _videoState.cur->buf;
     initCopyReq(&req);
     GSgfx_GCWriteCopyFilter(_videoState.aa, _videoState.samplePattern, 1, _videoState.vfilter);
-    GSgfx_GCWriteCopyDisp(&req, (u32)buf, 1, 1, 1);
+    GSgfx_GCWriteCopyDisp(&req, GC_ADDR32(buf), 1, 1, 1);
     secondInitCopy();
     GXDrawDone();
     VISetBlack(0);

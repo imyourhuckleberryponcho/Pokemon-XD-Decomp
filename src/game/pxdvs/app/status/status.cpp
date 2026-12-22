@@ -21,7 +21,7 @@ StatusS32 itemGetStatus(void* p, u16 a, u16 b, u16 c);
 StatusS32 pokemonGetStatus(void* p, u16 a, u16 b, u16 c);
 StatusS32 wazaGetStatus(void* p, u16 a, u16 b, PCARG(u16, u32) c);
 StatusS32 fightFloorGetStatus(void* p, u16 a, u16 b, u16 c);
-s32 fightSideGetStatus(void* p, PCARG(u16, u32) a, u16 b, PCARG(u16, u32) c);
+StatusS32 fightSideGetStatus(void* p, PCARG(u16, u32) a, u16 b, PCARG(u16, u32) c);
 StatusS32 fightTrainerGetStatus(void* p, u16 a, u16 b, u16 c);
 
 s32 statusSetStatus(u8 kind, void* p, u16 a, u16 b, PCARG(void*, u32) target, s32 value) {

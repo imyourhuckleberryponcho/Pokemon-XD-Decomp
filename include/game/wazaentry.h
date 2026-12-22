@@ -28,7 +28,7 @@ enum enumSequenceEntryDataType { enumSequenceEntryDataType_draft_dummy };
     f32 m_start;                                         \
     f32 m_nextTime;                                                               \
     SequenceEntry* m_next;                              \
-    s32 unk28;                                                               \
+    SequenceEntry* unk28;                                                    \
     WazaSequence* seq;
 
 #define EVENT_ENTRY_MEMBERS                                                             \

@@ -247,8 +247,8 @@ void menuSubDrawCursorBack2(s32 layer, s32 x, s32 y, s32 w, s32 h, u8 alpha, u8 
     _menuSubDrawCursorBackSub((GSgfxLayerID)layer, x, y, w, h, 0xFFFFFF00, alpha, type, colorKind, 1);
 }
 
-void menuSubDrawCursorBackAnimeOnOffAuto(u32 windowID, s32 layer, s32 x, s32 y, s32 w, s32 h, u8 alpha, u8 type) {
-    if (windowID == (u32)windowSearchID(windowGetActiveID())) {
+void menuSubDrawCursorBackAnimeOnOffAuto(tagWINDOW_WORK* window, s32 layer, s32 x, s32 y, s32 w, s32 h, u8 alpha, u8 type) {
+    if (window == windowSearchID(windowGetActiveID())) {
         _menuSubDrawCursorBackSub((GSgfxLayerID)layer, x, y, w, h, 0xFFFFFF00, alpha, type, menuSubCursorBackColor0, 1);
         return;
     }

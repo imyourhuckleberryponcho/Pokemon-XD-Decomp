@@ -72,7 +72,7 @@ u32 GSmemGetSize(void* p);
 void GStextureFree(GStexture* t);
 void HSD_JObjUnref(HSD_JObj* j);
 f32 HSD_Randf();
-u8 particleEnginePrepareRender(void* h);
+s32 particleEnginePrepareRender(void* h);
 u8 particleEnginePrepareUpdate(void* h);
 u32 shapeGetUsedMemorySize(u16 id);
 void shapeRelease(u16 id);
@@ -283,7 +283,7 @@ inline f32 GSrandf() {
 }
 }
 
-static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particleData* data, const char* name);
+static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particleData* data, const char* fileBase);
 static inline u16 _peBankCalculateMaxParticles(_particleData* data, f32 scale);
 static void _peFreeInternalBankData(_particleData* data);
 
@@ -727,13 +727,14 @@ struct _peT4 {
     gc_ptr32(GSgfxLight) spec;
 };
 
-static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particleData* data, const char* name) {
+static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particleData* data, const char* fileBase) {
     if (h->magic != 0x1F056DA || h->version != 0x30002) {
         return false;
     }
     if (h->refCount != 0) {
         return true;
     }
+    const u32 name = GC_ADDR32(fileBase);
     u32 n = h->count;
     u32 m = h->dataCount;
     _gpdResourceItem* it = items;
@@ -778,10 +779,10 @@ static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particle
             for (; i < cnt; i++, e++) {
                 u32 ev = *e;
                 if (isOffset(ev)) {
-                    ev += (u32)it->data;
+                    ev += GC_ADDR32((void*)it->data);
                 }
                 *e = ev;
-                *e = (u32)GStextureLoad(PC_PTR(GStexture*, (u32)*e));
+                *e = GC_ADDR32(GStextureLoad(PC_PTR(GStexture*, (u32)*e)));
             }
             it->flags |= 0x40;
             break;
@@ -955,7 +956,7 @@ static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particle
 #endif
                         jobj = HSD_JObjLoadJoint((HSD_Joint*)PE_SCENE(0));
                         if (jobj != 0) {
-                            t->res = (GCsptr)jobj;
+                            t->res = (s32)GC_ADDR32(jobj);
                             t->frame = 0.0f;
                             t->endFrame = 0.0f;
                             void* a = 0;

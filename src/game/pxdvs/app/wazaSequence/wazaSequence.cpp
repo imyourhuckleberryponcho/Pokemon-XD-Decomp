@@ -284,7 +284,7 @@ static inline ModelSequence* AsModel(NullSequence* seq) {
 }
 
 static inline u8* Align32(u8* p) {
-    return PC_PTR(u8*, ((u32)p + 0x1F) & ~0x1F);
+    return (u8*)(((GCuptr)p + 0x1F) & ~(GCuptr)0x1F);
 }
 
 bool WazaSequence::Load(u8* data, u32 a, u32 b) {

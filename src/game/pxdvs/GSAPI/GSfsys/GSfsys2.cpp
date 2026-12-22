@@ -1828,7 +1828,11 @@ static u8 _fsysInitTOC(void) {
     GSdvdClose(file);
     g = (FsysGroup*)((u8*)_fsysTOC + _fsysTOC->groupOffset);
     for (i = 0; i < _fsysTOC->count; i++) {
+#ifdef __MWERKS__
         g->name = PC_PTR(char*, (u32)g->name + (u32)_fsysTOC);
+#else
+        g->name = (char*)_fsysTOC + (u32)g->name;
+#endif
         g->flags = 0;
         g++;
     }

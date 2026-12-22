@@ -94,7 +94,7 @@ static inline void gamedataSetStatusInline(Gamedata* ptr, u32 kind, u32 value) {
     }
 }
 
-static inline u32 gamedataGetStatusInline(Gamedata* ptr, u32 kind) {
+static inline StatusU32 gamedataGetStatusInline(Gamedata* ptr, u32 kind) {
     GamedataAttest* attest;
 
     if ((u16)kind == 0 || (u16)kind >= 7) {
@@ -116,7 +116,7 @@ static inline u32 gamedataGetStatusInline(Gamedata* ptr, u32 kind) {
     }
     switch ((u16)kind) {
     case 1:
-        return (u32)attest;
+        return (StatusU32)attest;
     case 2:
         return gamedataAttestBiosGetVerId(attest);
     case 3:
@@ -281,7 +281,7 @@ void gamedataCreate(Gamedata* ptr, u8 ver, u8 gen, u8 area, u8 langarea) {
         return;
     }
     gamedataInit(ptr);
-    GamedataAttest* attest = PC_PTR(GamedataAttest*, gamedataGetStatusInline(ptr, 1));
+    GamedataAttest* attest = (GamedataAttest*)gamedataGetStatusInline(ptr, 1);
     if (attest == 0) {
         return;
     }
@@ -290,7 +290,7 @@ void gamedataCreate(Gamedata* ptr, u8 ver, u8 gen, u8 area, u8 langarea) {
 
 void gamedataInit(void* ptr) {
     u16 i;
-    GamedataAttest* attest = PC_PTR(GamedataAttest*, gamedataGetStatusInline((Gamedata*)ptr, 1));
+    GamedataAttest* attest = (GamedataAttest*)gamedataGetStatusInline((Gamedata*)ptr, 1);
     if (attest == 0) { return; }
     gamedataAttestInit(attest);
     gamedatasaveInit((Gamedata*)ptr);

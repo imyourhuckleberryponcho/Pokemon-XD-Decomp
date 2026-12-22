@@ -112,8 +112,8 @@ static void* hsd_heap_next_arena_lo;
 static void* hsd_heap_arena_hi;
 static void* hsd_heap_arena_lo;
 
-#define OSRoundUp32B(x) (((u32)(x) + 32 - 1) & ~(32 - 1))
-#define OSRoundDown32B(x) (((u32)(x)) & ~(32 - 1))
+#define OSRoundUp32B(x) (((GCuptr)(x) + 32 - 1) & ~(GCuptr)(32 - 1))
+#define OSRoundDown32B(x) (((GCuptr)(x)) & ~(GCuptr)(32 - 1))
 
 void HSD_Init(void) {
     HSD_OSInit();
@@ -126,13 +126,17 @@ void HSD_Init(void) {
 static inline void _HSD_CreateHeap(void);
 
 void HSD_OSInit(void) {
-    u32 arenaLo;
-    u32 arenaHi;
+    GCuptr arenaLo;
+    GCuptr arenaHi;
 
-    arenaLo = (u32)OSGetArenaLo();
-    arenaHi = (u32)OSGetArenaHi();
+    arenaLo = (GCuptr)OSGetArenaLo();
+    arenaHi = (GCuptr)OSGetArenaHi();
     memReport.total = OSGetPhysicalMemSize();
+#ifdef __MWERKS__
     memReport.system = memReport.total - (u32)OSGetArenaHi() + (u32)OSGetArenaLo() - memReport.xfb - memReport.audio;
+#else
+    memReport.system = memReport.total - (u32)(arenaHi - arenaLo) - memReport.xfb - memReport.audio;
+#endif
 
     if (!iparam_memory_callbacks) {
         HSD_MemoryCallbacks cb;
@@ -150,20 +154,25 @@ void HSD_OSInit(void) {
             hsd_heap_next_arena_hi = NULL;
             hsd_heap = OSCreateHeap(hsd_heap_arena_lo, hsd_heap_arena_hi);
             OSSetCurrentHeap(hsd_heap);
-            memReport.heap = (u32)hsd_heap_arena_hi - (u32)hsd_heap_arena_lo;
+            memReport.heap = (u32)((GCuptr)hsd_heap_arena_hi - (GCuptr)hsd_heap_arena_lo);
             HSD_ObjSetHeap(memReport.heap, NULL);
         } else {
+#ifdef __MWERKS__
             u32 lo = OSRoundUp32B(OSGetArenaLo());
             u32 hi = (u32)OSGetArenaHi();
-            hsd_heap_arena_lo = PC_PTR(void*, lo);
+#else
+            GCuptr lo = OSRoundUp32B(arenaLo);
+            GCuptr hi = arenaHi;
+#endif
+            hsd_heap_arena_lo = (void*)lo;
             if (iparam_heap_size > 0) {
-                hsd_heap_arena_hi = PC_PTR(void*, lo + iparam_heap_size);
-                if ((u32)hsd_heap_arena_hi > hi) {
-                    hsd_heap_arena_hi = PC_PTR(void*, hi);
+                hsd_heap_arena_hi = (void*)(lo + iparam_heap_size);
+                if ((GCuptr)hsd_heap_arena_hi > hi) {
+                    hsd_heap_arena_hi = (void*)hi;
                 }
-                hsd_heap_arena_hi = PC_PTR(void*, OSRoundDown32B(hsd_heap_arena_hi));
+                hsd_heap_arena_hi = (void*)OSRoundDown32B(hsd_heap_arena_hi);
             } else {
-                hsd_heap_arena_hi = PC_PTR(void*, OSRoundDown32B(hi));
+                hsd_heap_arena_hi = (void*)OSRoundDown32B(hi);
             }
             _HSD_CreateHeap();
             OSSetArenaLo(hsd_heap_arena_hi);
@@ -174,7 +183,7 @@ void HSD_OSInit(void) {
 static inline void _HSD_CreateHeap(void) {
     hsd_heap = OSCreateHeap(hsd_heap_arena_lo, hsd_heap_arena_hi);
     OSSetCurrentHeap(hsd_heap);
-    memReport.heap = (u32)hsd_heap_arena_hi - (u32)hsd_heap_arena_lo;
+    memReport.heap = (u32)((GCuptr)hsd_heap_arena_hi - (GCuptr)hsd_heap_arena_lo);
     HSD_ObjSetHeap(memReport.heap, NULL);
 }
 
@@ -258,7 +267,7 @@ OSHeapHandle HSD_CreateMainHeap(void* lo, void* hi) {
     OSDestroyHeap(hsd_heap);
     hsd_heap = OSCreateHeap(hsd_heap_next_arena_lo, hsd_heap_next_arena_hi);
     OSSetCurrentHeap(hsd_heap);
-    HSD_ObjSetHeap((u32)hsd_heap_next_arena_hi - (u32)hsd_heap_next_arena_lo, NULL);
+    HSD_ObjSetHeap((u32)((GCuptr)hsd_heap_next_arena_hi - (GCuptr)hsd_heap_next_arena_lo), NULL);
     return hsd_heap;
 }
 

@@ -1587,7 +1587,7 @@ s32 fightActionFlowKaisiNyuujouPokemon(FightAction* action) {
                     FightPokemon* fp = (FightPokemon*)fightTrainer_GetFightPokemonPtr(trainer, j);
                     if (fightPokemonCheckFightOut(fp) != 0) {
                         menuFaceLoadFightPokemon((GCsptr)fp, 0, 0);
-                        Sequence* seq = PC_PTR(Sequence*, pokemonCreateSequence(fp));
+                        Sequence* seq = (Sequence*)pokemonCreateSequence(fp);
                         fop = (FightOutPokemon*)fightTrainer_GetFightoutPokemonPtr((u8*)trainer, j);
                         Pokemon* poke = fightPokemonGetPokemonPtr(fp);
                         fightOutPokemonCreate(fop, fp, seq);

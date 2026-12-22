@@ -2,6 +2,7 @@
 
 #include <dolphin/types.h>
 #include "game/gcdata.h"
+#include "game/gcptr.h"
 #ifndef __MWERKS__
 #include <string.h>
 #endif
@@ -20,7 +21,7 @@ typedef struct HSD_ObjAllocData {
 
 typedef struct IDEntry {
     struct IDEntry* next;
-    u32 id;
+    GCuptr id;
     void* data;
 } IDEntry;
 
@@ -41,7 +42,7 @@ void HSD_IDInitAllocData(void) { HSD_ObjAllocInit(&alloc_data, GC_SIZE(sizeof(ID
 
 void HSD_IDSetup(void) { memset(&default_table, 0, sizeof(HSD_IDTable)); }
 
-void HSD_IDInsertToTable(HSD_IDTable* table, u32 id, void* data) {
+void HSD_IDInsertToTable(HSD_IDTable* table, GCuptr id, void* data) {
     IDEntry* entry;
     IDEntry* new_entry;
     u32 hash;
@@ -49,7 +50,7 @@ void HSD_IDInsertToTable(HSD_IDTable* table, u32 id, void* data) {
     if (table == NULL) {
         table = &default_table;
     }
-    hash = id % 101;
+    hash = (u32)(id % 101);
     for (entry = table->table[hash]; entry != NULL; entry = entry->next) {
         if (entry->id == id) {
             break;
@@ -71,7 +72,7 @@ void HSD_IDInsertToTable(HSD_IDTable* table, u32 id, void* data) {
     }
 }
 
-void HSD_IDRemoveByIDFromTable(HSD_IDTable* table, u32 id) {
+void HSD_IDRemoveByIDFromTable(HSD_IDTable* table, GCuptr id) {
     IDEntry* entry;
     IDEntry* prev;
     u32 hash;
@@ -80,7 +81,7 @@ void HSD_IDRemoveByIDFromTable(HSD_IDTable* table, u32 id) {
         table = &default_table;
     }
     prev = NULL;
-    hash = id % 101;
+    hash = (u32)(id % 101);
     for (entry = table->table[hash]; entry != NULL; entry = entry->next) {
         if (entry->id == id) {
             if (prev != NULL) {
@@ -95,7 +96,7 @@ void HSD_IDRemoveByIDFromTable(HSD_IDTable* table, u32 id) {
     }
 }
 
-void* HSD_IDGetDataFromTable(HSD_IDTable* table, u32 id, s32* success) {
+void* HSD_IDGetDataFromTable(HSD_IDTable* table, GCuptr id, s32* success) {
     IDEntry* entry;
 
     if (table == NULL) {

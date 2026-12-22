@@ -1341,7 +1341,7 @@ static u8 _sndStreamInit(u32 n) {
         s->x3d = 0;
         s->ready = 0;
         s->stid = sndStreamAllocEx(0xFF, s->buf, s->bufBytes, 32000, s->baseVol, 0x40, 0, 0, 0, 0, 0x30001,
-                                   _sndStreamCallback, (u32)s, 0);
+                                   _sndStreamCallback, GC_ADDR32(s), 0);
     }
     return 1;
 }

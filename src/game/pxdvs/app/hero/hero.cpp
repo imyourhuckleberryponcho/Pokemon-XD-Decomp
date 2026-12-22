@@ -350,13 +350,13 @@ void* heroItemGetItemKindToItemAryPtr(Hero* hero, u8 kind, u16* outCount, u16* o
 
 u32 heroIsMinePokemon(Hero* hero, void* pokemon) {
     u32 heroRnd = heroGetStatus(hero, 2, 0);
-    u32 heroName = heroGetStatus(hero, 1, 0);
+    StatusU32 heroName = heroGetStatus(hero, 1, 0);
     u32 pokemonRnd = pokemonGetStatus(pokemon, 0, 0x75, 0);
-    u32 pokemonName = pokemonGetStatus(pokemon, 0, 0x76, 0);
+    StatusU32 pokemonName = pokemonGetStatus(pokemon, 0, 0x76, 0);
     if (heroRnd != pokemonRnd) {
         return 0;
     }
-    return GScharCmp(PC_PTR(void*, heroName), PC_PTR(void*, pokemonName)) ? 0 : 1;
+    return GScharCmp((void*)heroName, (void*)pokemonName) ? 0 : 1;
 }
 
 u8 heroAddPokemon(Hero* hero, void* pokemon);

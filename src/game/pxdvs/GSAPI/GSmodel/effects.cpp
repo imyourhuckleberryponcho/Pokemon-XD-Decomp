@@ -591,7 +591,7 @@ void GSmodelCreateDistortion(void *model, u16 partIndex, u8 material, u8 flags) 
                             M2C_NAMED(((GSmodelLayout*)(model)), ModelBank **, 0x618, unk618) = NULL;
                             M2C_NAMED(((GSmodelLayout*)(model)), u8 **, 0x614, unk614) = NULL;
                         }
-                        M2C_NAMED(((GSmodelLayout*)(model)), u32 *, 0x61C, unk61C) = (u32)operator new(0x440);
+                        M2C_NAMED(((GSmodelLayout*)(model)), u32 *, 0x61C, unk61C) = GC_ADDR32(operator new(0x440));
                         if (M2C_NAMED(((GSmodelLayout*)(model)), u32 *, 0x61C, unk61C) != 0) {
                             GSgfxVFInit(PC_PTR(GSgfxVF*, M2C_NAMED(((GSmodelLayout*)(model)), u32 *, 0x61C, unk61C)));
                             GSgfxVFCreate(PC_PTR(GSgfxVF*, M2C_NAMED(((GSmodelLayout*)(model)), u32 *, 0x61C, unk61C)));

@@ -4,6 +4,7 @@
 #include <game/pcret.h>
 #include <game/pcjoutai.h>
 #include <game/gcptr.h>
+#include <game/gcdata.h>
 #include <game/statusval.h>
 #include <game/fightseqscript.h>
 
@@ -1089,13 +1090,13 @@ void WS_NEGAIGOTO(void) {
             return;
         }
         fightOutPokemonWriteJoutaiDataId(atk, 0x35, 0);
-        fightOutPokemonSetBuffJoutaiDataId(atk, 0x35, (GCsptr)nick);
+        fightOutPokemonSetBuffJoutaiDataId(atk, 0x35, (s32)GC_ADDR32(nick));
         fightSeq_NextWazaSeq(6);
         return;
     case 1:
         fw = fightOutPokemon_GetFightWazaPtr(fightTargetGetPtrAsNowFightType(0x11, 0));
         def = fightTargetGetPtrAsNowFightType(0x12, 0);
-        fightMsgctrlSetValue(0xD, fightOutPokemonGetBuffJoutaiDataId(def, 0x35));
+        fightMsgctrlSetValue(0xD, (GCuptr)PC_PTR(void*, (u32)fightOutPokemonGetBuffJoutaiDataId(def, 0x35)));
         fightWaza_SetDamage(fw, -(u16)fightOutPokemonMaxHpWaruValue(def, 2));
         if (fightOutPokemonIsHpMantan(def) == 1) {
             fightSeq_JumpWazaSeq(WS_RDPTR(cmd + 2));

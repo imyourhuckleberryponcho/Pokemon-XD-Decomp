@@ -161,19 +161,19 @@ GSgfxLayer* GSgfxLayerFindByID(GCsptr);
 GSgfxVF* GSgfxVFBuildTemp(s32, s32, s32, s32, s32, s32, s32, s32, s32);
 GSgfxVF* GSgfxVFGetPredef(s32);
 f64 sin(f64);
-GCuptr windowSearchID(s32);
+tagWINDOW_WORK* windowSearchID(s32);
 MenuFightStatusAnim* windowGetFreeWork(void*);
 MenuFightStatusState* windowGetAllocPtr(void*);
 
 s32 menuFightStatusWaitAnimeEXP(s32 id, u8 wait) {
-    u32 window;
+    tagWINDOW_WORK* window;
 
     for (;;) {
         window = windowSearchID(id);
         if (window == 0) {
             return 0;
         }
-        if (windowGetFreeWork(PC_PTR(void*, window))->expFrames == 0) {
+        if (windowGetFreeWork(window)->expFrames == 0) {
             return 0;
         }
         if (wait != 0) {
@@ -185,15 +185,15 @@ s32 menuFightStatusWaitAnimeEXP(s32 id, u8 wait) {
 }
 
 void menuFightStatusStartAnimEXP(s32 id, u32 exp) {
-    u32 window;
+    tagWINDOW_WORK* window;
     MenuFightStatusState* state;
     MenuFightStatusAnim* anim;
     u32 diff;
 
     window = windowSearchID(id);
     if (window != 0) {
-        state = windowGetAllocPtr(PC_PTR(void*, window));
-        anim = windowGetFreeWork(PC_PTR(void*, window));
+        state = windowGetAllocPtr(window);
+        anim = windowGetFreeWork(window);
         if (exp > state->exp) {
             diff = exp - state->exp;
         } else {
@@ -214,14 +214,14 @@ void menuFightStatusStartAnimEXP(s32 id, u32 exp) {
 }
 
 s32 menuFightStatusWaitAnimeHP(s32 id, u8 wait) {
-    u32 window;
+    tagWINDOW_WORK* window;
 
     for (;;) {
         window = windowSearchID(id);
         if (window == 0) {
             return 0;
         }
-        if (windowGetFreeWork(PC_PTR(void*, window))->hpFrames == 0) {
+        if (windowGetFreeWork(window)->hpFrames == 0) {
             return 0;
         }
         if (wait != 0) {
@@ -233,15 +233,15 @@ s32 menuFightStatusWaitAnimeHP(s32 id, u8 wait) {
 }
 
 void menuFightStatusStartAnimHP(s32 id, s16 hp) {
-    u32 window;
+    tagWINDOW_WORK* window;
     MenuFightStatusState* state;
     MenuFightStatusAnim* anim;
     s32 diff;
 
     window = windowSearchID(id);
     if (window != 0) {
-        state = windowGetAllocPtr(PC_PTR(void*, window));
-        anim = windowGetFreeWork(PC_PTR(void*, window));
+        state = windowGetAllocPtr(window);
+        anim = windowGetFreeWork(window);
         diff = state->hp - hp;
         if (diff < 0) {
             diff = -diff;
@@ -260,9 +260,9 @@ void menuFightStatusSetActive(void) {
 }
 
 void menuFightStatusSetHP(s32 id, s16 hp) {
-    GCuptr window = windowSearchID(id);
+    tagWINDOW_WORK* window = windowSearchID(id);
     if (window != 0) {
-        windowGetAllocPtr((void*)window)->hp = hp;
+        windowGetAllocPtr(window)->hp = hp;
     }
 }
 

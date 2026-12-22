@@ -161,7 +161,7 @@ void menuFightSetSeqOut(void);
 s32 menuFightOpenPokemon(FIGHT_TRAINER*, FightOutPokemon*, u16, u8, u8);
 s32 menuFightOpenTop(FIGHT_TRAINER*, void*, s32*, s32);
 void menuFightCloseTop(s32);
-s32 menuFightOpenWaza(FIGHT_TRAINER*, MenuWazaStatus*, u32, s32);
+s32 menuFightOpenWaza(FIGHT_TRAINER*, MenuWazaStatus*, GCuptr, s32);
 void menuFightCloseWaza(s32);
 s32 menuFightOpenTarget(MenuTargetArg*, s32, s32);
 void menuFightCloseTarget(s32);
@@ -170,7 +170,7 @@ void menuFightStatusStartAnimHP(void*, void*);
 void menuFightStatusSetActive(u32, s32);
 s32 menuFightChkOpenBall(s32 id);
 void* fightTargetGetPtr(s32, void*, u16);
-u32 fightSideGetStatus(void*, s32, s32, PCARG(u16, u32));
+PCARG(u32, StatusS32) fightSideGetStatus(void*, s32, s32, PCARG(u16, u32));
 void* fightTargetDataBiosGetPtr(u16);
 void * fightTargetDataBiosGetBuff(void*);
 u8 fightTargetIsHostSide(FightOutPokemon*, u16);
@@ -512,7 +512,7 @@ static FightOutPokemon* _fightMenuFightTrainerGcHeroOpenMenuSubWazaSelectDefense
         arg.entry[3].menuId = 0;
         arg.count = 3;
         arg.tuusin = fightFloorIsNowEncountTuusinTaisen(0);
-        arg.user = (u32)p;
+        arg.user = GC_ADDR32(p);
         sel = menuFightOpenTarget(&arg, 0, 1);
         _fightMenuGcHeroDefenseFlag = 1;
         if (sel < 0) {
@@ -554,7 +554,7 @@ static u8 _fightMenuFightTrainerGcHeroOpenMenuSubWaza(FIGHT_TRAINER* trainer, Fi
         fightOutPokemonToMenuWazaStatus(p, &status);
         status.tuusin = fightFloorIsNowEncountTuusinTaisen(0);
         pokemon = fightOutPokemonGetPokemonPtr(p);
-        u32 curWaza = pokemonGetStatus(p, 0, 0x101, 0);
+        GCuptr curWaza = pokemonGetStatus(p, 0, 0x101, 0);
         sel = menuFightOpenWaza(trainer, &status, curWaza, 1);
         if (sel < 0) {
             menuFightCloseWaza(1);
@@ -649,7 +649,7 @@ static FightOutPokemon* _fightMenuFightTrainerGcHeroOpenMenuSubBallSelectTargetP
         arg.entry[3].menuId = 0;
         arg.count = 2;
         arg.tuusin = fightFloorIsNowEncountTuusinTaisen(0);
-        arg.user = (u32)p;
+        arg.user = GC_ADDR32(p);
         sel = menuFightOpenTarget(&arg, 0, 1);
         if (sel < 0) {
             menuFightCloseTarget(1);

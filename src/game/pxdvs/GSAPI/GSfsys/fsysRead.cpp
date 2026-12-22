@@ -37,7 +37,7 @@ void _fsysAddBGWork(FsysBG* bg);
 void _fsysAddBlock(FsysBlockSlot* list, FsysBlock* block);
 static u8 _fsysAdjustReadFile(void *p0);
 FsysBlock* _fsysAllocBlock(void);
-FsysArqTrans* _fsysArq2ArqTrans(void* arq);
+FsysArqTrans* _fsysArq2ArqTrans(GCuptr arq);
 u8 _fsysCheckCache(s32, void*);
 static u8 _fsysExpandFile(void *p0);
 u8 _fsysExpandFileExec(void *p0, void *p1);
@@ -54,8 +54,8 @@ FsysWork* _fsysInfo2Work(GCuptr handle);
 void* _fsysMemAllocCache(Fsys* fsys, u32 id, u32 size, u32 arg);
 bool _fsysMemAllocHeader(Fsys* fsys);
 void _fsysMoveBlock(FsysBlockSlot* from, FsysBlockSlot* to);
-static void _fsysReadBlockCacheCallback(u32 request);
-static void _fsysReadBlockCacheWriteCallback(u32 request);
+static void _fsysReadBlockCacheCallback(GCuptr request);
+static void _fsysReadBlockCacheWriteCallback(GCuptr request);
 static void _fsysReadBlockDvdCallback(s32 p0, GCsptr p1);
 static void _fsysReadBlockHandling(void *p0, void *p1);
 u8 _fsysReadCache(void*, void*, void*, s32, u32, void*);
@@ -63,8 +63,8 @@ static void* _fsysReadData(void *p0, void *p1, u8 p2, s32 p3, void *p4, void *p5
 void* _fsysReadDataExec(void *p0, void *p1);
 static void _fsysReadDataNext(void *p0, void *p1);
 static void* _fsysReadFile(void *p0);
-static void _fsysReadHeaderCacheCallback(u32 request);
-static void _fsysReadHeaderCacheWriteCallback();
+static void _fsysReadHeaderCacheCallback(GCuptr request);
+static void _fsysReadHeaderCacheWriteCallback(GCuptr);
 static void _fsysReadHeaderCallbackSub(void *p0);
 static void _fsysReadHeaderDvdCallback(s32 p0, GCsptr p1);
 void _fsysReadRequest(void *p0);
@@ -76,7 +76,7 @@ u32 _fsysStreamGetCacheSize(void);
 u32 _fsysStreamGetReadBlockFlag(u32 offset);
 void _fsysWorkSetTaskStatus(FsysWork* work, u32 status);
 void _fsysWriteCache(Fsys* fsys, FsysResHeader* res, void* src, u32 base, u32 size, u32 offset,
-                     void (*callback)(u32));
+                     FsysArqCallback callback);
 int sprintf(char* s, const char* format, ...);
 extern u32 _fsysBlockByteSize;
 struct FsysDataType {
@@ -176,10 +176,10 @@ block_11:
 }
 
 extern "C" {
-static void _fsysReadHeaderCacheCallback(u32 request) {
+static void _fsysReadHeaderCacheCallback(GCuptr request) {
     FsysArqTrans *temp_r3;
 
-    temp_r3 = _fsysArq2ArqTrans(PC_PTR(void*, request));
+    temp_r3 = _fsysArq2ArqTrans(request);
     if (temp_r3 != NULL) {
         _fsysReadHeaderCallbackSub(((FsysArqTrans*)(temp_r3))->fsys);
     }
@@ -199,7 +199,8 @@ static void _fsysReadHeaderDvdCallback(s32 p0, GCsptr p1) {
         }
         temp_r3_2 = (unsigned char *)(_fsysMemAllocCache((Fsys*)((Fsys *) temp_r3), 0xFFFFU, ((FsysWork*)(temp_r3))->group->headerSize, ((FsysWork*)(temp_r3))->groupId));
         if (temp_r3_2 != NULL) {
-            _fsysWriteCache(temp_r3, NULL, ((FsysWork*)(temp_r3))->header, (u32) temp_r3_2, ((FsysWork*)(temp_r3))->group->headerSize, 0, (void (*)(u32))_fsysReadHeaderCacheWriteCallback);
+            // Cache allocations are numeric addresses in the external ARAM heap.
+            _fsysWriteCache(temp_r3, NULL, ((FsysWork*)(temp_r3))->header, (u32)(GCuptr)temp_r3_2, ((FsysWork*)(temp_r3))->group->headerSize, 0, _fsysReadHeaderCacheWriteCallback);
         }
         _fsysReadHeaderCallbackSub(temp_r3);
     }
@@ -207,7 +208,7 @@ static void _fsysReadHeaderDvdCallback(s32 p0, GCsptr p1) {
 }
 
 extern "C" {
-static void _fsysReadHeaderCacheWriteCallback() {
+static void _fsysReadHeaderCacheWriteCallback(GCuptr) {
 }
 }
 
@@ -359,12 +360,12 @@ void* _fsysReadDataExec(void* task, void* resv) {
 }
 
 extern "C" {
-static void _fsysReadBlockCacheCallback(u32 request) {
+static void _fsysReadBlockCacheCallback(GCuptr request) {
     FsysArqTrans *temp_r3;
     Fsys *temp_r31;
     FsysResHeader *temp_r30;
 
-    temp_r3 = _fsysArq2ArqTrans(PC_PTR(void*, request));
+    temp_r3 = _fsysArq2ArqTrans(request);
     if (temp_r3 != NULL) {
         temp_r30 = ((FsysArqTrans*)(temp_r3))->res;
         temp_r31 = ((FsysArqTrans*)(temp_r3))->fsys;
@@ -431,10 +432,10 @@ s32 _fsysGetTransLength(s32 p0, s32 p1) {
 }
 
 extern "C" {
-static void _fsysReadBlockCacheWriteCallback(u32 request) {
+static void _fsysReadBlockCacheWriteCallback(GCuptr request) {
     FsysArqTrans *temp_r3;
 
-    temp_r3 = _fsysArq2ArqTrans(PC_PTR(void*, request));
+    temp_r3 = _fsysArq2ArqTrans(request);
     if (temp_r3 != NULL) {
         _fsysReadBlockHandling(((FsysArqTrans*)(temp_r3))->fsys, ((FsysArqTrans*)(temp_r3))->res);
     }
