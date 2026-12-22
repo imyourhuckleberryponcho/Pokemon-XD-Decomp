@@ -1,5 +1,6 @@
 #include <dolphin/types.h>
 #include <game/pcret.h>
+#include <game/gcptr.h>
 #include "game/portxd_xg.h"
 
 struct FightWaza;
@@ -7,8 +8,8 @@ struct Sequence;
 class WazaSequence;
 struct Joutai;
 
-typedef u32 (*FightWazaWzxFunc)(u32, u32, u32, u32, u32);
-typedef u32 (*FightWazaWzxVariationFunc)(u32, u32, u32, u32);
+typedef u32 (*FightWazaWzxFunc)(u32, GCuptr, GCuptr, u32, u32);
+typedef u32 (*FightWazaWzxVariationFunc)(u32, GCuptr, GCuptr, u32);
 
 extern "C" {
 u32 wazaDB_GetWazawzxdataId(u16 wazaID);
@@ -19,8 +20,8 @@ void WazaSequence_Free(WazaSequence* sequence);
 void GSthreadSwitch(void);
 FightWazaWzxFunc wazaDB_GetFightWazaWzxTypeFuncPtr(u32 wazaID);
 FightWazaWzxVariationFunc wazaDB_GetFightWazaWzxVariationFuncPtr(u32 wazaID);
-u32 fightWazaWzxTypeFuncNull(u32, u32, u32, u32, u32);
-u32 fightWazaWzxVariationFuncNull(u32, u32, u32, u32);
+u32 fightWazaWzxTypeFuncNull(u32, GCuptr, GCuptr, u32, u32);
+u32 fightWazaWzxVariationFuncNull(u32, GCuptr, GCuptr, u32);
 u16 joutaiDataBiosGetStatus(u16 id);
 void joutaiWriteJoutaiDataId(FightWaza* waza, u16 id, u32 value);
 u8 joutaiCheckWriteJoutaiDataId(FightWaza* waza, u16 id);
@@ -67,7 +68,7 @@ void fightWazaDoEffect(Sequence* sequence, u16 wazaID, u32 kind, u8 wait) {
     }
 }
 
-u32 fightWazaDoEffectFunc(u32 wazaID, u32 a, u32 b, u32 c) {
+u32 fightWazaDoEffectFunc(u32 wazaID, GCuptr a, GCuptr b, u32 c) {
     FightWazaWzxFunc typeFunc = wazaDB_GetFightWazaWzxTypeFuncPtr(wazaID);
     FightWazaWzxVariationFunc variationFunc;
     if (typeFunc == NULL) {

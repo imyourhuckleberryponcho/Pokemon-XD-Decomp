@@ -211,7 +211,11 @@ void peopleBiosPopData(void* buffer,u32 size) {
             PeopleWork* work;
             void* model;
             u8* data;
+#ifdef __MWERKS__
             data=PC_PTR(u8*, (u32)buffer+8);
+#else
+            data = (u8*)buffer + 8;
+#endif
             index=0;
             while(count--) {
                 work=works[index++];

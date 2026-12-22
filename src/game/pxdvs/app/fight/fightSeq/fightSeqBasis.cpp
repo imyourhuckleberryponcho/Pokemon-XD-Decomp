@@ -125,7 +125,7 @@ void fightSeqMichidureCheckAct(void* cmd);
 #endif
 u8 fightSeqFightOutPokemonTokuseiCheckWazaHit(FightOutPokemon* a, FightOutPokemon* d, s32 f);
 u8 fightSeqIsGuard(FightOutPokemon* p, u16 waza);
-u16 fightSeqRegulationGetJoutaiCount(u16 id, u32 arg);
+u16 fightSeqRegulationGetJoutaiCount(u16 id, GCuptr arg);
 }
 struct WsFightEffCmd { u8 opcode; u8 side; u8 effect; ws_ptr arg; };
 extern "C" {
@@ -374,8 +374,8 @@ s32 fightSeqCondChgActTypeToPokemonStatusId(u8 type);
 u8 fightSeqFightOutPokemonTokuseiCheckWazaHitBefore(FightOutPokemon* atk, FightOutPokemon* def);
 u8 fightSeqIsTenkouHit(u16);
 void fightSeqKizetuInit(FightOutPokemon* p);
-u8 fightSeqRegulationCheck(u16 param2, u32 param1, u32 param3);
-u8 fightSeqRegulationOverTwoCheck(u16 type, u32 elem);
+u8 fightSeqRegulationCheck(u16 param2, GCuptr param1, GCuptr param3);
+u8 fightSeqRegulationOverTwoCheck(u16 type, GCuptr elem);
 u8 fightSeqRegulationZenmetuCheck(u16 param2);
 u8 fightSeqTameWazaCheck(u16 id);
 s32 fightSeqWazaDamageCalc(FightOutPokemon*, FightOutPokemon*, FightOutPokemon*, u16, u16, PCARG(u16, s32));
@@ -414,7 +414,7 @@ void* fightTrainer_GetHeroPtr(u8* t);
 PCARG(GCuptr, void*) fightTrainer_GetSequencePtr(u8* t);
 void fightWazaBiosCopy(void* dst, void* src);
 u8 fightWazaCheckWriteJoutaiDataId(void* waza, u16 id);
-u32 fightWazaDoEffectFunc(PCARG(u16, u32) wazaID, u32 a, u32 b, u32 c);
+u32 fightWazaDoEffectFunc(PCARG(u16, u32) wazaID, GCuptr a, GCuptr b, u32 c);
 u8 fightWazaHitKakurituDataBiosGetKake(void* data);
 void* fightWazaHitKakurituDataBiosGetPtr(u16 id);
 u8 fightWazaHitKakurituDataBiosGetWaru(void* data);
@@ -2809,7 +2809,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
                 sleepOk = 0;
             }
             if (fightOutPokemonIsJoutaiNormal(p) == 1 && fightOutPokemonCheckWriteJoutaiDataId(p, TSUIKATbl[ServerWork[3]]) == 2 &&
-                sleepOk == 1 && (u16)tokusei != 0x48 && (u16)tokusei != 0xF && fightSeqRegulationOverTwoCheck(8, (u32)p) != 1) {
+                sleepOk == 1 && (u16)tokusei != 0x48 && (u16)tokusei != 0xF && fightSeqRegulationOverTwoCheck(8, (GCuptr)p) != 1) {
                 fightOutPokemonInitJoutaiKeep(p);
                 ok = 1;
             }
@@ -2863,7 +2863,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
             break;
         case 7:
             if (fightOutPokemonIsZokuseiDataId(p, 0xF) == 0 && fightOutPokemonIsJoutaiNormal(p) == 1 && tenkou != 1 &&
-                (XG_ON() || (u16)tokusei != 0x28) && fightSeqRegulationOverTwoCheck(7, (u32)p) != 1) {
+                (XG_ON() || (u16)tokusei != 0x28) && fightSeqRegulationOverTwoCheck(7, (GCuptr)p) != 1) {
                 fightOutPokemonInitJoutaiKeep(p);
                 ok = 1;
             }
@@ -3621,7 +3621,7 @@ void WS_WAZA_EFFECT(void) {
 #endif
             fightSeq_CallWazaSeq(WAZA_Wait);
         } else {
-            fightWazaDoEffectFunc(wazaId, (u32)attacker, (u32)defender, UserWork[0x160a1]);
+            fightWazaDoEffectFunc(wazaId, (GCuptr)attacker, (GCuptr)defender, UserWork[0x160a1]);
         }
         UserWork[0x16002] = UserWork[0x16002] + 1;
         counter = UserWork[0x160a1];
@@ -4351,7 +4351,7 @@ void WS_ATTACK_MESSAGE2(void) {
     void fightMenuFightOutPokemonCloseStatusMenuAnotherMine(s32 menuId, FightOutPokemon* fop, u16 type, s32 a, s32 b);
     void fightMenuFightOutPokemonCloseStatusMenu(FightOutPokemon* fop, u16 type, s32 flag);
     FightOutPokemon* attacker;
-    u32 seq;
+    StatusU32 seq;
     u16 waza;
     u16 type = (fightFloorGetStatus(0, 0, 0x14, 0));
     void* active;
@@ -4368,7 +4368,7 @@ void WS_ATTACK_MESSAGE2(void) {
         fightMenuFightOutPokemonCloseStatusMenuAnotherMine(0, attacker, type, 0, 1);
         msg = fightMenuWazaOutMsg((GCuptr)attacker, waza);
         if (seq != 0) {
-            active = Sequence_GetWaza(PC_PTR(void*, seq), 0x9E, 4);
+            active = Sequence_GetWaza((void*)seq, 0x9E, 4);
             while (WazaSequence_IsActive((WazaSequence*)active) != 0) {
                 GSthreadSwitch();
             }
@@ -4432,7 +4432,7 @@ void WS_HITCHECK(void) {
             kind = zokuseiBiosGetWazaKind(zokusei);
         }
         range = wazaDB_GetRangeId(waza);
-        if (fightSeqRegulationCheck(waza, (u32)attacker, (u32)defender) == 1) {
+        if (fightSeqRegulationCheck(waza, (GCuptr)attacker, (GCuptr)defender) == 1) {
             fightFloor_SetAttackPokemonFightWazaJoutaiDataId(0, 0x45);
             fightSeq_JumpWazaSeq(WS_RDPTR(seq + 1));
         } else if (fightSeqGuardCheck(7, waza) == 0 && fightSeqWazaFloorJoutaiCheck(attacker, defender, waza) == 0) {
@@ -4596,7 +4596,7 @@ u8 fightSeqRegulationZenmetuCheck(u16 waza) {
     return 0;
 }
 
-u16 fightSeqRegulationGetJoutaiCount(u16 id, u32 arg) {
+u16 fightSeqRegulationGetJoutaiCount(u16 id, GCuptr arg) {
     void* pokemon;
     void* side;
     u32 trainerNum;
@@ -4606,7 +4606,7 @@ u16 fightSeqRegulationGetJoutaiCount(u16 id, u32 arg) {
     u16 j;
 
     count = 0;
-    side = fightTargetGetPtrAsNowFightType(2, PC_PTRV(arg));
+    side = fightTargetGetPtrAsNowFightType(2, PCARG(arg, (void*)arg));
     trainerNum = fightFloor_GetFightTypeTrainerNum(0);
     fightFloor_GetFightTypeEntryPokemonNum(0);
     for (i = 0; i < trainerNum; i++) {
@@ -4623,7 +4623,7 @@ u16 fightSeqRegulationGetJoutaiCount(u16 id, u32 arg) {
     return count;
 }
 
-u8 fightSeqRegulationOverTwoCheck(u16 type, u32 arg) {
+u8 fightSeqRegulationOverTwoCheck(u16 type, GCuptr arg) {
     u8 flag = fightFloor_GetFightKindRegulationFlag(0);
     u8 sleep = menuCBRule_EnableSbToSleep();
     u8 ice = menuCBRule_EnableSbToIceed();
@@ -4639,7 +4639,7 @@ u8 fightSeqRegulationOverTwoCheck(u16 type, u32 arg) {
     return 0;
 }
 
-u8 fightSeqRegulationCheck(u16 waza, u32 arg1, u32 arg2) {
+u8 fightSeqRegulationCheck(u16 waza, GCuptr arg1, GCuptr arg2) {
     u8 flag = fightFloor_GetFightKindRegulationFlag(0);
     u8 swap = menuCBRule_EnableSkillSwap();
     u8 michidure = menuCBRule_EnableSkill_Michidure();
@@ -4652,7 +4652,7 @@ u8 fightSeqRegulationCheck(u16 waza, u32 arg1, u32 arg2) {
                 return 1;
             }
         } else if (waza == 0xC3 || waza == 0xC2) {
-            void* side = fightTargetGetPtrAsNowFightType(2, PC_PTRV(arg1));
+            void* side = fightTargetGetPtrAsNowFightType(2, PCARG(arg1, (void*)arg1));
             s16 trainerNum = fightFloor_GetFightTypeTrainerNum(0);
             u16 nokori = fightSideGetNokoriFightPokemonNum(side, trainerNum, fightFloor_GetFightTypeEntryPokemonNum(0));
             if (nokori <= 1 && michidure != 1) {

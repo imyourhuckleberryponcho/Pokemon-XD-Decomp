@@ -988,7 +988,7 @@ static void drawPkmPanel(u32 idx, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
     Hero* hero;
     GSvec2 pos;
     u32 v83;
-    u32 v77;
+    StatusU32 v77;
     u32 v7a;
     int layer = winSpriteGetLayerID(w, sp);
     n = idx;

@@ -1,6 +1,10 @@
 #include "musyx/platform.h"
 #include <string.h>
 
+#ifndef MUSY_ADDR32
+#define MUSY_ADDR32(p) ((u32)(p))
+#endif
+
 #if MUSY_TARGET == MUSY_TARGET_DOLPHIN
 #include "dolphin/ai.h"
 #include "dolphin/dsp.h"
@@ -183,7 +187,7 @@ void salStartDsp(u16* cmdList) {
 
   while (DSPCheckMailToDSP())
     ;
-  DSPSendMailToDSP((u32)cmdList);
+  DSPSendMailToDSP(MUSY_ADDR32(cmdList));
   while (DSPCheckMailToDSP())
     ;
 }

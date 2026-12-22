@@ -220,7 +220,7 @@ extern "C" {
 extern "C" {
 
 extern "C" {
-s32 particleEnginePrepareRender(u32 p0);
+s32 particleEnginePrepareRender(void* p0);
 s32 particleEnginePrepareUpdate(u32 p0);
 void particleEngineSetupTevStages(u8 p0, u8 p1, u8 p2);
 void particleEngineSetupTexture(u8 p0, GStexture* p1, s32 p2, s32 p3, s32 p4, s32 p5);
@@ -853,26 +853,24 @@ void particleEngineRender(void *p0) {
     }
 }
 extern "C" {
-s32 particleEnginePrepareRender(u32 p0) {
-    u32 var_r31;
-
-    var_r31 = p0;
-    if (GScameraIsValid((GScamera*)(PC_PTR(GScamera *, p0))) == 0) {
-        var_r31 = (u32)(GScameraGetActiveCamera());
-        if (var_r31 == 0) {
+s32 particleEnginePrepareRender(void* p0) {
+    GScamera* camera = (GScamera*)p0;
+    if (GScameraIsValid(camera) == 0) {
+        camera = GScameraGetActiveCamera();
+        if (camera == 0) {
             g_CameraMatrix = 0;
             return 0;
         }
     }
-    if ((u32)(g_Camera) == (u32)(var_r31)) {
+    if (g_Camera == camera) {
         return 1;
     }
-    g_Camera = PC_PTR(GScamera *, var_r31);
-    g_CameraMatrix = (GCsptr)GScameraGetMatrixPtr((GScamera*)(PC_PTR(GScamera *, var_r31)));
+    g_Camera = camera;
+    g_CameraMatrix = (GCsptr)GScameraGetMatrixPtr(camera);
     if ((GSgfxLayer *) g_current_layer != NULL) {
-        GScameraLoadCameraMatrix((GScamera*)(PC_PTR(GScamera *, var_r31)), (GSgfxLayerID)(M2C_NAMED(g_current_layer, s32 *, 0x28, id)));
+        GScameraLoadCameraMatrix(camera, (GSgfxLayerID)(M2C_NAMED(g_current_layer, s32 *, 0x28, id)));
     } else {
-        GScameraLoadCameraMatrix((GScamera*)(PC_PTR(GScamera *, var_r31)), (GSgfxLayerID)(-1));
+        GScameraLoadCameraMatrix(camera, (GSgfxLayerID)(-1));
     }
     return 1;
 }

@@ -71,7 +71,7 @@ struct BingoPanel {
 
 class cBingo {
 public:
-    u32 save;
+    GCuptr save;
     BINGO_DATA_dd_* sheet;
     BingoPanel panel[16];
     BingoPanel shuf[16];
@@ -189,9 +189,9 @@ inline u8 cBingo::gcByte(s32 off) {
         return ((u8*)panel)[off - 8];
     }
     if (off >= 0 && off < 4) {
-        u32 gcSave = save;
+        u32 gcSave = 0;
         if (save != 0) {
-            gcSave = save - (u32)(uintptr_t)savedataBiosGetSavedataBufferPtr() + 0x80478D20u;
+            gcSave = (u32)(save - (GCuptr)savedataBiosGetSavedataBufferPtr()) + 0x80478D20u;
         }
         return (u8)(gcSave >> (24 - 8 * off));
     }
@@ -2255,7 +2255,7 @@ void menuBingoMain(void) {
 
 void menuBingoInit(void) {
     if ((u32)GSfloorGetCurrent() == 0x388) {
-        gBingo.save = (u32)savedataGetStatus(0, 0x1B);
+        gBingo.save = (GCuptr)savedataGetStatus(0, 0x1B);
     }
 }
 
@@ -2823,7 +2823,7 @@ void cBingo::dispPkmPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
         msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(0xDAD6));
         GSmsgPrintRect(layer, xoff + 0x3F, 0x19, sp->w, sp->h, color | w->alpha, 0x4278);
         BingoPokemon* pk = &mPokemon[no];
-        s32 tmp1 = pokemonGetStatus(pk, 0, 0x77, 0);
+        StatusU32 tmp1 = pokemonGetStatus(pk, 0, 0x77, 0);
         msgctrlSetValue(0x37, tmp1);
         GSmsgPrintRect(layer, xoff + 0x40, 9, sp->w, sp->h, color | w->alpha, 0x4279);
         u32 sexMsg;
@@ -2952,7 +2952,7 @@ void cBingo::SetupSheet(u32 n) {
         setPanel(&panel[idx], 1, i, 0);
     }
     u8 level;
-    u32 status;
+    StatusU32 status;
     status = gamedataGetStatus(0, 1);
     level = ((bingo_bios*)this)->getLevel(sheet);
     pokemonCreate(&mPokemon[0], ((bingo_bios*)this)->getPanelNo(sheet, 0), level, status);
@@ -2968,9 +2968,12 @@ void cBingo::SetupSheet(u32 n) {
             mPokemon[idx].order = mPokemon[idx].point = mPokemon[idx].flag = 0;
         }
     }
-    idx = 0;
     mode = 0;
-    menuFaceLoad(0, loadPkmFace, &idx);
+    // The face loader retains this counter after SetupSheet returns.
+    // The next sheet starts only after menuFaceCheckLoading has cleared.
+    static u32 faceIndex;
+    faceIndex = 0;
+    menuFaceLoad(0, loadPkmFace, &faceIndex);
 }
 
 void* cBingo::loadPkmFace(void* arg) {

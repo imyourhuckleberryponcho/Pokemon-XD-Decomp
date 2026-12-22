@@ -97,7 +97,7 @@ void EffectEntry::boneFillEffectLoad(u8** data) {
     _GSparticleBank* bank = NULL;
 
     *data += sizeof(BoneFillEffectData);
-    *data = PC_PTR(u8*, ALIGN32(*data));
+    *data = (u8*)(((GCuptr)*data + 0x1F) & ~(GCuptr)0x1F);
     *data += ALIGN32(effect->size);
     if (unk09 != 0) {
         EffectEntry* parent = (EffectEntry*)seq->GetEntryFromID(unk09);

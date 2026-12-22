@@ -383,7 +383,7 @@ s32 menuFightCloseTarget(s32 arg);
 s32 menuFightOpenTarget(TargetArg* arg, s32 b, s32 c);
 s32 menuFightOpenPokemon(FIGHT_TRAINER* trainer, void* fop, u16 type, u8 cancel, u8 tuusin);
 s32 menuFightCloseWaza(s32 arg);
-s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, s32 b, s32 c);
+s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, PCARG(s32, GCuptr) cursorAddress, s32 c);
 PCRET(u8) menuFightGetKeyWaitMenuId(void* p, u16 id);
 void menuFightCloseAll(void);
 void menuFightSetSeq(void);
@@ -456,7 +456,7 @@ s32 menuFightCloseTarget(s32 arg);
 s32 menuFightOpenTarget(TargetArg* arg, s32 b, s32 c);
 s32 menuFightOpenPokemon(FIGHT_TRAINER* trainer, void* fop, u16 type, u8 cancel, u8 tuusin);
 s32 menuFightCloseWaza(s32 arg);
-s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, s32 b, s32 c);
+s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, PCARG(s32, GCuptr) cursorAddress, s32 c);
 s32 menuFightCloseTop(s32 arg);
 s32 menuFightOpenTop(FIGHT_TRAINER* trainer, u8* work, s32* cursor, s32 d);
 PCRET(u8) menuFightGetKeyWaitMenuId(void* p, u16 id);
@@ -509,7 +509,7 @@ s32 menuFightCloseTarget(s32 arg);
 s32 menuFightOpenTarget(TargetArg* arg, s32 b, s32 c);
 s32 menuFightOpenPokemon(FIGHT_TRAINER* trainer, void* fop, u16 type, u8 cancel, u8 tuusin);
 s32 menuFightCloseWaza(s32 arg);
-s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, s32 b, s32 c);
+s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, PCARG(s32, GCuptr) cursorAddress, s32 c);
 s32 menuFightCloseTop(s32 arg);
 s32 menuFightOpenTop(FIGHT_TRAINER* trainer, u8* work, s32* cursor, s32 d);
 PCRET(u8) menuFightGetKeyWaitMenuId(void* p, u16 id);
@@ -581,7 +581,7 @@ s32 menuFightCloseTarget(s32 arg);
 s32 menuFightOpenTarget(TargetArg* arg, s32 b, s32 c);
 s32 menuFightOpenPokemon(FIGHT_TRAINER* trainer, void* fop, u16 type, u8 cancel, u8 tuusin);
 s32 menuFightCloseWaza(s32 arg);
-s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, s32 b, s32 c);
+s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, PCARG(s32, GCuptr) cursorAddress, s32 c);
 s32 menuFightCloseTop(s32 arg);
 s32 menuFightOpenTop(FIGHT_TRAINER* trainer, u8* work, s32* cursor, s32 d);
 PCRET(u8) menuFightGetKeyWaitMenuId(void* p, u16 id);
@@ -645,7 +645,7 @@ s32 menuFightCloseTarget(s32 arg);
 s32 menuFightOpenTarget(TargetArg* arg, s32 b, s32 c);
 s32 menuFightOpenPokemon(FIGHT_TRAINER* trainer, void* fop, u16 type, u8 cancel, u8 tuusin);
 s32 menuFightCloseWaza(s32 arg);
-s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, s32 b, s32 c);
+s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, PCARG(s32, GCuptr) cursorAddress, s32 c);
 s32 menuFightCloseTop(s32 arg);
 s32 menuFightOpenTop(FIGHT_TRAINER* trainer, u8* work, s32* cursor, s32 d);
 PCRET(u8) menuFightGetKeyWaitMenuId(void* p, u16 id);
@@ -969,7 +969,7 @@ static s32 chkWazaNew(MENU_WAZA_STATUS* status, u8 index)
     return -1;
 }
 
-s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, s32 b, s32 c)
+s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, PCARG(s32, GCuptr) cursorAddress, s32 c)
 {
     u8 flag = 1;
     s32 result;
@@ -1006,7 +1006,7 @@ s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, s32 b, s
                 menuOpen(id24, 0);
             }
             while (flag) {
-                result = menuOpenCustom(id, 0, MENU_CURSOR_ARG(b), 0, c, 1, status);
+                result = menuOpenCustom(id, 0, PCARG(cursorAddress, (s32*)cursorAddress), 0, c, 1, status);
                 if (result != -1) {
                     menuCloseCustom(id, 2, c);
                 }
@@ -1023,7 +1023,7 @@ s32 menuFightOpenWaza(FIGHT_TRAINER* trainer, MENU_WAZA_STATUS* status, s32 b, s
                 break;
             }
         } else {
-            result = menuOpenCustom(id, 0, MENU_CURSOR_ARG(b), 0, c, 1, status);
+            result = menuOpenCustom(id, 0, PCARG(cursorAddress, (s32*)cursorAddress), 0, c, 1, status);
             if (id == 0x90) {
                 menuClose(id);
             }
@@ -1142,7 +1142,7 @@ s32 menuFightOpenTarget(TargetArg* arg, s32 b, s32 c)
     s32 cursor;
     s32 id;
     s32 item;
-    u32 base;
+    StatusU32 base;
     s32 want;
     s32 other;
     if (arg->tuusin == 0) {
@@ -1150,7 +1150,7 @@ s32 menuFightOpenTarget(TargetArg* arg, s32 b, s32 c)
             result = 0;
         } else if (isImasugu()) {
             base = fightFloorGetStatus(0, 0, 0x35, 0);
-            if (fightFloorGetFightOutPokemonPtrToFightTrainerPtr(fightFloorGetNowPtr(), PC_PTR(void*, arg->user)) == PC_PTR(void*, base + 0x64)) {
+            if (fightFloorGetFightOutPokemonPtrToFightTrainerPtr(fightFloorGetNowPtr(), PC_PTR(void*, arg->user)) == (void*)(base + 0x64)) {
                 id = 0xa0;
                 other = 0xa2;
             } else {
@@ -1599,11 +1599,11 @@ void menuFightDrawCmdMsg(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite)
         break;
     }
     case 0x11d: {
-        u32* alloc = (u32*)windowGetAllocPtr(window);
+        WazaAlloc* alloc = (WazaAlloc*)windowGetAllocPtr(window);
         WazaWork* work = (WazaWork*)windowGetFreeWork(window);
         switch (work->state) {
         case 0:
-            msgctrlSetValue(0x36, alloc[0]);
+            msgctrlSetValue(0x36, alloc->unk0);
             msg = 0x42c3;
             break;
         case 1:
@@ -2842,7 +2842,7 @@ void menuFightDrawSecretPokemon(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite)
             case 0x91:
             case 0x92: {
                 u32 msg;
-                u32 name = pokemonGetStatus(pk, 0, 0x77, 0);
+                StatusU32 name = pokemonGetStatus(pk, 0, 0x77, 0);
                 msgctrlSetValue(0x37, name);
                 GSmsgPrintRect(winSpriteGetLayerID(window, sprite), 0, 0, sprite->w, sprite->h, color, 0x4277);
                 switch ((u8)menuSubGetPokemonSexForFightDisp(pk)) {
@@ -3121,7 +3121,7 @@ void menuFightDrawSecretPokemonStatus(tagWINDOW_WORK* window, tagSPRITE_WORK* sp
             }
             case 0x2c8:
             {
-                u32 name = pokemonGetStatus(pk, 0, 0x77, 0);
+                StatusU32 name = pokemonGetStatus(pk, 0, 0x77, 0);
                 msgctrlSetValue(0x37, name);
                 GSmsgPrintRect(winSpriteGetLayerID(window, sprite), 0, 0, sprite->w, sprite->h, color, 0x4277);
                 break;
@@ -3413,7 +3413,7 @@ void menuFightDrawIPokemonStatus(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite)
     switch (sprite->id) {
     case 0x14c:
     case 0x181: {
-        u32 name = pokemonGetStatus(pk, 0, 0x77, 0);
+        StatusU32 name = pokemonGetStatus(pk, 0, 0x77, 0);
         msgctrlSetValue(0x37, name);
         GSmsgPrintRect(winSpriteGetLayerID(window, sprite), 0, 0, sprite->w, sprite->h, color, 0x4277);
         break;

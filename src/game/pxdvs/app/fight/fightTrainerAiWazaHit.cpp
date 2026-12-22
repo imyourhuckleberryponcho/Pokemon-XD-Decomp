@@ -17,7 +17,7 @@ u16 fightTrainerAiGetFightOutPokemonWazaDataIdAry(void* t, void* a, u16* ids, s1
 u8 fightTrainerAiGetFightOutPokemonWazaNowPp(void* t, void* a, u32 idx);
 u8 fightTrainerAiCheckGuard(GCsptr trainer, GCsptr target, u16 move);
 u8 fightSideIsJoutaiDataId(void* side, u16 id);
-u8 fightSeqRegulationCheck(u16 waza, u32 arg1, u32 arg2);
+u8 fightSeqRegulationCheck(u16 waza, GCuptr arg1, GCuptr arg2);
 #define fightTrainerAiIsFightOutPokemonJoutaiDataId(t, a, id) (fightTrainerAiIsFightOutPokemonJoutaiDataId)(AI_ARG_PTR(t), AI_ARG_PTR(a), (u16)(id))
 #define fightTrainerAiIsFightOutPokemonZokuseiDataId(t, a, z) (fightTrainerAiIsFightOutPokemonZokuseiDataId)(AI_ARG_PTR(t), AI_ARG_PTR(a), (u16)(z))
 #define fightTrainerAiIsFightOutPokemonJoutaiKie(t, a) (fightTrainerAiIsFightOutPokemonJoutaiKie)(AI_ARG_PTR(t), AI_ARG_PTR(a))
@@ -27,7 +27,7 @@ u8 fightSeqRegulationCheck(u16 waza, u32 arg1, u32 arg2);
 #define fightTrainerAiGetFightOutPokemonWazaNowPp(t, a, i) (fightTrainerAiGetFightOutPokemonWazaNowPp)(AI_ARG_PTR(t), AI_ARG_PTR(a), (u32)(i))
 #define fightTrainerAiCheckGuard(tr, tg, mv) (fightTrainerAiCheckGuard)((GCsptr)(uintptr_t)(tr), (GCsptr)(uintptr_t)(tg), (u16)(mv))
 #define fightSideIsJoutaiDataId(s, id) (fightSideIsJoutaiDataId)(AI_ARG_PTR(s), (u16)(id))
-#define fightSeqRegulationCheck(w, a1, a2) (fightSeqRegulationCheck)((u16)(w), (u32)(uintptr_t)(a1), (u32)(uintptr_t)(a2))
+#define fightSeqRegulationCheck(w, a1, a2) (fightSeqRegulationCheck)((u16)(w), (GCuptr)(a1), (GCuptr)(a2))
 #endif
 
 static s32 _fightTrainerAiWazaHitCheck(void*, GCuptr, u32, GCuptr, u32);
@@ -486,7 +486,7 @@ s32 fightTrainerAiWazaHit187(void* ctx, GCuptr param1, u32 param2, GCuptr param3
 #endif
     extern u8 fightTrainerAiCheckSawagu(void* ctx, PCARG(u32, void*) a);
     extern u8 fightTrainerAiIsFightOutPokemonJoutaiNormal(void* ctx, GCuptr a);
-    extern u8 fightSeqRegulationOverTwoCheck(u32 type, u32 elem);
+    extern u8 fightSeqRegulationOverTwoCheck(u32 type, GCuptr elem);
     s32 gate;
 
     if (fightTrainerAiIsFightOutPokemonTokuseiDataId(ctx, param3, 0x48) == 1) {

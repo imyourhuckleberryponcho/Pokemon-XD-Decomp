@@ -203,8 +203,8 @@ void OSDumpHeap(OSHeapHandle heap) {
         OSReport("OSCheckHeap: Failed " #cond " in %d", line);                \
         return -1;                                                            \
     }
-#define InRange(cell, start, end) ((u32)(start) <= (u32)(cell) && (u32)(cell) < (u32)(end))
-#define OFFSET(n, a) (((u32)(n)) & ((a) - 1))
+#define InRange(cell, start, end) ((start) <= GC_ADDR32(cell) && GC_ADDR32(cell) < (end))
+#define OFFSET(n, a) (((GCuptr)(n)) & ((a) - 1))
 #define ALIGNMENT 32
 #define HEADERSIZE ((sizeof(GSmemCell) + 31) & ~31)
 #define MINOBJSIZE (HEADERSIZE + ALIGNMENT)
@@ -309,10 +309,10 @@ OSHeapHandle OSCreateHeap(void* start, void* end) {
     for (heap = 0; heap < NumHeaps; heap++) {
         hd = &((GSmemHeapDesc*)HeapArray)[heap];
         if (hd->size < 0) {
-            hd->size = (u32)end - (u32)start;
+            hd->size = (u32)((GCuptr)end - (GCuptr)start);
             cell = (GSmemCell*)start;
             cell->init(hd->size);
-            cell->addr = (u32)cell;
+            cell->addr = GC_ADDR32(cell);
             hd->free = cell;
             hd->allocated = 0;
             hd->unk2C = 0;
@@ -348,8 +348,8 @@ void* OSInitAlloc(void* arenaStart, void* arenaEnd, int maxHeaps) {
     __OSCurrHeap = -1;
     arenaStart = PC_PTR(void*, GC_ADDR32((char*)HeapArray + arraySize));
     arenaStart = PC_PTR(void*, (GC_ADDR32(arenaStart) + 0x1F) & 0xFFFFFFE0);
-    ArenaStart = (u32)arenaStart;
-    ArenaEnd = (u32)arenaEnd & 0xFFFFFFE0;
+    ArenaStart = GC_ADDR32(arenaStart);
+    ArenaEnd = GC_ADDR32(arenaEnd) & 0xFFFFFFE0;
     _allocFillMode = 0;
     _freeFillMode = 0;
     return arenaStart;
@@ -399,7 +399,7 @@ s32 OSShrinkHeap(OSHeapHandle heap, void* ptr, u32 size) {
             return 0;
         }
         cell->size = size;
-        newCell->addr = (u32)newCell;
+        newCell->addr = GC_ADDR32(newCell);
     } else {
         newCell = (GSmemCell*)(PC_PTR(u8*, cell->start()) + size);
         cell->size = size;
@@ -500,7 +500,7 @@ void* OSAllocFromHeap(OSHeapHandle heap, u32 size) {
         cell = (GSmemCell*)((u8*)cell + leftoverSize);
         newCell->size = leftoverSize;
         cell->init(size);
-        cell->addr = (u32)cell;
+        cell->addr = GC_ADDR32(cell);
     } else {
         if (hd->type == 1) {
             newCell = hd->createNewCell();
@@ -517,7 +517,7 @@ void* OSAllocFromHeap(OSHeapHandle heap, u32 size) {
             newCell = (GSmemCell*)((u8*)cell + size);
             cell->size = size;
             newCell->init(leftoverSize);
-            newCell->addr = (u32)newCell;
+            newCell->addr = GC_ADDR32(newCell);
         }
         newCell->prev = cell->prev;
         newCell->next = cell->next;

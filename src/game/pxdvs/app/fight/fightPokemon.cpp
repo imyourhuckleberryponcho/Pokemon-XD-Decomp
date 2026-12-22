@@ -1,6 +1,7 @@
 #include <dolphin/types.h>
 #include "game/portxd_xg.h"
 #include <game/gcptr.h>
+#include <game/gcdata.h>
 #include <game/pcret.h>
 #include <game/statusval.h>
 
@@ -2830,9 +2831,34 @@ u8 fightOutPokemonGetSex(FightOutPokemon* fop) {
     return fightPokemonGetSex(fightOutPokemon_GetFightPokemonPtr(fop));
 }
 
+#ifndef __MWERKS__
+static void copyPokemonStatus(void* dst, void* src, u16 id, s32 index) {
+    StatusU32 value = (StatusU32)pokemonGetStatus(src, 0, id, index);
+    switch (id) {
+    case 0x76:
+    case 0x77:
+    case 0x78:
+    case 0xCB:
+    case 0xCD:
+    case 0xD5:
+    case 0xD6:
+    case 0xEE:
+        pokemonSetStatus(dst, 0, id, index, (s32)GC_ADDR32((void*)value));
+        break;
+    default:
+        pokemonSetStatus(dst, 0, id, index, (s32)value);
+        break;
+    }
+}
+#endif
+
 void fightOutPokemonCopyStatus(FightOutPokemon* dst, FightOutPokemon* src, u16 id) {
+#ifdef __MWERKS__
     s32 value = pokemonGetStatus(src, 0, id, 0);
     pokemonSetStatus(dst, 0, id, 0, value);
+#else
+    copyPokemonStatus(dst, src, id, 0);
+#endif
 }
 
 void fightOutPokemonCopyAllAbiCnt(FightOutPokemon* dst, FightOutPokemon* src) {
@@ -3202,8 +3228,12 @@ void fightOutPokemonCopyHensinStatus(FightOutPokemon* src, FightOutPokemon* dst)
         Pokemon* dstP = fightOutPokemonGetPokemonPtr(dst);
         for (i = 0; i < 14; i++) {
             u16 id = getId(statusIds, i);
+#ifdef __MWERKS__
             s32 value = pokemonGetStatus(srcP, 0, id, 0);
             pokemonSetStatus(dstP, 0, id, 0, value);
+#else
+            copyPokemonStatus(dstP, srcP, id, 0);
+#endif
         }
         for (i = 0; i < 4; i++) {
             waza = (u16)pokemon_GetPokemonWazaDataId(srcP, i);
@@ -3216,7 +3246,11 @@ void fightOutPokemonCopyHensinStatus(FightOutPokemon* src, FightOutPokemon* dst)
         }
         for (i = 0; i < 7; i++) {
             u16 id = getId(abiIds, i);
+#ifdef __MWERKS__
             pokemonSetStatus(dst, 0, id, 0, pokemonGetStatus(src, 0, id, 0));
+#else
+            copyPokemonStatus(dst, src, id, 0);
+#endif
         }
         fightOutPokemonSetTokuseiDataId(dst, fightOutPokemonGetTokuseiDataId(src));
         for (i = 0; i < 2; i++) {
@@ -3244,8 +3278,12 @@ void fightOutPokemonSetHensinPokemonStatusId(FightOutPokemon* fop, u16 id, s32 s
         } else if (id == 0xC8) {
             dstP->setReversMode(srcP->isReversMode());
         } else {
+#ifdef __MWERKS__
             s32 value = pokemonGetStatus(srcP, 0, id, sub);
             pokemonSetStatus(dstP, 0, id, sub, value);
+#else
+            copyPokemonStatus(dstP, srcP, id, sub);
+#endif
         }
     }
 }
@@ -3262,8 +3300,12 @@ void fightOutPokemonSetHensinFightPokemonStatusId(FightOutPokemon* fop, u16 id, 
         dst = fightOutPokemon_GetMotoFightPokemonPtr(fop);
     }
     if (src != 0 && dst != 0) {
+#ifdef __MWERKS__
         s32 value = pokemonGetStatus(src, 0, id, 0);
         pokemonSetStatus(dst, 0, id, 0, value);
+#else
+        copyPokemonStatus(dst, src, id, 0);
+#endif
     }
 }
 

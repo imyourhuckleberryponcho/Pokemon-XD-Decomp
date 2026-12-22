@@ -272,7 +272,7 @@ extern "C" s32 _StreamInit(__GSmovieStreaming* s) {
     u32 freq = p->audioInfo.sndFrequency;
     u32 n = _audioChunkSamplesFreq(freq);
     p->sndStream0 = sndStreamAllocEx(0xFF, p->audioWork0, n, freq, 0x7F, p->audioInfo.sndChannels == 2 ? 0 : 0x40,
-                                     0, 0, 0, 0, 0x30000, StreamUpdateCallback, (u32)s, 0);
+                                     0, 0, 0, 0, 0x30000, StreamUpdateCallback, GC_ADDR32(s), 0);
     if (p->sndStream0 == (u32)-1) {
         return 0;
     }

@@ -2,6 +2,7 @@
 #include <game/pcret.h>
 #include <game/gcptr.h>
 #include <game/statusval.h>
+#include <game/gcdata.h>
 
 #pragma peephole off
 #pragma pool_strings off
@@ -1522,8 +1523,8 @@ static s32 _dbgMenuFightFightPokemonSelectSub(void* fightPokemon) {
         if (result == 1) {
             species = pokemonGetStatus(pokemon, 0, 0x6E, 0);
             if (outPokemon != 0) {
-                u32 status = pokemonGetStatus(outPokemon, 0, 0xEE, 0);
-                seq = PC_PTR(void*, status);
+                StatusU32 status = pokemonGetStatus(outPokemon, 0, 0xEE, 0);
+                seq = (void*)status;
                 if (seq != 0) {
                     menuFaceLoad(pokemon, 0, 0);
                     while (menuFaceSearchEnable(menuFaceGetID(pokemon)) == 0) {
@@ -1532,7 +1533,7 @@ static s32 _dbgMenuFightFightPokemonSelectSub(void* fightPokemon) {
                     newSeq = pokemonCreateSequence(fightPokemon);
                     battleGridReplacePokemon(seq, newSeq);
                     battleGridUpdate();
-                    pokemonSetStatus(outPokemon, 0, 0xEE, 0, (GCsptr)newSeq);
+                    pokemonSetStatus(outPokemon, 0, 0xEE, 0, GC_ADDR32(newSeq));
                     Sequence_Free(seq);
                     Sequence_SetVisibility(newSeq, 1);
                     fightOutPokemonInitJoutaiDataId(outPokemon, 0x14);

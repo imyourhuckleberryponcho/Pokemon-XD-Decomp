@@ -599,7 +599,7 @@ SequenceEntry::SequenceEntry(enumSequenceEntryDataType p0, WazaSequence* p1, uns
     THIS_F(u8 *, 0x11, unk11) = (u8) GC_AT(s32, temp_r7, 0xC);
     THIS_F(u8 * *, 0x14, params) = (u8 *) (temp_r7 + 0x20);
     THIS_F(SequenceEntry * *, 0x24, m_next) = 0;
-    THIS_F(s32 *, 0x28, unk28) = 0;
+    THIS_F(SequenceEntry * *, 0x28, unk28) = 0;
     THIS_F(f32 *, 0x20, m_nextTime) = 0.0f;
     THIS_F(f32 *, 0x1C, m_start) = 0.0f;
     THIS_F(s32 *, 0x18, m_state) = 0;
@@ -658,7 +658,7 @@ void SequenceEntry::Link() {
         if (e->m_start > m_start || (type == 6 && e->m_start == m_start)) {
             m_next = e;
             unk28 = 0;
-            e->unk28 = (GCsptr)this;
+            e->unk28 = this;
             seq->m_entries = this;
             return;
         }
@@ -674,10 +674,10 @@ void SequenceEntry::Link() {
         }
         m_next = next;
         if (m_next != NULL) {
-            m_next->unk28 = (GCsptr)this;
+            m_next->unk28 = this;
         }
         e->m_next = this;
-        unk28 = (GCsptr)e;
+        unk28 = e;
     } else {
         seq->m_entries = this;
         m_next = NULL;
@@ -777,7 +777,7 @@ bool ModelEntry::Load(unsigned char** p0) {
     *p0 = (u8 *) ((GCsptr) (*p0 + 0x1F) & ~(GCsptr)0x1F);
     GC_AT(u32, temp_r31, 0x20) = 0U;
     if ((s32) GC_AT(s32, temp_r31, 0x1C) != 0) {
-        temp_r3 = (u32)(operator new(HSD_ARCHIVE_SIZE));
+        temp_r3 = GC_ADDR32(operator new(HSD_ARCHIVE_SIZE));
         if (temp_r3 != 0) {
             GC_AT(u32, temp_r31, 0x20) = temp_r3;
             HSD_ArchiveParse((HSD_Archive*)(PC_PTR(HSD_Archive *, temp_r3)), (u8*)(*p0), (u32) GC_AT(s32, temp_r31, 0x1C));
@@ -1067,7 +1067,7 @@ bool EffectEntry::Load(unsigned char** p0) {
         *p0 = (u8 *) ((GCsptr) (*p0 + 0x1F) & ~(GCsptr)0x1F);
         GC_AT(u32, temp_r30, 0x38) = 0U;
         if ((s32) GC_AT(s32, temp_r30, 0x34) != 0) {
-            temp_r3_3 = (u32)(operator new(HSD_ARCHIVE_SIZE));
+            temp_r3_3 = GC_ADDR32(operator new(HSD_ARCHIVE_SIZE));
             if (temp_r3_3 != 0) {
                 GC_AT(u32, temp_r30, 0x38) = temp_r3_3;
                 HSD_ArchiveParse((HSD_Archive*)(PC_PTR(HSD_Archive *, temp_r3_3)), (u8*)(*p0), (u32) GC_AT(s32, temp_r30, 0x34));
@@ -1101,7 +1101,7 @@ bool EffectEntry::Load(unsigned char** p0) {
         *p0 = (u8 *) ((GCsptr) (*p0 + 0x1F) & ~(GCsptr)0x1F);
         GC_AT(s32, temp_r30_3, 4) = 0;
         if ((s32) GC_AT(s32, temp_r30_3, 0) != 0) {
-            temp_r3_6 = (u32)(operator new(HSD_ARCHIVE_SIZE));
+            temp_r3_6 = GC_ADDR32(operator new(HSD_ARCHIVE_SIZE));
             if (temp_r3_6 != 0) {
                 GC_AT(s32, temp_r30_3, 4) = (s32) temp_r3_6;
                 HSD_ArchiveParse((HSD_Archive*)(PC_PTR(HSD_Archive *, temp_r3_6)), (u8*)(*p0), (u32) GC_AT(s32, temp_r30_3, 0));

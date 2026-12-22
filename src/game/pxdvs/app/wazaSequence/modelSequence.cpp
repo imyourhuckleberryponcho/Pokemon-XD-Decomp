@@ -631,7 +631,7 @@ int ModelSequence::Load(u8* data, u32 id, u32 variant) {
     if (hdr->type == 0xC && hdr->size != 0) {
         data += 0x84;
         data += hdr->count * 0xD0;
-        data = PC_PTR(u8*, ALIGN32(data));
+        data = (u8*)(((GCuptr)data + 0x1F) & ~(GCuptr)0x1F);
         if (hdr->unk8 != 0) {
             hdr->particle = 0;
             data += ALIGN32(hdr->unk8);
@@ -983,7 +983,7 @@ void ModelSequence::SetVisibility(bool visible) {
 u8 ModelSequence::LoadData(u8* data) {
     PkxHeader* hdr;
     GSpart* part;
-    s32 list;
+    WazaShadowListAddr list;
     s32 resID = wazaSequenceSysGetResID();
     hdr = (PkxHeader*)data;
     if (hdr->size == 0) {
@@ -1025,7 +1025,7 @@ u8 ModelSequence::LoadData(u8* data) {
         }
     }
     data += m_modelID * 0xD0;
-    data = PC_PTR(u8*, ALIGN32(data));
+    data = (u8*)(((GCuptr)data + 0x1F) & ~(GCuptr)0x1F);
     u8* body = data;
     if (hdr->unk8 != 0) {
         m_unkB0 = GSmemAllocAlign(ALIGN32(hdr->unk8), 0x20);

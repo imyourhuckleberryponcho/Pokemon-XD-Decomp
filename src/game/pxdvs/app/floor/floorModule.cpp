@@ -485,35 +485,29 @@ void FloorModuleList::killModule(u32 p0) {
 }
 extern "C++" {
 void FloorModuleList::unblockModule(u32 p0) {
-    u32 temp_r3;
-
-    temp_r3 = (u32)(this->findHandle(p0));
-    if (temp_r3 != 0) {
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->unblock();
+    FloorModuleEntry* entry = (FloorModuleEntry*)this->findHandle(p0);
+    if (entry != 0) {
+        entry->unblock();
     }
 }
 }
 
 extern "C++" {
 void FloorModuleList::blockModule(u32 p0) {
-    u32 temp_r3;
-
-    temp_r3 = (u32)(this->findHandle(p0));
-    if (temp_r3 != 0) {
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->block();
+    FloorModuleEntry* entry = (FloorModuleEntry*)this->findHandle(p0);
+    if (entry != 0) {
+        entry->block();
     }
 }
 }
 
 extern "C++" {
 void FloorModuleList::unregisterModule(u32 p0) {
-    u32 temp_r3;
-
-    temp_r3 = (u32)(this->findHandle(p0));
-    if (temp_r3 != 0) {
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->terminate();
-        this->removeFuncFromList((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)));
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->init();
+    FloorModuleEntry* entry = (FloorModuleEntry*)this->findHandle(p0);
+    if (entry != 0) {
+        entry->terminate();
+        this->removeFuncFromList(entry);
+        entry->init();
     }
 }
 }
@@ -551,16 +545,14 @@ u32 FloorModuleList::registerModule(unsigned char p0, u32 p1, FloorModuleInterfa
 
 extern "C++" {
 void FloorModuleList::removeFuncFromList(FloorModuleEntry* p0) {
-    u32 temp_r31;
-    u32 temp_r31_2;
+    FloorModuleEntry* prev = p0->getPrev();
+    FloorModuleEntry* next = p0->getNext();
 
-    if (((FloorModuleEntry*)(p0))->getPrev() != 0) {
-        temp_r31 = (u32)(((FloorModuleEntry*)(p0))->getPrev());
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r31)))->setNext((FloorModuleEntry*)(((FloorModuleEntry*)(p0))->getNext()));
+    if (prev != 0) {
+        prev->setNext(next);
     }
-    if (((FloorModuleEntry*)(p0))->getNext() != 0) {
-        temp_r31_2 = (u32)(((FloorModuleEntry*)(p0))->getNext());
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r31_2)))->setPrev((FloorModuleEntry*)(((FloorModuleEntry*)(p0))->getPrev()));
+    if (next != 0) {
+        next->setPrev(prev);
     }
     if (head == p0) {
         head = ((FloorModuleEntry*)(p0))->getNext();

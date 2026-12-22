@@ -1329,7 +1329,7 @@ s32 Tiga::execute(TigaThread* t)
         case 7:
             t->ctx.sp = t->ctx.sp - 1;
             t->ctx.sp->type = 0x35;
-            t->ctx.sp->value.integer = (GCsptr)(c->pc + 1);
+            t->ctx.sp->value.pointer = c->pc + 1;
             c->pc = &codes[(c->pc->a << 16) + c->pc->ub];
             t->ctx.cp--;
             *t->ctx.cp = (TPCCode*)t->ctx.bp;

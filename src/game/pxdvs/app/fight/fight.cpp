@@ -133,7 +133,7 @@ void fightSeq_ClearUserWork(void);
 void fightSetFightEncountDataId(u16 value);
 void fightSetFightFlag(u8 value);
 void fightSetFightResultId(u16 value);
-void fightSetGsthreadPtrFightMain(u32 value);
+void fightSetGsthreadPtrFightMain(GCuptr value);
 void fightSetMenuCtrlHero(void* p0);
 void fightTrainerDB_SetKindDataId(u16 id, u8 v);
 void fightTrainerDB_SetSerihuMsgId(u16 id, u8 index, u16 v);
@@ -179,7 +179,7 @@ static FloorModuleInterface _floorModuleFight;
 #define FIGHT_FM_SLOT(T, off) (*(T)&_floorModuleFight.slot[(off) / 4])
 #endif
 static u8 _menuCtrlHero[0x978];
-static u32 _gsthread_ptr_fight_main;
+static GCuptr _gsthread_ptr_fight_main;
 static u8 _is_fight_flag;
 static u16 _fight_result_id;
 static u16 _fight_encount_data_id;
@@ -220,7 +220,7 @@ void fightSetFightResultId(u16 value) {
 }
 
 extern "C" {
-void fightSetGsthreadPtrFightMain(u32 value) {
+void fightSetGsthreadPtrFightMain(GCuptr value) {
     _gsthread_ptr_fight_main = value;
 }
 }
@@ -304,7 +304,7 @@ static void _fightInitialize(unsigned int p0, FloorEnterMode p1) {
     }
     fightActionDispFifoAll();
     thread = (GSthread*)GSthreadCreate(0x14, GSfloorGetCurrentFloorGroupID(), 0x4000, 1, 0, (void (*)(void))fightMain);
-    _gsthread_ptr_fight_main = (u32)thread;
+    _gsthread_ptr_fight_main = (GCuptr)thread;
     GSthreadSetName(thread, "fightMain");
 }
 #pragma optimize_for_size reset

@@ -147,7 +147,8 @@ void menuOpenCustom(s32 id, ...);
 s8 menuSubOpenYesNo(s32 a, s32 b, s32 c, s32 d);
 void menuTopOpenFlashBack();
 void menuTopSetBattleSelectMode(s32 m);
-s32 openMenuGBA(s32 a, s32 b, s32* list);
+struct Hero;
+s32 openMenuGBA(s32 a, u32 b, Hero** list);
 s32 pokecoloGetCountryCode();
 void pokemonBiosCopy(void* dst, void* src);
 void pokemonInit(void* p);
@@ -685,7 +686,7 @@ static s32 _colosseumbattlemenu_playerdecide(s32) {
 }
 
 static s32 _gbac_connect_job(s32) {
-    s32 list[4];
+    Hero* list[4];
     s32 type;
     _tempHeroInitAll();
     menuCBTrainerBios_SetControlerID(&_CB.trainer[0], 1);
@@ -696,16 +697,16 @@ static s32 _gbac_connect_job(s32) {
     case 0:
     case 1:
         if (_CB.trainerOrg[0].homePlace == 0) {
-            list[0] = (GCsptr)(_menuCB_Temp + 0x1320);
-            list[1] = (GCsptr)(_menuCB_Temp + 0x1C98);
+            list[0] = (Hero*)(_menuCB_Temp + 0x1320);
+            list[1] = (Hero*)(_menuCB_Temp + 0x1C98);
             list[2] = 0;
             type = 0;
             list[3] = 0;
         } else {
             list[0] = 0;
             type = 1;
-            list[1] = (GCsptr)(_menuCB_Temp + 0x1320);
-            list[2] = (GCsptr)(_menuCB_Temp + 0x1C98);
+            list[1] = (Hero*)(_menuCB_Temp + 0x1320);
+            list[2] = (Hero*)(_menuCB_Temp + 0x1C98);
             list[3] = 0;
         }
         break;
@@ -713,10 +714,10 @@ static s32 _gbac_connect_job(s32) {
     default:
         if (_CB.trainerOrg[0].homePlace == 0) type = 2;
         else type = 3;
-        list[0] = (GCsptr)(_menuCB_Temp + 0x1320);
-        list[1] = (GCsptr)(_menuCB_Temp + 0x1C98);
-        list[2] = (GCsptr)(_menuCB_Temp + 0x2610);
-        list[3] = (GCsptr)(_menuCB_Temp + 0x2F88);
+        list[0] = (Hero*)(_menuCB_Temp + 0x1320);
+        list[1] = (Hero*)(_menuCB_Temp + 0x1C98);
+        list[2] = (Hero*)(_menuCB_Temp + 0x2610);
+        list[3] = (Hero*)(_menuCB_Temp + 0x2F88);
         break;
     }
     if (_CB.trainerOrg[0].homePlace == 0) {

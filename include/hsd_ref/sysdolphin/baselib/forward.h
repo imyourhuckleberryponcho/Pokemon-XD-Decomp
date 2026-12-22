@@ -4,6 +4,7 @@
 #include <hsd_compat.h>
 #include <Runtime/platform.h>
 #include <game/gcdata.h>
+#include <game/gcptr.h>
 
 typedef struct GObjFuncs GObjFuncs;
 typedef struct HSD_AnimJoint HSD_AnimJoint;
@@ -103,11 +104,8 @@ typedef union HSD_ObjData HSD_ObjData;
 typedef union HSD_Rumble HSD_Rumble;
 typedef union HSD_TExp HSD_TExp;
 
-#ifdef MUST_MATCH
-typedef u32 HSD_IDKey;
-#else
-typedef uintptr_t HSD_IDKey;
-#endif
+// Runtime joint descriptors can live in different host address regions.
+typedef GCuptr HSD_IDKey;
 
 typedef void (*GObj_RenderFunc)(HSD_GObj* gobj, intptr_t code);
 typedef void (*HSD_ObjUpdateFunc)(void* obj, enum_t type, HSD_ObjData* fval);

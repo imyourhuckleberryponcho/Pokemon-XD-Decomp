@@ -241,11 +241,11 @@ static inline bool fifoBusy(GSgfx_GCFifoObj* o) {
     if (o->breakpointReached == 1) {
         return false;
     }
-    if ((u32)o->write >= (u32)o->read) {
-        count = (u32)o->write - (u32)o->read;
+    if ((GCuptr)o->write >= (GCuptr)o->read) {
+        count = (u32)((GCuptr)o->write - (GCuptr)o->read);
     } else {
-        count = (u32)o->end - (u32)o->read;
-        count += (u32)o->write - (u32)o->base;
+        count = (u32)((GCuptr)o->end - (GCuptr)o->read);
+        count += (u32)((GCuptr)o->write - (GCuptr)o->base);
     }
     return count >= o->hi;
 }
@@ -270,13 +270,13 @@ static inline void layerFlushFifo(GSgfxLayer::PassFifo* f) {
         if (f->unk88 == 0) {
             used = 0;
         } else {
-            u32 wr = (u32)FIFO_OBJ(f)->write;
+            u32 wr = GC_ADDR32(FIFO_OBJ(f)->write);
             if (wr >= f->unk88) {
                 used = wr - f->unk88;
                 used += f->unkAC * f->size;
             } else {
-                used = (u32)f->data + f->size - f->unk88;
-                used += wr - (u32)f->data;
+                used = GC_ADDR32(f->data) + f->size - f->unk88;
+                used += wr - GC_ADDR32(f->data);
                 if (f->unkAC == 0) {
                     GSlogWrite("fifo wrap check flag failure!\n");
                     GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
@@ -1011,7 +1011,7 @@ void GSgfxLayer::SendFifoToRenderer(_gsgfxLayerFifo* fifo) {
         if (FIFO_OBJ(f) == (GSgfx_GCFifoObj*)cpuFifo) {
             layerFlushFifo(f);
         }
-        f->unk8c = (u32)FIFO_OBJ(f)->write;
+        f->unk8c = GC_ADDR32(FIFO_OBJ(f)->write);
     }
     u32 n = f->unk8c - f->unk88;
     bool empty;
@@ -1038,13 +1038,13 @@ void GSgfxLayer::SendFifoToRenderer(_gsgfxLayerFifo* fifo) {
         if (f->unk88 == 0) {
             used = 0;
         } else {
-            u32 wr = (u32)FIFO_OBJ(f)->write;
+            u32 wr = GC_ADDR32(FIFO_OBJ(f)->write);
             if (wr >= f->unk88) {
                 used = wr - f->unk88;
                 used += f->unkAC * f->size;
             } else {
-                used = (u32)f->data + f->size - f->unk88;
-                used += wr - (u32)f->data;
+                used = GC_ADDR32(f->data) + f->size - f->unk88;
+                used += wr - GC_ADDR32(f->data);
                 if (f->unkAC == 0) {
                     GSlogWrite("fifo wrap check flag failure!\n");
                     GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
@@ -1289,13 +1289,13 @@ static inline void layerMarkFlushFifo(GSgfxLayer::PassFifo* f) {
         if (f->unk88 == 0) {
             used = 0;
         } else {
-            u32 wr = (u32)FIFO_OBJ(f)->write;
+            u32 wr = GC_ADDR32(FIFO_OBJ(f)->write);
             if (wr >= f->unk88) {
                 used = wr - f->unk88;
                 used += f->unkAC * f->size;
             } else {
-                used = (u32)f->data + f->size - f->unk88;
-                used += wr - (u32)f->data;
+                used = GC_ADDR32(f->data) + f->size - f->unk88;
+                used += wr - GC_ADDR32(f->data);
                 if (f->unkAC == 0) {
                     GSlogWrite("fifo wrap check flag failure!\n");
                     GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
@@ -1362,13 +1362,13 @@ void GSgfxLayer::MarkAndInvalidate() {
         if (FIFO_OBJ(&passes[0]) == (GSgfx_GCFifoObj*)GXGetCPUFifo()) {
             layerMarkFlushFifo(&passes[0]);
         }
-        passes[0].unk88 = (u32)FIFO_OBJ(&passes[0])->write;
+        passes[0].unk88 = GC_ADDR32(FIFO_OBJ(&passes[0])->write);
     }
     if (passes[1].data != NULL) {
         if (FIFO_OBJ(&passes[1]) == (GSgfx_GCFifoObj*)GXGetCPUFifo()) {
             layerMarkFlushFifo(&passes[1]);
         }
-        passes[1].unk88 = (u32)FIFO_OBJ(&passes[1])->write;
+        passes[1].unk88 = GC_ADDR32(FIFO_OBJ(&passes[1])->write);
     }
     passes[0].unkB0 = passes[0].unkB4;
     passes[1].unkB0 = passes[1].unkB4;

@@ -115,13 +115,13 @@ public:
     s32 Hook(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite);
     void ControlCursor(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite);
     void SetNumber(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite);
-    u32 GetDeckPokemonName(u16 idx);
+    GCuptr GetDeckPokemonName(u16 idx);
     s32 GetDeckPokemonFaceID(u16 idx);
     u8 GetDeckPokemonLevel(u16 idx);
     u8 GetDeckPokemonSex(u16 idx);
     u16 GetDeckPokemonMochimono(u16 idx);
     void* GetDeckPokemonPtr(u16 idx);
-    u32 GetTemochiPokemonName(u16 idx);
+    GCuptr GetTemochiPokemonName(u16 idx);
     s32 GetTemochiPokemonFaceID(u16 idx);
     u8 GetTemochiMaxPokemonLevel();
     u8 GetTemochiPokemonLevel(u16 idx);
@@ -364,7 +364,7 @@ void menuOrre::LeftPanel(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
     windowDrawSprite2(0, 0, item->w, item->h, window->layer | ~0xFF, window, 0x31B, 0,
                       winSpriteGetLayerID(window, sprite));
     item = menuItemBiosGetPtr(0xFD, 0x25);
-    u32 name = GetTemochiPokemonName(i);
+    GCuptr name = GetTemochiPokemonName(i);
     msgctrlSetValue(0x37, name);
     GSmsgPrintRect(winSpriteGetLayerID(window, sprite), item->x, item->y, sprite->w, sprite->h,
                    window->layer | ~0xFF, 0x4277);
@@ -423,7 +423,7 @@ void menuOrre::RightPanel(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
     windowDrawSprite2(0, 0, item->w, item->h, window->layer | ~0xFF, window, 0x31B, 0,
                       winSpriteGetLayerID(window, sprite));
     item = menuItemBiosGetPtr(0xFD, 0x1F);
-    u32 name = GetDeckPokemonName(i);
+    GCuptr name = GetDeckPokemonName(i);
     msgctrlSetValue(0x37, name);
     GSmsgPrintRect(winSpriteGetLayerID(window, sprite), item->x, item->y, sprite->w, sprite->h,
                    window->layer | ~0xFF, 0x4277);
@@ -507,7 +507,7 @@ s32 menuOrre::GetTemochiPokemonFaceID(u16 idx) {
     return menuFaceGetID(GetTemochiPokemonPtr(idx));
 }
 
-u32 menuOrre::GetTemochiPokemonName(u16 idx) {
+GCuptr menuOrre::GetTemochiPokemonName(u16 idx) {
     return pokemonBiosGetNicknamePtr(GetTemochiPokemonPtr(idx));
 }
 
@@ -531,7 +531,7 @@ s32 menuOrre::GetDeckPokemonFaceID(u16 idx) {
     return menuFaceGetID(GetDeckPokemonPtr(idx));
 }
 
-u32 menuOrre::GetDeckPokemonName(u16 idx) {
+GCuptr menuOrre::GetDeckPokemonName(u16 idx) {
     return pokemonBiosGetNicknamePtr(GetDeckPokemonPtr(idx));
 }
 

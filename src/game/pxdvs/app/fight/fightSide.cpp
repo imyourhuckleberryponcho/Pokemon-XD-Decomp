@@ -2,6 +2,7 @@
 #include <game/fightfloor.h>
 #include <game/pcret.h>
 #include <game/gcptr.h>
+#include <game/statusval.h>
 
 #include <game/pxdvs/app/fight/fightSideData.h>
 struct FightOutPokemon;
@@ -344,7 +345,7 @@ void fightSideSetStatus(FIGHT_SIDE* side, u32 dataIdx, u16 kind, u32 param, u32 
     }
 }
 
-s32 fightSideGetStatus(FIGHT_SIDE* side, u32 dataIdx, u16 kind, u32 param) {
+StatusS32 fightSideGetStatus(FIGHT_SIDE* side, u32 dataIdx, u16 kind, u32 param) {
     if (kind == 0 || kind >= 10) {
         return 0;
     }

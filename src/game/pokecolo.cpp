@@ -248,7 +248,7 @@ extern s32 init;
 }
 extern "C++" {
 static void _countPlayTime();
-static u32 _getSaveSystemDataPtr();
+static GamedataSave* _getSaveSystemDataPtr();
 static void _mainDaemon(u32 p0, u32 p1);
 static void _mainGBARead(u32 p0, u32 p1);
 static void _mainPadRead(u32 p0, u32 p1);
@@ -323,7 +323,7 @@ void pokecoloStartCountPlayTime(u8 value) {
 
 extern "C" {
 void pokecoloSetPlayTime(f64 time) {
-    GamedataSave* save = PC_PTR(GamedataSave*, _getSaveSystemDataPtr());
+    GamedataSave* save = _getSaveSystemDataPtr();
     if (save != 0) {
         gamedatasaveBiosSetPlaytime(save, time);
     }
@@ -338,7 +338,7 @@ u32 pokecoloGetPlayTimeValue() {
 
 extern "C" {
 f64 pokecoloGetPlayTime() {
-    GamedataSave* save = PC_PTR(GamedataSave*, _getSaveSystemDataPtr());
+    GamedataSave* save = _getSaveSystemDataPtr();
     if (save != 0) {
         return gamedatasaveBiosGetPlaytime(save);
     }
@@ -350,27 +350,25 @@ extern "C++" {
 static void _countPlayTime() {
     f64 temp_f31;
     f64 var_f1;
-    u32 temp_r3;
-
-    temp_r3 = _getSaveSystemDataPtr();
-    if ((temp_r3 != 0U) && ((u8) __pokecolo_CountPlayTime == 1) && (GSflagGet(0x30D) == 0U)) {
-        temp_f31 = gamedatasaveBiosGetPlaytime(PC_PTR(GamedataSave*, temp_r3));
+    GamedataSave* save = _getSaveSystemDataPtr();
+    if ((save != 0) && ((u8) __pokecolo_CountPlayTime == 1) && (GSflagGet(0x30D) == 0U)) {
+        temp_f31 = gamedatasaveBiosGetPlaytime(save);
         var_f1 = temp_f31 + pokecoloGetFrameTime();
         if (var_f1 >= M2C_BITWISE(f32, 3599940.0)) {
             var_f1 = 3599940.0;
         }
-        gamedatasaveBiosSetPlaytime(PC_PTR(GamedataSave*, temp_r3), var_f1);
+        gamedatasaveBiosSetPlaytime(save, var_f1);
     }
 }
 }
 
 extern "C++" {
-static u32 _getSaveSystemDataPtr() {
+static GamedataSave* _getSaveSystemDataPtr() {
     Savedata* save = (Savedata*)savedataBiosGetNowSavedataPtr();
     if (save != 0) {
         Gamedata* game = (Gamedata*)savedataBiosGetGamedataPtr(save);
         if (game != 0) {
-            return (u32)gamedatasaveBiosGetPtr(game);
+            return (GamedataSave*)gamedatasaveBiosGetPtr(game);
         }
     }
     return 0;

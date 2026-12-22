@@ -2,6 +2,7 @@
 #include <game/gcptr.h>
 #include <game/pcret.h>
 #include <game/statusval.h>
+#include <game/gcdata.h>
 
 #pragma peephole off
 
@@ -250,7 +251,7 @@ s32 dbgMenuPokemonEditSub(void* pokemon, u8 a1, u8* a2, u8* a3, u8* a4, u8* a5) 
                 species = *pokemon_data_number - 1;
             }
             pokemonSetStatus(pokemon, 0, 0x6E, 0, species);
-            pokemonSetStatus(pokemon, 0, 0x77, 0, GSmsgGetGSchar(pokemonGetStatus(0, species, 1, 0)));
+            pokemonSetStatus(pokemon, 0, 0x77, 0, GC_ADDR32((void*)GSmsgGetGSchar(pokemonGetStatus(0, species, 1, 0))));
             pokemonSetTokuseiFlag(pokemon, 0);
             changed = 1;
             if (a2 != 0) {
