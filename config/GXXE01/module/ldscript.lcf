@@ -27,6 +27,8 @@ FORCEACTIVE
     menuColosseumBattleMain
     menuShopMain
     menuShopGetCouponMsgID
+    dbgMenuFlagCheck
+    dbgMenuFlagSetEtc
     menuColosseumBattleInit
     toolBattleTempSaveData
     menuWorldMapMoveDemoExit

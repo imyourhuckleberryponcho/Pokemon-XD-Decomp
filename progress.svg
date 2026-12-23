@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="950" height="533" viewBox="0 0 950 533" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <rect width="100%" height="100%" fill="#0d1117"/>
-<text x="8" y="24" font-size="17" font-weight="600" fill="#e6edf3">Pokémon XD decompilation — 90.8% of code matched, 66.5% linked</text>
+<text x="8" y="24" font-size="17" font-weight="600" fill="#e6edf3">Pokémon XD decompilation — 91.8% of code matched, 68.4% linked</text>
 <rect x="8" y="38" width="12" height="12" fill="#00c600" stroke="#000" stroke-width="0.5"/>
 <text x="24" y="48.5" font-size="12" fill="#9da7b3">fully matched</text>
 <rect x="137" y="38" width="12" height="12" fill="#0073ac" stroke="#000" stroke-width="0.5"/>
@@ -69,7 +69,7 @@
 <radialGradient id="u57" gradientUnits="userSpaceOnUse" cx="28.46" cy="270.93" r="33.37" fr="6.67"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u58" gradientUnits="userSpaceOnUse" cx="81.87" cy="202.73" r="28.05" fr="5.61"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u59" gradientUnits="userSpaceOnUse" cx="71.30" cy="234.84" r="24.06" fr="4.81"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
-<radialGradient id="u60" gradientUnits="userSpaceOnUse" cx="96.25" cy="234.84" r="22.00" fr="4.40"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u60" gradientUnits="userSpaceOnUse" cx="96.25" cy="234.84" r="22.00" fr="4.40"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u61" gradientUnits="userSpaceOnUse" cx="67.85" cy="271.24" r="20.30" fr="4.06"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u62" gradientUnits="userSpaceOnUse" cx="92.80" cy="264.94" r="17.71" fr="3.54"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u63" gradientUnits="userSpaceOnUse" cx="91.32" cy="282.05" r="14.04" fr="2.81"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -121,7 +121,7 @@
 <radialGradient id="u109" gradientUnits="userSpaceOnUse" cx="337.05" cy="283.46" r="10.16" fr="2.03"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u110" gradientUnits="userSpaceOnUse" cx="350.88" cy="281.48" r="9.10" fr="1.82"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u111" gradientUnits="userSpaceOnUse" cx="350.88" cy="289.11" r="7.40" fr="1.48"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
-<radialGradient id="u112" gradientUnits="userSpaceOnUse" cx="123.19" cy="312.47" r="26.92" fr="5.38"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u112" gradientUnits="userSpaceOnUse" cx="123.19" cy="312.47" r="26.92" fr="5.38"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u113" gradientUnits="userSpaceOnUse" cx="155.54" cy="312.47" r="26.70" fr="5.34"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u114" gradientUnits="userSpaceOnUse" cx="126.07" cy="350.26" r="25.29" fr="5.06"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u115" gradientUnits="userSpaceOnUse" cx="126.07" cy="381.16" r="24.09" fr="4.82"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -158,7 +158,7 @@
 <radialGradient id="u146" gradientUnits="userSpaceOnUse" cx="333.80" cy="366.34" r="12.74" fr="2.55"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u147" gradientUnits="userSpaceOnUse" cx="350.24" cy="364.76" r="10.99" fr="2.20"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u148" gradientUnits="userSpaceOnUse" cx="350.24" cy="374.11" r="7.94" fr="1.59"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
-<radialGradient id="u149" gradientUnits="userSpaceOnUse" cx="249.43" cy="392.40" r="23.55" fr="4.71"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u149" gradientUnits="userSpaceOnUse" cx="249.43" cy="392.40" r="23.55" fr="4.71"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u150" gradientUnits="userSpaceOnUse" cx="249.43" cy="410.55" r="16.65" fr="3.33"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u151" gradientUnits="userSpaceOnUse" cx="249.43" cy="429.30" r="23.97" fr="4.79"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u152" gradientUnits="userSpaceOnUse" cx="244.45" cy="453.78" r="13.65" fr="2.73"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -168,7 +168,7 @@
 <radialGradient id="u156" gradientUnits="userSpaceOnUse" cx="309.53" cy="390.55" r="19.50" fr="3.90"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u157" gradientUnits="userSpaceOnUse" cx="324.89" cy="390.55" r="15.11" fr="3.02"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u158" gradientUnits="userSpaceOnUse" cx="342.82" cy="390.55" r="21.26" fr="4.25"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
-<radialGradient id="u159" gradientUnits="userSpaceOnUse" cx="281.45" cy="418.91" r="20.50" fr="4.10"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u159" gradientUnits="userSpaceOnUse" cx="281.45" cy="418.91" r="20.50" fr="4.10"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u160" gradientUnits="userSpaceOnUse" cx="281.45" cy="443.93" r="19.26" fr="3.85"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u161" gradientUnits="userSpaceOnUse" cx="277.08" cy="465.23" r="14.76" fr="2.95"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u162" gradientUnits="userSpaceOnUse" cx="292.51" cy="462.82" r="8.56" fr="1.71"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -206,10 +206,10 @@
 <radialGradient id="u194" gradientUnits="userSpaceOnUse" cx="357.20" cy="474.45" r="0.98" fr="0.20"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u195" gradientUnits="userSpaceOnUse" cx="380.51" cy="44.59" r="49.94" fr="9.99"><stop offset="0" stop-color="#0074ad"/><stop offset="1" stop-color="#00314a"/></radialGradient>
 <radialGradient id="u196" gradientUnits="userSpaceOnUse" cx="428.62" cy="22.80" r="34.30" fr="6.86"><stop offset="0" stop-color="#0076b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
-<radialGradient id="u197" gradientUnits="userSpaceOnUse" cx="428.62" cy="67.39" r="33.64" fr="6.73"><stop offset="0" stop-color="#0076b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u197" gradientUnits="userSpaceOnUse" cx="428.62" cy="67.39" r="33.64" fr="6.73"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u198" gradientUnits="userSpaceOnUse" cx="469.04" cy="14.96" r="21.04" fr="4.21"><stop offset="0" stop-color="#0075b0"/><stop offset="1" stop-color="#00324b"/></radialGradient>
 <radialGradient id="u199" gradientUnits="userSpaceOnUse" cx="496.57" cy="14.96" r="19.65" fr="3.93"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
-<radialGradient id="u200" gradientUnits="userSpaceOnUse" cx="520.62" cy="14.96" r="18.76" fr="3.75"><stop offset="0" stop-color="#0076b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u200" gradientUnits="userSpaceOnUse" cx="520.62" cy="14.96" r="18.76" fr="3.75"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u201" gradientUnits="userSpaceOnUse" cx="465.20" cy="45.27" r="18.85" fr="3.77"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
 <radialGradient id="u202" gradientUnits="userSpaceOnUse" cx="465.20" cy="74.89" r="18.00" fr="3.60"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u203" gradientUnits="userSpaceOnUse" cx="491.96" cy="39.73" r="18.60" fr="3.72"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -230,11 +230,11 @@
 <radialGradient id="u218" gradientUnits="userSpaceOnUse" cx="530.37" cy="88.70" r="1.63" fr="0.33"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u219" gradientUnits="userSpaceOnUse" cx="383.81" cy="106.45" r="31.04" fr="6.21"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u220" gradientUnits="userSpaceOnUse" cx="429.94" cy="106.45" r="26.67" fr="5.33"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
-<radialGradient id="u221" gradientUnits="userSpaceOnUse" cx="373.27" cy="144.50" r="25.78" fr="5.16"><stop offset="0" stop-color="#0076b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
-<radialGradient id="u222" gradientUnits="userSpaceOnUse" cx="373.27" cy="184.33" r="24.40" fr="4.88"><stop offset="0" stop-color="#0076b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u221" gradientUnits="userSpaceOnUse" cx="373.27" cy="144.50" r="25.78" fr="5.16"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u222" gradientUnits="userSpaceOnUse" cx="373.27" cy="184.33" r="24.40" fr="4.88"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u223" gradientUnits="userSpaceOnUse" cx="404.33" cy="140.72" r="23.23" fr="4.65"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
-<radialGradient id="u224" gradientUnits="userSpaceOnUse" cx="435.21" cy="140.72" r="22.72" fr="4.54"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
-<radialGradient id="u225" gradientUnits="userSpaceOnUse" cx="404.25" cy="170.30" r="20.13" fr="4.03"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u224" gradientUnits="userSpaceOnUse" cx="435.21" cy="140.72" r="22.72" fr="4.54"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
+<radialGradient id="u225" gradientUnits="userSpaceOnUse" cx="404.25" cy="170.30" r="20.13" fr="4.03"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u226" gradientUnits="userSpaceOnUse" cx="404.25" cy="193.13" r="18.77" fr="3.75"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u227" gradientUnits="userSpaceOnUse" cx="435.12" cy="167.75" r="18.16" fr="3.63"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u228" gradientUnits="userSpaceOnUse" cx="427.08" cy="190.57" r="14.65" fr="2.93"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -274,7 +274,7 @@
 <radialGradient id="u262" gradientUnits="userSpaceOnUse" cx="477.01" cy="349.40" r="9.76" fr="1.95"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u263" gradientUnits="userSpaceOnUse" cx="477.01" cy="360.02" r="9.63" fr="1.93"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u264" gradientUnits="userSpaceOnUse" cx="508.52" cy="323.85" r="41.47" fr="8.29"><stop offset="0" stop-color="#0075b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
-<radialGradient id="u265" gradientUnits="userSpaceOnUse" cx="508.52" cy="361.65" r="23.68" fr="4.74"><stop offset="0" stop-color="#0076b0"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u265" gradientUnits="userSpaceOnUse" cx="508.52" cy="361.65" r="23.68" fr="4.74"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u266" gradientUnits="userSpaceOnUse" cx="383.28" cy="382.12" r="30.40" fr="6.08"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u267" gradientUnits="userSpaceOnUse" cx="368.60" cy="413.23" r="17.73" fr="3.55"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u268" gradientUnits="userSpaceOnUse" cx="386.19" cy="413.23" r="15.85" fr="3.17"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -383,7 +383,7 @@
 <radialGradient id="u371" gradientUnits="userSpaceOnUse" cx="606.56" cy="455.85" r="27.96" fr="5.59"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u372" gradientUnits="userSpaceOnUse" cx="647.13" cy="282.83" r="27.82" fr="5.56"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u373" gradientUnits="userSpaceOnUse" cx="687.52" cy="282.83" r="27.81" fr="5.56"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
-<radialGradient id="u374" gradientUnits="userSpaceOnUse" cx="726.73" cy="282.83" r="26.96" fr="5.39"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u374" gradientUnits="userSpaceOnUse" cx="726.73" cy="282.83" r="26.96" fr="5.39"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u375" gradientUnits="userSpaceOnUse" cx="764.43" cy="282.83" r="26.75" fr="5.35"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u376" gradientUnits="userSpaceOnUse" cx="800.94" cy="282.83" r="26.14" fr="5.23"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u377" gradientUnits="userSpaceOnUse" cx="644.89" cy="320.44" r="25.78" fr="5.16"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -422,10 +422,10 @@
 <radialGradient id="u410" gradientUnits="userSpaceOnUse" cx="791.22" cy="396.88" r="13.99" fr="2.80"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u411" gradientUnits="userSpaceOnUse" cx="809.64" cy="396.88" r="13.86" fr="2.77"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u412" gradientUnits="userSpaceOnUse" cx="750.57" cy="416.41" r="13.43" fr="2.69"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
-<radialGradient id="u413" gradientUnits="userSpaceOnUse" cx="750.57" cy="434.40" r="13.32" fr="2.66"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u413" gradientUnits="userSpaceOnUse" cx="750.57" cy="434.40" r="13.32" fr="2.66"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u414" gradientUnits="userSpaceOnUse" cx="750.57" cy="451.71" r="12.98" fr="2.60"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u415" gradientUnits="userSpaceOnUse" cx="750.57" cy="467.55" r="12.39" fr="2.48"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
-<radialGradient id="u416" gradientUnits="userSpaceOnUse" cx="770.64" cy="414.54" r="12.47" fr="2.49"><stop offset="0" stop-color="#0076b1"/><stop offset="1" stop-color="#00324c"/></radialGradient>
+<radialGradient id="u416" gradientUnits="userSpaceOnUse" cx="770.64" cy="414.54" r="12.47" fr="2.49"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u417" gradientUnits="userSpaceOnUse" cx="790.93" cy="414.54" r="12.42" fr="2.48"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u418" gradientUnits="userSpaceOnUse" cx="809.90" cy="414.54" r="11.43" fr="2.29"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
 <radialGradient id="u419" gradientUnits="userSpaceOnUse" cx="768.74" cy="429.02" r="11.01" fr="2.20"><stop offset="0" stop-color="#00c600"/><stop offset="1" stop-color="#005600"/></radialGradient>
@@ -738,7 +738,7 @@
 <rect x="0.00" y="253.52" width="56.92" height="34.83" fill="url(#u57)"><title>game/pxdvs/app/script/script: 100.0% (13368 bytes), linked</title></rect>
 <rect x="56.92" y="189.92" width="49.91" height="25.63" fill="url(#u58)"><title>game/pxdvs/app/script/objCamera: 100.0% (8624 bytes), linked</title></rect>
 <rect x="56.92" y="215.55" width="28.75" height="38.58" fill="url(#u59)"><title>game/pxdvs/app/script/objPeople: 100.0% (7480 bytes), linked</title></rect>
-<rect x="85.67" y="215.55" width="21.16" height="38.58" fill="url(#u60)"><title>game/pxdvs/app/script/objMenu: 99.9% (5504 bytes)</title></rect>
+<rect x="85.67" y="215.55" width="21.16" height="38.58" fill="url(#u60)"><title>game/pxdvs/app/script/objMenu: 100.0% (5504 bytes), linked</title></rect>
 <rect x="56.92" y="254.13" width="21.86" height="34.22" fill="url(#u61)"><title>game/pxdvs/app/script/objFloor: 100.0% (5044 bytes), linked</title></rect>
 <rect x="78.78" y="254.13" width="28.05" height="21.62" fill="url(#u62)"><title>game/pxdvs/app/script/objHero: 100.0% (4088 bytes), linked</title></rect>
 <rect x="78.78" y="275.74" width="25.08" height="12.61" fill="url(#u63)"><title>game/pxdvs/app/script/scriptModel: 100.0% (2132 bytes), linked</title></rect>
@@ -790,7 +790,7 @@
 <rect x="330.34" y="275.82" width="13.41" height="15.27" fill="url(#u109)"><title>game/pxdvs/app/floor/floorCharacterBios: 100.0% (1380 bytes), linked</title></rect>
 <rect x="343.75" y="275.82" width="14.26" height="11.31" fill="url(#u110)"><title>game/pxdvs/app/floor/floorOffscreen: 100.0% (1088 bytes), linked</title></rect>
 <rect x="343.75" y="287.14" width="14.26" height="3.95" fill="url(#u111)"><title>game/pxdvs/app/floor/floorLoad: 100.0% (380 bytes), linked</title></rect>
-<rect x="106.83" y="291.09" width="32.73" height="42.76" fill="url(#u112)"><title>game/pxdvs/app/menu/winSprite: 99.8% (9436 bytes)</title></rect>
+<rect x="106.83" y="291.09" width="32.73" height="42.76" fill="url(#u112)"><title>game/pxdvs/app/menu/winSprite: 100.0% (9436 bytes), linked</title></rect>
 <rect x="139.56" y="291.09" width="31.98" height="42.76" fill="url(#u113)"><title>game/pxdvs/app/menu/menuModel: 100.0% (9220 bytes), linked</title></rect>
 <rect x="106.83" y="333.85" width="38.49" height="32.82" fill="url(#u114)"><title>game/pxdvs/app/menu/menu: 100.0% (8516 bytes), linked</title></rect>
 <rect x="106.83" y="366.67" width="38.49" height="28.98" fill="url(#u115)"><title>game/pxdvs/app/menu/window: 100.0% (7520 bytes), linked</title></rect>
@@ -822,12 +822,12 @@
 <rect x="297.03" y="318.64" width="2.78" height="18.13" fill="url(#u141)"><title>game/pxdvs/app/battleGrid/wazaSequenceCameraData: 100.0% (340 bytes), linked</title></rect>
 <rect x="299.81" y="291.09" width="58.21" height="45.68" fill="url(#u142)"><title>game/pxdvs/app/camera/camera: 100.0% (17928 bytes), linked</title></rect>
 <rect x="232.85" y="336.77" width="57.27" height="38.92" fill="url(#u143)"><title>game/pxdvs/app/ant/ant: 100.0% (15028 bytes)</title></rect>
-<rect x="290.12" y="336.77" width="35.01" height="38.92" fill="url(#u144)"><title>game/pxdvs/app/reliveHall/reliveHall: 98.6% (9188 bytes)</title></rect>
+<rect x="290.12" y="336.77" width="35.01" height="38.92" fill="url(#u144)"><title>game/pxdvs/app/reliveHall/reliveHall: 98.7% (9188 bytes)</title></rect>
 <rect x="325.13" y="336.77" width="32.88" height="20.23" fill="url(#u145)"><title>game/pxdvs/app/effects/glow: 100.0% (4484 bytes), linked</title></rect>
 <rect x="325.13" y="357.00" width="17.33" height="18.69" fill="url(#u146)"><title>game/pxdvs/app/effects/blur: 100.0% (2184 bytes), linked</title></rect>
 <rect x="342.46" y="357.00" width="15.55" height="15.53" fill="url(#u147)"><title>game/pxdvs/app/effects/filter: 100.0% (1628 bytes), linked</title></rect>
 <rect x="342.46" y="372.52" width="15.55" height="3.17" fill="url(#u148)"><title>game/pxdvs/app/effects/envMap: 100.0% (332 bytes), linked</title></rect>
-<rect x="232.85" y="375.69" width="33.17" height="33.43" fill="url(#u149)"><title>game/pxdvs/app/light/lightEditor: 99.6% (7476 bytes)</title></rect>
+<rect x="232.85" y="375.69" width="33.17" height="33.43" fill="url(#u149)"><title>game/pxdvs/app/light/lightEditor: 100.0% (7476 bytes), linked</title></rect>
 <rect x="232.85" y="409.11" width="33.17" height="2.88" fill="url(#u150)"><title>game/pxdvs/app/light/light: 100.0% (644 bytes), linked</title></rect>
 <rect x="232.85" y="411.99" width="33.17" height="34.61" fill="url(#u151)"><title>game/pxdvs/app/msgctrl/msgctrl: 100.0% (7740 bytes), linked</title></rect>
 <rect x="232.85" y="446.60" width="23.21" height="14.37" fill="url(#u152)"><title>game/pxdvs/app/waza/wazaDB: 100.0% (2248 bytes), linked</title></rect>
@@ -837,7 +837,7 @@
 <rect x="296.91" y="375.69" width="25.24" height="29.73" fill="url(#u156)"><title>game/pxdvs/app/deck/deck: 100.0% (5060 bytes), linked</title></rect>
 <rect x="322.15" y="375.69" width="5.47" height="29.73" fill="url(#u157)"><title>game/pxdvs/app/deck/deckDataVirtualBios: 100.0% (1096 bytes), linked</title></rect>
 <rect x="327.62" y="375.69" width="30.39" height="29.73" fill="url(#u158)"><title>game/pxdvs/app/esaba/esaba: 100.0% (6092 bytes), linked</title></rect>
-<rect x="266.02" y="405.42" width="30.86" height="26.99" fill="url(#u159)"><title>game/pxdvs/app/pcbox/pcbox: 100.0% (5616 bytes)</title></rect>
+<rect x="266.02" y="405.42" width="30.86" height="26.99" fill="url(#u159)"><title>game/pxdvs/app/pcbox/pcbox: 100.0% (5616 bytes), linked</title></rect>
 <rect x="266.02" y="432.40" width="30.86" height="23.05" fill="url(#u160)"><title>game/pxdvs/app/evolution/evolution: 100.0% (4796 bytes), linked</title></rect>
 <rect x="266.02" y="455.45" width="22.12" height="19.55" fill="url(#u161)"><title>game/pxdvs/app/gamedata/gamedata: 100.0% (2916 bytes), linked</title></rect>
 <rect x="288.14" y="455.45" width="8.74" height="14.73" fill="url(#u162)"><title>game/pxdvs/app/gamedata/gamedatasaveBios: 100.0% (868 bytes), linked</title></rect>
@@ -875,11 +875,11 @@
 <rect x="356.39" y="473.90" width="1.62" height="1.10" fill="url(#u194)"><title>game/pxdvs/app/effectEditor/effectEditor: 100.0% (12 bytes), linked</title></rect>
 <rect x="358.01" y="0.00" width="44.99" height="89.18" fill="url(#u195)"><title>game/pxdvs/GSAPI/GSgfxM/gamecube: 96.2% (27052 bytes)</title></rect>
 <rect x="403.00" y="0.00" width="51.25" height="45.60" fill="url(#u196)"><title>game/pxdvs/GSAPI/GSgfxM/layerState: 99.3% (15756 bytes)</title></rect>
-<rect x="403.00" y="45.60" width="51.25" height="43.58" fill="url(#u197)"><title>game/pxdvs/GSAPI/GSgfxM/layer: 99.4% (15060 bytes)</title></rect>
+<rect x="403.00" y="45.60" width="51.25" height="43.58" fill="url(#u197)"><title>game/pxdvs/GSAPI/GSgfxM/layer: 100.0% (15060 bytes)</title></rect>
 <rect x="454.25" y="0.00" width="29.58" height="29.92" fill="url(#u198)"><title>game/pxdvs/GSAPI/GSgfxM/video: 98.7% (5968 bytes)</title></rect>
 <rect x="483.83" y="0.00" width="25.48" height="29.92" fill="url(#u199)"><title>game/pxdvs/GSAPI/GSgfxM/layerFunc: 100.0% (5140 bytes), linked</title></rect>
-<rect x="509.30" y="0.00" width="22.62" height="29.92" fill="url(#u200)"><title>game/pxdvs/GSAPI/GSgfxM/layerEffect: 99.5% (4564 bytes)</title></rect>
-<rect x="454.25" y="29.92" width="21.90" height="30.69" fill="url(#u201)"><title>game/pxdvs/GSAPI/GSgfxM/vf: 99.6% (4532 bytes)</title></rect>
+<rect x="509.30" y="0.00" width="22.62" height="29.92" fill="url(#u200)"><title>game/pxdvs/GSAPI/GSgfxM/layerEffect: 100.0% (4564 bytes)</title></rect>
+<rect x="454.25" y="29.92" width="21.90" height="30.69" fill="url(#u201)"><title>game/pxdvs/GSAPI/GSgfxM/vf: 99.8% (4532 bytes)</title></rect>
 <rect x="454.25" y="60.61" width="21.90" height="28.57" fill="url(#u202)"><title>game/pxdvs/GSAPI/GSgfxM/perfbar: 100.0% (4220 bytes), linked</title></rect>
 <rect x="476.15" y="29.92" width="31.61" height="19.61" fill="url(#u203)"><title>game/pxdvs/GSAPI/GSgfxM/render: 100.0% (4180 bytes), linked</title></rect>
 <rect x="507.76" y="29.92" width="24.17" height="19.61" fill="url(#u204)"><title>game/pxdvs/GSAPI/GSgfxM/dl: 100.0% (3196 bytes), linked</title></rect>
@@ -899,11 +899,11 @@
 <rect x="528.81" y="88.23" width="3.11" height="0.95" fill="url(#u218)"><title>game/pxdvs/GSAPI/GSgfxM/capture: 100.0% (20 bytes), linked</title></rect>
 <rect x="358.01" y="89.18" width="51.60" height="34.53" fill="url(#u219)"><title>game/pxdvs/GSAPI/GSparticle/GSparticle: 100.0% (12012 bytes), linked</title></rect>
 <rect x="409.61" y="89.18" width="40.67" height="34.53" fill="url(#u220)"><title>game/pxdvs/GSAPI/GSparticle/peEmitter: 100.0% (9468 bytes)</title></rect>
-<rect x="358.01" y="123.71" width="30.51" height="41.58" fill="url(#u221)"><title>game/pxdvs/GSAPI/GSparticle/peBank: 99.5% (8552 bytes)</title></rect>
-<rect x="358.01" y="165.28" width="30.51" height="38.10" fill="url(#u222)"><title>game/pxdvs/GSAPI/GSparticle/peParticle: 99.4% (7836 bytes)</title></rect>
-<rect x="388.52" y="123.71" width="31.63" height="34.02" fill="url(#u223)"><title>game/pxdvs/GSAPI/GSparticle/peShape: 99.7% (7256 bytes)</title></rect>
+<rect x="358.01" y="123.71" width="30.51" height="41.58" fill="url(#u221)"><title>game/pxdvs/GSAPI/GSparticle/peBank: 99.9% (8552 bytes)</title></rect>
+<rect x="358.01" y="165.28" width="30.51" height="38.10" fill="url(#u222)"><title>game/pxdvs/GSAPI/GSparticle/peParticle: 100.0% (7836 bytes), linked</title></rect>
+<rect x="388.52" y="123.71" width="31.63" height="34.02" fill="url(#u223)"><title>game/pxdvs/GSAPI/GSparticle/peShape: 99.8% (7256 bytes)</title></rect>
 <rect x="420.15" y="123.71" width="30.13" height="34.02" fill="url(#u224)"><title>game/pxdvs/GSAPI/GSparticle/particleEngine: 100.0% (6912 bytes)</title></rect>
-<rect x="388.52" y="157.73" width="31.45" height="25.14" fill="url(#u225)"><title>game/pxdvs/GSAPI/GSparticle/peDistortion: 99.8% (5332 bytes)</title></rect>
+<rect x="388.52" y="157.73" width="31.45" height="25.14" fill="url(#u225)"><title>game/pxdvs/GSAPI/GSparticle/peDistortion: 100.0% (5332 bytes), linked</title></rect>
 <rect x="388.52" y="182.88" width="31.45" height="20.50" fill="url(#u226)"><title>game/pxdvs/GSAPI/GSparticle/peParticleStrip: 100.0% (4348 bytes), linked</title></rect>
 <rect x="419.97" y="157.73" width="30.31" height="20.02" fill="url(#u227)"><title>game/pxdvs/GSAPI/GSparticle/peModel: 100.0% (4092 bytes), linked</title></rect>
 <rect x="419.97" y="177.76" width="14.22" height="25.62" fill="url(#u228)"><title>game/pxdvs/GSAPI/GSparticle/peContainer: 100.0% (2456 bytes), linked</title></rect>
@@ -943,7 +943,7 @@
 <rect x="468.90" y="343.96" width="16.22" height="10.87" fill="url(#u262)"><title>game/pxdvs/GSAPI/GScolsys/GScolsys2Check: 100.0% (1188 bytes), linked</title></rect>
 <rect x="468.90" y="354.83" width="16.22" height="10.39" fill="url(#u263)"><title>game/pxdvs/GSAPI/GScolsys/GScolsys2Sun: 100.0% (1136 bytes), linked</title></rect>
 <rect x="485.11" y="289.61" width="46.81" height="68.47" fill="url(#u264)"><title>game/pxdvs/GSAPI/GSmsg/GSmsg: 99.0% (21612 bytes)</title></rect>
-<rect x="485.11" y="358.08" width="46.81" height="7.14" fill="url(#u265)"><title>game/pxdvs/GSAPI/GSmsg/sprite: 99.3% (2252 bytes)</title></rect>
+<rect x="485.11" y="358.08" width="46.81" height="7.14" fill="url(#u265)"><title>game/pxdvs/GSAPI/GSmsg/sprite: 100.0% (2252 bytes), linked</title></rect>
 <rect x="358.01" y="365.22" width="50.54" height="33.80" fill="url(#u266)"><title>game/pxdvs/GSAPI/GSfsys/GSfsys2: 100.0% (11516 bytes), linked</title></rect>
 <rect x="358.01" y="399.01" width="21.18" height="28.43" fill="url(#u267)"><title>game/pxdvs/GSAPI/GSfsys/fsysRead: 100.0% (4060 bytes), linked</title></rect>
 <rect x="379.19" y="399.01" width="14.00" height="28.43" fill="url(#u268)"><title>game/pxdvs/GSAPI/GSfsys/fsysCache: 100.0% (2684 bytes), linked</title></rect>
@@ -1052,7 +1052,7 @@
 <rect x="586.19" y="436.70" width="40.73" height="38.30" fill="url(#u371)"><title>game/menuPda: 100.0% (10520 bytes), linked</title></rect>
 <rect x="626.92" y="263.71" width="40.40" height="38.25" fill="url(#u372)"><title>game/dbgMenuFight: 100.0% (10420 bytes), linked</title></rect>
 <rect x="667.33" y="263.71" width="40.39" height="38.25" fill="url(#u373)"><title>game/menuScript: 100.0% (10416 bytes), linked</title></rect>
-<rect x="707.72" y="263.71" width="38.02" height="38.25" fill="url(#u374)"><title>game/menuHologram: 99.8% (9804 bytes)</title></rect>
+<rect x="707.72" y="263.71" width="38.02" height="38.25" fill="url(#u374)"><title>game/menuHologram: 100.0% (9804 bytes), linked</title></rect>
 <rect x="745.73" y="263.71" width="37.40" height="38.25" fill="url(#u375)"><title>game/menuCB_Bios: 100.0% (9644 bytes), linked</title></rect>
 <rect x="783.13" y="263.71" width="35.63" height="38.25" fill="url(#u376)"><title>game/dbgMenuPokemon: 100.0% (9188 bytes), linked</title></rect>
 <rect x="626.92" y="301.96" width="35.93" height="36.97" fill="url(#u377)"><title>game/menuColosseumBattle: 100.0% (8956 bytes), linked</title></rect>
@@ -1091,10 +1091,10 @@
 <rect x="781.92" y="386.44" width="18.60" height="20.89" fill="url(#u410)"><title>game/menuReliveHallTutorial: 100.0% (2620 bytes), linked</title></rect>
 <rect x="800.52" y="386.44" width="18.23" height="20.89" fill="url(#u411)"><title>game/menuToolBattle: 100.0% (2568 bytes), linked</title></rect>
 <rect x="740.68" y="407.33" width="19.79" height="18.16" fill="url(#u412)"><title>game/menuMoveDemo: 100.0% (2424 bytes), linked</title></rect>
-<rect x="740.68" y="425.49" width="19.79" height="17.83" fill="url(#u413)"><title>game/dbgMenuFlag: 99.5% (2380 bytes)</title></rect>
+<rect x="740.68" y="425.49" width="19.79" height="17.83" fill="url(#u413)"><title>game/dbgMenuFlag: 100.0% (2380 bytes), linked</title></rect>
 <rect x="740.68" y="443.32" width="19.79" height="16.78" fill="url(#u414)"><title>game/menuTitleOption: 100.0% (2240 bytes), linked</title></rect>
 <rect x="740.68" y="460.10" width="19.79" height="14.90" fill="url(#u415)"><title>game/menuCB_BattleResult: 100.0% (1988 bytes), linked</title></rect>
-<rect x="760.47" y="407.33" width="20.35" height="14.43" fill="url(#u416)"><title>game/menuPocketCologne: 100.0% (1980 bytes)</title></rect>
+<rect x="760.47" y="407.33" width="20.35" height="14.43" fill="url(#u416)"><title>game/menuPocketCologne: 100.0% (1980 bytes), linked</title></rect>
 <rect x="780.82" y="407.33" width="20.22" height="14.43" fill="url(#u417)"><title>game/menuCB_Battle: 100.0% (1968 bytes), linked</title></rect>
 <rect x="801.04" y="407.33" width="17.72" height="14.43" fill="url(#u418)"><title>game/menuSaveLoad: 100.0% (1724 bytes), linked</title></rect>
 <rect x="760.47" y="421.76" width="16.54" height="14.53" fill="url(#u419)"><title>game/menuInterrupt: 100.0% (1620 bytes), linked</title></rect>

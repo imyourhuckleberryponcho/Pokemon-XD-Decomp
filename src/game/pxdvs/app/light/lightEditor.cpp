@@ -113,6 +113,8 @@ struct GXColor {
 };
 struct LightEditor {
     u8 _draft[1];
+    s8 mEditMode;
+    s8 mEditItem;
     void editUpdate();
     LightEditor();
     void dispLightModel(GSlight*, bool);
@@ -154,7 +156,11 @@ s32 GSlightGetType(GSlight* light);
 void GSlightSetColor(GSlight* light, const GXColor* color);
 void GSlightSetPosition(GSlight* light, f32* position);
 void GSlightSetType(GSlight* light, s32 type);
-void GSprint(s32 layer, s32 x, s32 y, s32 color, const char* fmt, ...);
+#ifdef __MWERKS__
+s32 GSprint(GSgfxLayerID layer, s32 x, s32 y, u32 color, const char* fmt, ...);
+#else
+void GSprint(GSgfxLayerID layer, s32 x, s32 y, u32 color, const char* fmt, ...);
+#endif
 void* GSresGetResourceAllGroup(u32 id);
 asm void PSMTXConcat(const register Mtx a, const register Mtx b, register Mtx ab);
 asm void PSMTXCopy(const register Mtx src, register Mtx dst);
@@ -234,7 +240,7 @@ static inline void dispAll(LightEditor* e, s32 layer) {
     }
     if (layer != -1) {
         color = (M2C_FIELD(e, s8 *, 0) < 0) ? -0x7F01 : -1;
-        GSprint(layer, 0x14, y, color, (const char*)("save"));
+        GSprint((GSgfxLayerID)layer, 0x14, y, color, (const char*)("save"));
     }
 }
 
@@ -375,89 +381,84 @@ block_59:
         temp_r3_7 = dbgMenuGetLayerID();
         if (temp_r3_7 != -1) {
             if (cameraGetType() == 6) {
-                GSprint(temp_r3_7, 0x1F4, 0x20, -1, "camera mode");
+                GSprint((GSgfxLayerID)temp_r3_7, 0x1F4, 0x20, -1, "camera mode");
                 return;
             }
-            GSprint(temp_r3_7, 0x1F4, 0x20, -1, "light mode");
+            GSprint((GSgfxLayerID)temp_r3_7, 0x1F4, 0x20, -1, "light mode");
         }
     }
 }
 
-#pragma push
-#pragma dont_inline on
+static inline bool isShadowLight(GSlight* light) {
+    return GSresGetResourceAllGroup(floorDataBiosGetShadowLightID((FloorData*)(floorDataBiosGetCurrentPtr()))) == light;
+}
+
 void LightEditor::dispInfo(GSlight* p0, s32 p1, s32 p2, bool p3) {
-    Vec pos;
-    Vec tgt;
+    u32 textColor;
+    const char* typeName;
     GXColor col;
-    u32 layer2;
-    s32 last;
-    s32 layer;
-    s32 colr;
-    bool shadow;
-    bool isLight;
-    const char* name;
-    s32 type;
-    s32 hl;
+    u32 shadowColor;
+    GSvec pos;
+    GSvec tgt;
+    bool hasPosition = false;
+    bool isShadow = isShadowLight(p0);
+    long layer = dbgMenuGetLayerID();
+    u32 selectColor;
 
-    isLight = 0;
-    shadow = GSresGetResourceAllGroup(floorDataBiosGetShadowLightID((FloorData*)(floorDataBiosGetCurrentPtr()))) == p0;
-    layer = dbgMenuGetLayerID();
-    if (layer != -1) {
-        hl = p3 ? -0x7F01 : -1;
-        GSlightGetActive(p0);
-        GSlightGetPosition(p0, &pos.x);
-        GSlightGetTarget(p0, &tgt.x);
-        GSlightGetColor(p0, &col);
-        GSlightCanAnimate(p0);
-        type = GSlightGetType(p0);
-        switch (type) {
-        case 0:
-            name = "Amb";
-            break;
-        case 1:
-            name = "Dir";
-            isLight = 1;
-            break;
-        case 2:
-            name = "Pnt";
-            isLight = 1;
-            break;
-        case 3:
-            name = "Spt";
-            isLight = 1;
-            break;
-        default:
-            name = "???";
-            break;
-        }
-        colr = -1;
-        if (M2C_FIELD(this, s8 *, 1) == 0) {
-            colr = hl;
-        }
-        layer2 = layer;
-        GSprint(layer, p1, p2, colr, "%s:", name);
-        colr = ((M2C_FIELD(this, s8 *, 2) == 0) && (M2C_FIELD(this, s8 *, 1) == 1)) ? hl : -1;
-        GSprint(layer2, p1 + 0x34, p2, colr, "(%02x,", col.r);
-        colr = ((M2C_FIELD(this, s8 *, 2) == 1) && (M2C_FIELD(this, s8 *, 1) == 1)) ? hl : -1;
-        GSprint(layer2, p1 + 0x5B, p2, colr, "%02x,", col.g);
-        colr = ((M2C_FIELD(this, s8 *, 2) == 2) && (M2C_FIELD(this, s8 *, 1) == 1)) ? hl : -1;
-        last = colr;
-        GSprint(layer2, p1 + 0x7A, p2, colr, "%02x)", col.b);
-        if (isLight) {
-            colr = ((M2C_FIELD(this, s8 *, 2) == 0) && (M2C_FIELD(this, s8 *, 1) == 2)) ? hl : -1;
-            GSprint(layer2, p1 + 0xB6, p2, colr, "(%.2f,", pos.x);
-            colr = ((M2C_FIELD(this, s8 *, 2) == 1) && (M2C_FIELD(this, s8 *, 1) == 2)) ? hl : -1;
-            GSprint(layer2, p1 + 0xF7, p2, colr, " %.2f,", pos.y);
-            colr = ((M2C_FIELD(this, s8 *, 2) == 2) && (M2C_FIELD(this, s8 *, 1) == 2)) ? hl : -1;
-            last = colr;
-            GSprint(layer2, p1 + 0x130, p2, colr, " %.2f)", pos.z);
-        }
-        if (shadow) {
-            GSprint(layer2, p1 + 0x17E, p2, last, "(shadow)");
-        }
+    if (layer == -1) {
+        return;
+    }
+    selectColor = p3 ? 0xFFFF80FF : 0xFFFFFFFF;
+    GSlightGetActive(p0);
+    GSlightGetPosition(p0, &pos.x);
+    GSlightGetTarget(p0, &tgt.x);
+    GSlightGetColor(p0, &col);
+    GSlightCanAnimate(p0);
+    switch (GSlightGetType(p0)) {
+    case 0:
+        typeName = "Amb";
+        break;
+    case 1:
+        typeName = "Dir";
+        hasPosition = true;
+        break;
+    case 2:
+        typeName = "Pnt";
+        hasPosition = true;
+        break;
+    case 3:
+        typeName = "Spt";
+        hasPosition = true;
+        break;
+    default:
+        typeName = "???";
+        break;
+    }
+    textColor = 0xFFFFFFFF;
+    if (mEditMode == 0) {
+        textColor = selectColor;
+    }
+    GSprint((GSgfxLayerID)layer, p1, p2, textColor, "%s:", typeName);
+    textColor = (mEditItem == 0 && mEditMode == 1) ? selectColor : 0xFFFFFFFF;
+    GSprint((GSgfxLayerID)layer, p1 + 52, p2, textColor, "(%02x,", col.r);
+    textColor = (mEditItem == 1 && mEditMode == 1) ? selectColor : 0xFFFFFFFF;
+    GSprint((GSgfxLayerID)layer, p1 + 91, p2, textColor, "%02x,", col.g);
+    textColor = (mEditItem == 2 && mEditMode == 1) ? selectColor : 0xFFFFFFFF;
+    shadowColor = textColor;
+    GSprint((GSgfxLayerID)layer, p1 + 122, p2, textColor, "%02x)", col.b);
+    if (hasPosition) {
+        textColor = (mEditItem == 0 && mEditMode == 2) ? selectColor : 0xFFFFFFFF;
+        GSprint((GSgfxLayerID)layer, p1 + 182, p2, textColor, "(%.2f,", pos.x);
+        textColor = (mEditItem == 1 && mEditMode == 2) ? selectColor : 0xFFFFFFFF;
+        GSprint((GSgfxLayerID)layer, p1 + 247, p2, textColor, " %.2f,", pos.y);
+        textColor = (mEditItem == 2 && mEditMode == 2) ? selectColor : 0xFFFFFFFF;
+        shadowColor = textColor;
+        GSprint((GSgfxLayerID)layer, p1 + 304, p2, textColor, " %.2f)", pos.z);
+    }
+    if (isShadow) {
+        GSprint((GSgfxLayerID)layer, p1 + 382, p2, shadowColor, "(shadow)");
     }
 }
-#pragma pop
 
 void LightEditor::dispLightModel(GSlight* light, bool selected) {
     static f32 widthArray[4][2] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
@@ -656,7 +657,7 @@ void LightEditor::dispLightModel(GSlight* light, bool selected) {
 }
 
 static void lightEditorSaveUnused(s32 layer, s32 y, s32 color) {
-    GSprint(layer, 0x14, y, color, "save");
+    GSprint((GSgfxLayerID)layer, 0x14, y, color, "save");
 }
 
 void LightEditor::editCommand() {

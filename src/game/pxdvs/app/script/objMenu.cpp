@@ -72,31 +72,68 @@ void GSthreadSwitch();
 void setSaveFlag__Q28GSscript10TigaThreadFb(void*, bool);
 #endif
 void* GSmsgGetGSchar(s32);
+#ifdef __MWERKS__
+void msgctrlSetValue(int, unsigned long);
+#else
 void msgctrlSetValue(s32, GCuptr);
+#endif
 void peopleBlock();
 void peopleUnblock();
 void scriptOpenItemMenu();
 s32 scriptPokemonTeachWazaIndex(s32);
+#ifdef __MWERKS__
+s32 winMsgOpenField(u32, bool, bool);
+s32 winMsgOpenFieldWithSE(u32, bool, bool, u8);
+s32 winMsgOpenFight(u32, bool, bool);
+void winMsgCloseField(bool);
+void winMsgCloseFight(bool);
+#else
 s32 winMsgOpenField(GCsptr, u8, u8);
 s32 winMsgOpenFieldWithSE(GCsptr, u8, u8, u8);
 s32 winMsgOpenFight(GCsptr, u8, u8);
 void winMsgCloseField(u8);
 void winMsgCloseFight(u8);
+#endif
 s8 menuSubOpenYesNoField();
 s8 menuSubOpenYesNo(u8, s16, s16, s32);
 s32 menuSubOpenColosseumEnter(s32);
+#ifdef __MWERKS__
+s32 menuSubOpenSelect2(u8, u32*, s32, s32, s32, s32, s32, bool);
+u8 menuSubOpenNumberInputDigit(u32, u32*);
+#else
 s32 menuSubOpenSelect2(u8, s32*, s32, s32, s32, s32, s32, u8);
 u8 menuSubOpenNumberInputDigit(s32, s32*);
+#endif
+#ifdef __MWERKS__
+s32 menuOpen(s32, bool);
+#else
 s32 menuOpen(s32, u8);
+#endif
+#ifdef __MWERKS__
+s32 menuClose(s32);
+#else
 void menuClose(s32);
+#endif
 s32 menuGetCursor(s32);
 s32 menuSetCursor(s32, s32);
+#ifdef __MWERKS__
+s32 menuPokemonOpen(u8, u16, GCsptr);
+#else
 s32 menuPokemonOpen(s32, u16, GCsptr);
+#endif
 s32 menuPokemonStatus();
 s32 menuPokemonStatusOpenWazaList(u8);
+#ifdef __MWERKS__
+int menuNameEntryOpen(int, int);
+#else
 s32 menuNameEntryOpen(s32, GCsptr);
+#endif
 void menuNameEntry();
+#ifdef __MWERKS__
+void menuShopOpen(int);
+#else
 void menuShopOpen(s32);
+#endif
 void menuPda();
 void menuPokemonChange();
 s32 menuScriptTutorial();
@@ -107,91 +144,94 @@ void menuIntUnderTakerMenuClose();
 void menuScriptUsohachi();
 void menuScriptUsohachi2();
 s32 menuScriptWazaMeijin(s32);
+#ifdef __MWERKS__
+s32 menuScriptWazaBasan(bool*);
+#else
 s32 menuScriptWazaBasan(u8*);
+#endif
 void menuScriptSetWazaOboetaFlag(u16);
 void menuScriptMoneyOpen(PCARG(s16, s32), PCARG(s16, s32));
 void menuScriptMoneyClose();
 u8 menuScriptWazaBasanCheck();
+#ifdef __MWERKS__
+void menuScriptCouponOpen(s16, s16);
+#else
 void menuScriptCouponOpen(PCARG(s8, s32), PCARG(s8, s32));
+#endif
 void menuScriptCouponClose();
 void menuOrreColosseum(u16);
 u16 menuOrreColosseumGetResult();
+#ifdef __MWERKS__
+void menuScriptPdaAddFunc(u32);
+void menuPocket2AddItemScript(u32, u32);
+#else
 void menuScriptPdaAddFunc(s32);
 void menuPocket2AddItemScript(s32, s32);
+#endif
 s32 mewWazaSequence();
 u16 mewWazaGet(s32);
 }
 
+#ifdef __MWERKS__
+#define BOOL_ARG(x) (x)
+#else
+#define BOOL_ARG(x) ((x) != 0)
+#endif
+
 s32 AppScript::cmpMenu(int command, GSscript::tigaVariant* args, GSscript::tigaVariant* result)
 {
-    s32 choices[128];
-    s32 number;
-    u8 moveLearned;
+#ifdef __MWERKS__
+    typedef u32 SelectID;
+    typedef u32 EnteredNumber;
+    typedef bool TutorFlag;
+#else
+    typedef s32 SelectID;
+    typedef s32 EnteredNumber;
+    typedef u8 TutorFlag;
+#endif
+    SelectID choices[128];
     switch (command) {
     case 0x10: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        s32 c = args[3].getInteger();
-        result->setInteger(winMsgOpenField(a, b != 0, c != 0));
+        result->setInteger(winMsgOpenField(args[1].getInteger(), BOOL_ARG(args[2].getInteger()), BOOL_ARG(args[3].getInteger())));
         break;
     }
     case 0x11: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        s32 c = args[3].getInteger();
-        s32 d = args[4].getInteger();
-        result->setInteger(winMsgOpenFieldWithSE(a, b != 0, c != 0, d));
+        result->setInteger(winMsgOpenFieldWithSE(args[1].getInteger(), BOOL_ARG(args[2].getInteger()), BOOL_ARG(args[3].getInteger()), args[4].getInteger()));
         break;
     }
-    case 0x12: winMsgCloseField(args[1].getInteger() != 0); break;
+    case 0x12: winMsgCloseField(BOOL_ARG(args[1].getInteger())); break;
     case 0x13: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        s32 c = args[3].getInteger();
-        result->setInteger(winMsgOpenFight(a, b != 0, c != 0));
+        result->setInteger(winMsgOpenFight(args[1].getInteger(), BOOL_ARG(args[2].getInteger()), BOOL_ARG(args[3].getInteger())));
         break;
     }
-    case 0x14: winMsgCloseFight(args[1].getInteger() != 0); break;
+    case 0x14: winMsgCloseFight(BOOL_ARG(args[1].getInteger())); break;
     case 0x15: result->setInteger(menuSubOpenYesNoField()); break;
     case 0x16: {
-        s32 arg0 = args[1].getInteger();
-        s32 arg1 = args[2].getInteger();
-        s32 arg2 = args[3].getInteger();
-        result->setInteger(menuSubOpenYesNo(arg0, arg1, arg2, args[4].getInteger()));
+        result->setInteger(menuSubOpenYesNo(args[1].getInteger(), args[2].getInteger(), args[3].getInteger(), args[4].getInteger()));
         break;
     }
     case 0x17: result->setInteger(menuSubOpenColosseumEnter(args[1].getInteger())); break;
     case 0x18: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        result->setInteger(menuOpen(a, b != 0));
+        result->setInteger(menuOpen(args[1].getInteger(), BOOL_ARG(args[2].getInteger())));
         break;
     }
     case 0x19: menuClose(args[1].getInteger()); break;
     case 0x1A: result->setInteger(menuGetCursor(args[1].getInteger())); break;
     case 0x1B: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        result->setInteger(menuSetCursor(a, b));
+        result->setInteger(menuSetCursor(args[1].getInteger(), args[2].getInteger()));
         break;
     }
     case 0x1C:
         if (args[1].getInteger() == 0x4D) {
-            msgctrlSetValue(0x4D, (GCuptr)GSmsgGetGSchar(args[2].getInteger()));
-        } else {
-            if (args[2].type == 0x25) {
-                s32 a = args[1].getInteger();
-                msgctrlSetValue(a, (GCuptr)args[2].getObject(0x25, "pokemon not access"));
-            } else if (args[2].type == 1) {
-                s32 a = args[1].getInteger();
-                msgctrlSetValue(a, args[2].getInteger());
-            } else if (args[2].type == 8) {
-                s32 a = args[1].getInteger();
-                msgctrlSetValue(a, (GCuptr)args[2].getString8(stringBuffer));
-            } else if (args[2].type == 2) {
-                s32 a = args[1].getInteger();
-                msgctrlSetValue(a, GC_F2U32(args[2].getSingle()));
-            }
+            msgctrlSetValue(0x4D, (unsigned long)GSmsgGetGSchar(args[2].getInteger()));
+        } else if (args[2].type == 0x25) {
+            msgctrlSetValue(args[1].getInteger(), (unsigned long)args[2].getObject(0x25, "pokemon not access"));
+        } else if (args[2].type == 1) {
+            msgctrlSetValue(args[1].getInteger(), args[2].getInteger());
+        } else if (args[2].type == 8) {
+            msgctrlSetValue(args[1].getInteger(), (unsigned long)args[2].getString8(stringBuffer));
+        } else if (args[2].type == 2) {
+            msgctrlSetValue(args[1].getInteger(), GC_F2U32(args[2].getSingle()));
         }
         break;
     case 0x1D: {
@@ -199,36 +239,34 @@ s32 AppScript::cmpMenu(int command, GSscript::tigaVariant* args, GSscript::tigaV
             result->setInteger(0);
             return 1;
         }
-        for (s32 i = 0; args[2].getInteger() > i; i++) {
+        for (int i = 0; args[2].getInteger() > i; i++) {
             GSscript::tigaArrayFixed* array = (GSscript::tigaArrayFixed*)args[1].getObject(7, "pokemon not access");
             choices[i] = array->get(i)->getInteger();
         }
-        s32 arg0 = args[2].getInteger();
-        s32 arg1 = args[3].getInteger();
-        s32 arg2 = args[4].getInteger();
-        s32 arg3 = args[5].getInteger();
-        result->setInteger(menuSubOpenSelect2(0, choices, arg0, arg1, arg2, arg3, args[2].getInteger(), 1));
+        result->setInteger(menuSubOpenSelect2(0, choices, args[2].getInteger(), args[3].getInteger(), args[4].getInteger(), args[5].getInteger(), args[2].getInteger(), true));
         break;
     }
     case 0x20: result->setInteger(menuPokemonOpen(6, 0, 0)); break;
     case 0x21: result->setInteger(menuPokemonOpen(6, 0, 0)); break;
     case 0x22: result->setInteger(menuPokemonStatus()); break;
     case 0x23: result->setInteger(menuPokemonStatusOpenWazaList(args[1].getInteger())); break;
-    case 0x24: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        result->setInteger(menuNameEntryOpen(a, b));
+    case 0x24:
+        result->setInteger(menuNameEntryOpen(args[1].getInteger(), args[2].getInteger()));
         break;
-    }
     case 0x25: menuNameEntry(); break;
     case 0x27: peopleBlock(); menuShopOpen(args[1].getInteger()); peopleUnblock(); break;
     case 0x29: menuPda(); break;
     case 0x2A: setSaveFlag__Q28GSscript10TigaThreadFb(thread, false); menuPokemonChange(); break;
     case 0x32: scriptOpenItemMenu(); break;
-    case 0x38:
-        if (menuSubOpenNumberInputDigit(args[1].getInteger(), &number) == 1) result->setInteger(number);
-        else result->setInteger(-1);
+    case 0x38: {
+        EnteredNumber enteredNumber;
+        if (menuSubOpenNumberInputDigit(args[1].getInteger(), &enteredNumber) == 1) {
+            result->setInteger(enteredNumber);
+        } else {
+            result->setInteger(-1);
+        }
         break;
+    }
     case 0x39: result->setInteger(menuScriptTutorial()); break;
     case 0x3A: result->setInteger(menuScriptEevee()); break;
     case 0x3B: {
@@ -236,19 +274,11 @@ s32 AppScript::cmpMenu(int command, GSscript::tigaVariant* args, GSscript::tigaV
             result->setInteger(0);
             return 1;
         }
-        for (s32 i = 0; args[3].getInteger() > i; i++) {
+        for (int i = 0; args[3].getInteger() > i; i++) {
             GSscript::tigaArrayFixed* array = (GSscript::tigaArrayFixed*)args[2].getObject(7, "pokemon not access");
             choices[i] = array->get(i)->getInteger();
         }
-        s32 a = args[1].getInteger();
-        s32 b = args[3].getInteger();
-        s32 c = args[4].getInteger();
-        s32 d = args[5].getInteger();
-        s32 e = args[6].getInteger();
-        s32 f = args[7].getInteger();
-        s32 g = args[8].getInteger();
-        s32 flag = g != 0;
-        result->setInteger(menuSubOpenSelect2(a, choices, b, c, d, e, f, flag));
+        result->setInteger(menuSubOpenSelect2(args[1].getInteger(), choices, args[3].getInteger(), args[4].getInteger(), args[5].getInteger(), args[6].getInteger(), args[7].getInteger(), args[8].getInteger()));
         break;
     }
     case 0x3C: GSthreadSwitch(); menuScriptOpenWorldMap(args[1].getInteger()); break;
@@ -256,34 +286,29 @@ s32 AppScript::cmpMenu(int command, GSscript::tigaVariant* args, GSscript::tigaV
     case 0x3E: menuIntUnderTakerMenuClose(); break;
     case 0x3F: menuScriptUsohachi(); break;
     case 0x40: result->setInteger(menuScriptWazaMeijin(args[1].getInteger())); break;
-    case 0x41: GSthreadSwitch(); result->setInteger(menuScriptWazaBasan(&moveLearned)); break;
-    case 0x42: GSthreadSwitch(); menuScriptSetWazaOboetaFlag(args[1].getInteger()); break;
-    case 0x43: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        menuScriptMoneyOpen(a, b);
+    case 0x41: {
+        TutorFlag tutorFlag;
+        GSthreadSwitch();
+        result->setInteger(menuScriptWazaBasan(&tutorFlag));
         break;
     }
+    case 0x42: GSthreadSwitch(); menuScriptSetWazaOboetaFlag(args[1].getInteger()); break;
+    case 0x43:
+        menuScriptMoneyOpen(args[1].getInteger(), args[2].getInteger());
+        break;
     case 0x44: menuScriptMoneyClose(); break;
     case 0x45: result->setInteger(menuScriptWazaBasanCheck()); break;
-    case 0x46: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        s8 first = (s8)a;
-        menuScriptCouponOpen((s32)first, b);
+    case 0x46:
+        menuScriptCouponOpen((s8)args[1].getInteger(), (s8)args[2].getInteger());
         break;
-    }
     case 0x47: menuScriptCouponClose(); break;
     case 0x48: menuOrreColosseum(args[1].getInteger()); break;
     case 0x49: menuScriptUsohachi2(); break;
     case 0x4A: result->setInteger(menuOrreColosseumGetResult()); break;
     case 0x4B: menuScriptPdaAddFunc(args[1].getInteger()); break;
-    case 0x4C: {
-        s32 a = args[1].getInteger();
-        s32 b = args[2].getInteger();
-        menuPocket2AddItemScript(a, b);
+    case 0x4C:
+        menuPocket2AddItemScript(args[1].getInteger(), args[2].getInteger());
         break;
-    }
     case 0x4D: result->setInteger(mewWazaSequence()); break;
     case 0x4E: result->setInteger(mewWazaGet(args[1].getInteger())); break;
     case 0x4F: result->setInteger(menuPokemonOpen(8, scriptPokemonTeachWazaIndex(args[1].getInteger()), 0)); break;

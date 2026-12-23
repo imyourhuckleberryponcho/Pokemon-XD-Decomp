@@ -160,11 +160,81 @@ struct Vec {
 struct _EmitParams {
     u8 _draft[1];
 };
-struct _peShape {
-    u8 _draft[1];
-};
 struct peColorSpline {
     u8 _draft[1];
+};
+struct peShapeSpline {
+    u8 flags;
+    u8 pad1[3];
+    gc_bef32 value;
+    gc_bef32 time;
+};
+struct peShapeVecC : Vec {
+    peShapeVecC(const Vec& o) {
+        x = o.x;
+        y = o.y;
+        z = o.z;
+    }
+};
+struct peShapeQuat {
+    f32 x, y, z, w;
+};
+struct peShapeXform {
+    Vec pos;
+    peShapeQuat rot;
+    Vec scale;
+};
+struct peShapeEmitParams {
+    gc_be32 flags;
+};
+struct peShapeEmitter {
+#ifdef __MWERKS__
+    u8 pad0[0x38];
+    f32 color[4];
+    u8 pad48[0xFC - 0x48];
+#else
+    u8 pad0[0x48];
+    f32 color[4];
+    u8 pad58[0x110 - 0x58];
+#endif
+    peShapeEmitParams* params;
+};
+struct peShapeDef {
+    gc_be32 flags;
+    gc_bef32 rotX;
+    gc_bef32 rotY;
+    gc_bef32 rotZ;
+    gc_vec(Vec) spin;
+    gc_vec(Vec) base;
+    gc_vec(Vec) jitter;
+    gc_ptr32(peShapeSpline) rotXSpline;
+    gc_ptr32(peShapeSpline) rotYSpline;
+    gc_ptr32(peShapeSpline) rotZSpline;
+    gc_ptr32(peShapeSpline) sclXSpline;
+    gc_ptr32(peShapeSpline) sclYSpline;
+    gc_ptr32(peShapeSpline) sclZSpline;
+    gc_ptr32(peColorSpline) color;
+    gc_ptr32(peShapeSpline) alpha;
+};
+struct peShapeNodeData {
+    f32 life0;
+    f32 life;
+    Vec pos;
+    Vec vel;
+    peShapeXform* xform;
+    f32 speed;
+    void* prev;
+    void* next;
+    peShapeXform world;
+    peShapeQuat spinQuat;
+    peShapeQuat rotQuat;
+    Vec offset;
+    f32 sortKey;
+    u32 flip;
+    Vec spinRate;
+    u8 color[4];
+};
+struct _peShape : peShapeDef {
 };
 class peContainer {
 public:
@@ -197,8 +267,7 @@ public:
     u16 CreateNodes(unsigned short);
     static void SetLayerVisibility(GSgfxLayerID, bool);
 };
-struct peEmitterNode {
-    u8 _draft[1];
+struct peEmitterNode : peShapeEmitter {
 };
 struct peNode {
     u8 _draft[1];
@@ -217,8 +286,7 @@ public:
     virtual void Render();
     virtual void Stop();
 };
-struct peShapeNode {
-    u8 _draft[1];
+struct peShapeNode : peShapeNodeData {
     u8 Update(peEmitterNode*, _peShape*, float);
     void Start(peEmitterNode*, _peShape*, _EmitParams*);
     void Render(_peShape*);
@@ -1505,77 +1573,6 @@ static inline void peShapeSetChanColor(GSgfxLayer* layer, int ch, peShapeColor a
     M2C_NAMED(layer, u32 *, 0x1760, dirty[1].groups) |= 4;
 }
 
-struct peShapeSpline {
-    u8 flags;
-    u8 pad1[3];
-    gc_bef32 value;
-    gc_bef32 time;
-};
-struct peShapeVecC : Vec {
-    peShapeVecC(const Vec& o) {
-        x = o.x;
-        y = o.y;
-        z = o.z;
-    }
-};
-struct peShapeQuat {
-    f32 x, y, z, w;
-};
-struct peShapeXform {
-    Vec pos;
-    peShapeQuat rot;
-    Vec scale;
-};
-struct peShapeEmitParams {
-    gc_be32 flags;
-};
-struct peShapeEmitter {
-#ifdef __MWERKS__
-    u8 pad0[0x38];
-    f32 color[4];
-    u8 pad48[0xFC - 0x48];
-#else
-    u8 pad0[0x48];
-    f32 color[4];
-    u8 pad58[0x110 - 0x58];
-#endif
-    peShapeEmitParams* params;
-};
-struct peShapeDef {
-    gc_be32 flags;
-    gc_bef32 rotX;
-    gc_bef32 rotY;
-    gc_bef32 rotZ;
-    gc_vec(Vec) spin;
-    gc_vec(Vec) base;
-    gc_vec(Vec) jitter;
-    gc_ptr32(peShapeSpline) rotXSpline;
-    gc_ptr32(peShapeSpline) rotYSpline;
-    gc_ptr32(peShapeSpline) rotZSpline;
-    gc_ptr32(peShapeSpline) sclXSpline;
-    gc_ptr32(peShapeSpline) sclYSpline;
-    gc_ptr32(peShapeSpline) sclZSpline;
-    gc_ptr32(peColorSpline) color;
-    gc_ptr32(peShapeSpline) alpha;
-};
-struct peShapeNodeData {
-    f32 life0;
-    f32 life;
-    Vec pos;
-    Vec vel;
-    peShapeXform* xform;
-    f32 speed;
-    void* prev;
-    void* next;
-    peShapeXform world;
-    peShapeQuat spinQuat;
-    peShapeQuat rotQuat;
-    Vec offset;
-    f32 sortKey;
-    u32 flip;
-    Vec spinRate;
-    u8 color[4];
-};
 #ifndef __MWERKS__
 static u32 peShapeNodeSizePC() { return sizeof(peShapeNodeData); }
 #endif
@@ -1603,12 +1600,15 @@ inline int __fpclassifyf(float x) {
 static
 #endif
 inline float sqrtf(float x) {
+    const double half = 0.5;
+    const double three = 3.0;
     if (x > 0.0f) {
-        double guess = __frsqrte((double)x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        return (float)(x * guess);
+        double value = x;
+        double guess = __frsqrte(value);
+        guess = half * guess * (three - guess * guess * value);
+        guess = half * guess * (three - guess * guess * value);
+        guess = half * guess * (three - guess * guess * value);
+        return (float)(value * guess);
     } else if (x < 0.0) {
         return __float_nan[0];
     } else if (__fpclassifyf(x) == 1) {
@@ -1668,9 +1668,7 @@ static inline f32 evalSpline(peShapeSpline* s, f32 t) {
         return 1.0f;
     }
     f32 d = s->time - t;
-    if (d < 0.0f) {
-        d = -d;
-    }
+    d = d < 0.0f ? -d : d;
     if (d <= 0.00001f) {
         return s->value;
     }
@@ -1757,14 +1755,10 @@ void peShapeNode::Start(peEmitterNode* p0, _peShape* p1, _EmitParams* p2) {
 
 extern "C++" {
 u8 peShapeNode::Update(peEmitterNode* p0, _peShape* p1, float p2) {
-    peShapeNodeData* n = (peShapeNodeData*)this;
-    peShapeEmitter* e = (peShapeEmitter*)p0;
-    peShapeDef* s = (peShapeDef*)p1;
     if (!((peNode*)this)->Update(p0, p2)) {
         return 0;
     }
-    f32 t = 1.0f - n->life / n->life0;
-    u32 pf = e->params->flags;
+    f32 t = 1.0f - this->life / this->life0;
     peShapeXform local;
     f32 mtx[3][4];
     Vec euler;
@@ -1775,56 +1769,56 @@ u8 peShapeNode::Update(peEmitterNode* p0, _peShape* p1, float p2) {
     Vec d;
     Vec delta;
     peShapeQuat out;
-    if (pf & 0x400) {
-        v.x = n->vel.x;
-        v.y = n->vel.y;
-        v.z = n->vel.z;
-        if (pf & 0x40) {
-            PSMTXQuat(mtx, (Quaternion*)&n->xform->rot);
+    if (p0->params->flags & 0x400) {
+        v.x = this->vel.x;
+        v.y = this->vel.y;
+        v.z = this->vel.z;
+        if (p0->params->flags & 0x40) {
+            PSMTXQuat(mtx, (Quaternion*)&this->xform->rot);
             PSMTXMultVecSR(mtx, &v, &v);
         }
         f32 len = sqrtf(v.x * v.x + v.z * v.z);
         euler.x = (f32)atan2(-v.y, len);
         euler.y = (f32)atan2(v.x, v.z);
         euler.z = 0.0f;
-        EulerToQuat(&euler, (Quaternion*)&n->rotQuat);
-    } else if (s->flags & 0x100) {
-        euler.x = s->rotX * evalSpline(s->rotXSpline, t);
-        euler.y = s->rotY * evalSpline(s->rotYSpline, t);
-        euler.z = s->rotZ * evalSpline(s->rotZSpline, t);
-        EulerToQuat(&euler, (Quaternion*)&n->rotQuat);
+        EulerToQuat(&euler, (Quaternion*)&this->rotQuat);
+    } else if (p1->flags & 0x100) {
+        euler.x = p1->rotX * evalSpline(p1->rotXSpline, t);
+        euler.y = p1->rotY * evalSpline(p1->rotYSpline, t);
+        euler.z = p1->rotZ * evalSpline(p1->rotZSpline, t);
+        EulerToQuat(&euler, (Quaternion*)&this->rotQuat);
     } else {
-        PSVECScale(&n->spinRate, &delta, p2);
+        PSVECScale(&this->spinRate, &delta, p2);
         euler.x = delta.x;
         euler.y = delta.y;
         euler.z = delta.z;
         EulerToQuat(&euler, (Quaternion*)&q);
-        PSQUATMultiply((Quaternion*)&n->rotQuat, (Quaternion*)&q, (Quaternion*)&n->rotQuat);
+        PSQUATMultiply((Quaternion*)&this->rotQuat, (Quaternion*)&q, (Quaternion*)&this->rotQuat);
     }
-    euler.x = n->offset.x * evalSpline(s->sclXSpline, t);
-    euler.y = n->offset.y * evalSpline(s->sclYSpline, t);
-    euler.z = n->offset.z * evalSpline(s->sclZSpline, t);
-    peColorSplineGetValue(n->color, s->color, t);
-    n->color[0] = ColorByte(e->color[0] * ColorComponent(n->color[0]));
-    n->color[1] = ColorByte(e->color[1] * ColorComponent(n->color[1]));
-    n->color[2] = ColorByte(e->color[2] * ColorComponent(n->color[2]));
-    n->color[3] = ColorByte(evalSpline(s->alpha, t) * (255.0f * e->color[3]));
-    fq.x = (n->flip & 1) ? -n->rotQuat.x : n->rotQuat.x;
-    if (n->flip & 2) {
-        fq.y = -n->rotQuat.y;
+    euler.x = this->offset.x * evalSpline(p1->sclXSpline, t);
+    euler.y = this->offset.y * evalSpline(p1->sclYSpline, t);
+    euler.z = this->offset.z * evalSpline(p1->sclZSpline, t);
+    peColorSplineGetValue(this->color, p1->color, t);
+    this->color[0] = ColorByte(p0->color[0] * ColorComponent(this->color[0]));
+    this->color[1] = ColorByte(p0->color[1] * ColorComponent(this->color[1]));
+    this->color[2] = ColorByte(p0->color[2] * ColorComponent(this->color[2]));
+    this->color[3] = ColorByte(evalSpline(p1->alpha, t) * (255.0f * p0->color[3]));
+    fq.x = (this->flip & 1) ? -this->rotQuat.x : this->rotQuat.x;
+    if (this->flip & 2) {
+        fq.y = -this->rotQuat.y;
     } else {
-        fq.y = n->rotQuat.y;
+        fq.y = this->rotQuat.y;
     }
-    if (n->flip & 4) {
-        fq.z = -n->rotQuat.z;
+    if (this->flip & 4) {
+        fq.z = -this->rotQuat.z;
     } else {
-        fq.z = n->rotQuat.z;
+        fq.z = this->rotQuat.z;
     }
-    fq.w = n->rotQuat.w;
-    local.pos.x = n->pos.x;
-    local.pos.y = n->pos.y;
-    local.pos.z = n->pos.z;
-    PSQUATMultiply((Quaternion*)&n->spinQuat, (Quaternion*)&fq, (Quaternion*)&out);
+    fq.w = this->rotQuat.w;
+    local.pos.x = this->pos.x;
+    local.pos.y = this->pos.y;
+    local.pos.z = this->pos.z;
+    PSQUATMultiply((Quaternion*)&this->spinQuat, (Quaternion*)&fq, (Quaternion*)&out);
     local.rot.x = out.x;
     local.rot.y = out.y;
     local.rot.z = out.z;
@@ -1832,12 +1826,12 @@ u8 peShapeNode::Update(peEmitterNode* p0, _peShape* p1, float p2) {
     local.scale.x = euler.x;
     local.scale.y = euler.y;
     local.scale.z = euler.z;
-    peNodeTransformsConcat((peXform*)&n->world, (peXform*)n->xform, (peXform*)&local, false);
-    PSVECSubtract(&n->world.pos, &g_CameraPosition, &d);
+    peNodeTransformsConcat((peXform*)&this->world, (peXform*)this->xform, (peXform*)&local, false);
+    PSVECSubtract(&this->world.pos, &g_CameraPosition, &d);
     d2.x = d.x;
     d2.y = d.y;
     d2.z = d.z;
-    n->sortKey = PSVECDotProduct(&g_CameraLookDir, &d2);
+    this->sortKey = PSVECDotProduct(&g_CameraLookDir, &d2);
     return 1;
 }
 }

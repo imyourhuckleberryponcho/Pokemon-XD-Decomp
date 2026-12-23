@@ -151,6 +151,27 @@ inline s32 PCBOX::setPokemonImpl(Pokemon* src, s8 b, s8 i) {
 
 extern "C" {
 
+static inline PCBOX* pcboxGetStorage(PCBOX* storage) {
+    if (storage == 0) {
+        storage = (PCBOX*)savedataGetStatus(0, 3);
+    }
+    return storage;
+}
+
+static inline s32 pcboxSetPokemon(PCBOX* storage, Pokemon* src, s8 b, s8 i) {
+    Pokemon* p = PCBOX::getRecord(pcboxGetStorage(storage), b, i);
+    if (p == 0) {
+        return 0;
+    }
+    memcpy(p, src, sizeof(Pokemon));
+    pokemonAllKaihuku(p);
+    DarkPokemon* dark = p->getDarkPokemon();
+    if (dark) {
+        dark->setPlace(place2, b);
+    }
+    return 1;
+}
+
 static inline void fillBox(s8 b, int& sn) {
     u8 box = b;
     for (int j = 0; j < 30; j++) {
@@ -160,23 +181,16 @@ static inline void fillBox(s8 b, int& sn) {
     }
 }
 
-static inline void fillAll() {
+static inline void fillAll(PCBOX* self) {
     int sn = 0;
     for (int i = 0; i < 8; i++) {
         int b = i;
         for (int j = 0; j < 30; j++) {
             Pokemon pk;
             menuPocketDebugMakePokemonBySN(pk, sn++, j == 1, 0.5f);
-            PCBOX::getPointer()->setPokemonImpl(&pk, b, j);
+            pcboxSetPokemon(pcboxGetStorage(0), &pk, b, j);
         }
     }
-}
-
-static inline PCBOX* pcboxGetStorage(PCBOX* storage) {
-    if (storage == 0) {
-        storage = PCBOX::getPointer();
-    }
-    return storage;
 }
 
 static inline void pcboxInitialize(PCBOX* storage) {
@@ -194,8 +208,8 @@ static inline void pcboxInitialize(PCBOX* storage) {
 
 void pcboxDebugPokemonSetupFull() {
     pcboxInitialize(0);
-    PCBOX::getPointer();
-    fillAll();
+    PCBOX* pcbox = pcboxGetStorage(0);
+    fillAll(pcbox);
 }
 
 static inline void fillBoxLast(s8 b, int& sn) {
@@ -203,7 +217,7 @@ static inline void fillBoxLast(s8 b, int& sn) {
     for (int j = 0; j < 30; j++) {
         Pokemon pk;
         menuPocketDebugMakePokemonBySN(pk, sn++, false, 0.0f);
-        PCBOX::getPointer()->setPokemonImpl(&pk, box, j);
+        pcboxSetPokemon(pcboxGetStorage(0), &pk, box, j);
     }
 }
 
@@ -211,35 +225,33 @@ static inline void fillBoxFew(s8 b, int& sn, Pokemon& pk) {
     int box = b;
     for (int j = 0; j < 3; j++) {
         menuPocketDebugMakePokemonBySN(pk, sn++, j % 10 == 0, 0.1f);
-        PCBOX::getPointer()->setPokemonImpl(&pk, box, j);
+        pcboxSetPokemon(pcboxGetStorage(0), &pk, box, j);
     }
 }
 
-static inline void fillAllFew(Pokemon& pk) {
+static inline void fillAllFew(PCBOX* self) {
     int sn = 0;
-    for (int i = 0; i < 8; i++) {
-        if (i == 7) {
-            int box = i;
-            for (int j = 0; j < 30; j++) {
-                Pokemon pk2;
-                menuPocketDebugMakePokemonBySN(pk2, sn++, false, 0.0f);
-                PCBOX::getPointer()->setPokemonImpl(&pk2, box, j);
+    for (int box = 0; box < 8; box++) {
+        if (box == 7) {
+            for (int slot = 0; slot < 30; slot++) {
+                Pokemon pokemon;
+                menuPocketDebugMakePokemonBySN(pokemon, sn++, false, 0.0f);
+                pcboxSetPokemon(pcboxGetStorage(0), &pokemon, box, slot);
             }
         } else {
-            int box = i;
-            for (int j = 0; j < 3; j++) {
-                menuPocketDebugMakePokemonBySN(pk, sn++, j % 10 == 0, 0.1f);
-                PCBOX::getPointer()->setPokemonImpl(&pk, box, j);
+            for (int slot = 0; slot < 3; slot++) {
+                Pokemon pokemon;
+                menuPocketDebugMakePokemonBySN(pokemon, sn++, slot % 10 == 0, 0.1f);
+                pcboxSetPokemon(pcboxGetStorage(0), &pokemon, box, slot);
             }
         }
     }
 }
 
 void pcboxDebugPokemonSetup() {
-    Pokemon pk;
     pcboxInitialize(0);
-    PCBOX::getPointer();
-    fillAllFew(pk);
+    PCBOX* pcbox = pcboxGetStorage(0);
+    fillAllFew(pcbox);
 }
 
 }

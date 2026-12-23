@@ -106,6 +106,7 @@ public:
     void EffectDistortion();
 #endif
 };
+struct _gsgfxLayerFifo : GSgfxLayer::PassFifo {};
 
 #include <game/gsgfxfifo.h>
 #ifdef __MWERKS__
@@ -174,7 +175,13 @@ void GSprimSetQuadVertexOrder(s32 order);
 void GSprimSetTextColor(StatCol color);
 void GSprimSetTextSize(f32 xpel, f32 ypel);
 void GSprimSetTextWidth(f32 w);
+#ifdef __MWERKS__
+void GSprimWriteChar(f32 x, f32 y, char c);
+#define STATS_WRITE_CHAR(c, x, y) GSprimWriteChar(x, y, c)
+#else
 void GSprimWriteChar(char c, f32 x, f32 y);
+#define STATS_WRITE_CHAR(c, x, y) GSprimWriteChar(c, x, y)
+#endif
 void GSprimWriteStr(f32 x, f32 y, char* fmt, ...);
 GXFifoObj* GXGetCPUFifo(void);
 extern u8* _layerStateLastHWState;
@@ -248,6 +255,94 @@ static inline bool fifoBusy(GSgfx_GCFifoObj* o) {
         count += (u32)o->write - (u32)o->base;
     }
     return count >= o->hi;
+}
+
+static inline u32 layerSaveCPUFifoAndClearWrap(GSgfx_GCFifoObj* obj) {
+    union {
+        volatile u32 v;
+    } r;
+    GXSaveCPUFifo(obj);
+    r.v = CPU_FIFO_WRITE_REG;
+    u32 wrapped = (r.v >> 26) & 1;
+    if (wrapped == 1) {
+        GXSetCPUFifo(GSgfxGPUGetImmediateFifo());
+        GXSetCPUFifo(obj);
+    }
+    return wrapped;
+}
+
+#ifdef __MWERKS__
+#define FIFO_START(f) ((u32)(void*)(f)->unk88)
+#else
+#define FIFO_START(f) ((f)->unk88)
+#endif
+static inline void layerUpdateFifoUsedSize(_gsgfxLayerFifo* f) {
+    u32 used;
+    if (f->unk88 == 0) {
+        used = 0;
+    } else {
+        u32 wr = (u32)FIFO_OBJ(f)->write;
+        if (wr >= FIFO_START(f)) {
+            used = wr - FIFO_START(f);
+            used += f->unkAC * f->size;
+        } else {
+            used = (u32)f->data + f->size - FIFO_START(f);
+            used += wr - (u32)f->data;
+            if (f->unkAC == 0) {
+                GSlogWrite("fifo wrap check flag failure!\n");
+                GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
+                GSlogWrite("start=%08X, write=%08X\n", f->unk88, wr);
+                GSlogWrite("reg  =%08X\n", CPU_FIFO_WRITE_REG);
+                f->unkAC++;
+            }
+            used += (f->unkAC - 1) * f->size;
+        }
+    }
+    f->unkB4 = used;
+    if (f->unkB4 > f->unkB8) {
+        f->unkB8 = f->unkB4;
+    }
+    if (f->unkB4 >= f->size) {
+        f->unkAE = 1;
+    }
+}
+
+static inline u32 layerFifoBytesInUse(GSgfx_GCFifoObj* o) {
+    u32 wr = (u32)o->write;
+    u32 rd = (u32)o->read;
+    if (wr >= rd) {
+        return wr - rd;
+    }
+    u32 count = (u32)o->end - rd;
+    count += wr - (u32)o->base;
+    return count;
+}
+
+static inline bool layerFifoNeedsDrain(GSgfx_GCFifoObj* o) {
+    if (o->breakpointReached == 1) {
+        return false;
+    }
+    return layerFifoBytesInUse(o) >= o->hi;
+}
+
+static inline void layerWaitForFifoDrain(GSgfx_GCFifoObj* obj) {
+    GSgfxRenderWaitData w;
+    GSgfxRenderWaitInit(&w);
+    while (layerFifoNeedsDrain(obj) == true) {
+        GSgfxRenderWaitTick(&w);
+    }
+    GSgfxRenderWaitExit(&w);
+}
+
+static inline void layerFlushFifoSteps(_gsgfxLayerFifo* f) {
+    GSgfx_GCFifoObj* obj = FIFO_OBJ(f);
+    u32 wrapped = layerSaveCPUFifoAndClearWrap(obj);
+    if (wrapped == 1) {
+        f->unkAC++;
+    }
+    layerUpdateFifoUsedSize(f);
+    GXResetWriteGatherPipe();
+    layerWaitForFifoDrain(FIFO_OBJ(f));
 }
 
 static inline void layerFlushFifo(GSgfxLayer::PassFifo* f) {
@@ -331,13 +426,13 @@ struct RedirectLegend {
     s32 offset;
 };
 
-static inline StatCol* perfColor(u32 color) {
+static inline StatCol perfColor(u32 color) {
     static StatCol c;
-    c.g = color >> 8;
-    c.b = color;
-    c.r = color >> 16;
+    c.b = color & 0xFF;
+    c.g = (color >> 8) & 0xFF;
+    c.r = (color >> 16) & 0xFF;
     c.a = 0xFF;
-    return &c;
+    return c;
 }
 
 struct StatMtxEntry {
@@ -345,40 +440,94 @@ struct StatMtxEntry {
     f32 m[3][4];
 };
 
-static inline bool statsLegendFill(GSgfxLayer::PassFifo& pf, RedirectLegend* e) {
+static inline bool statsLegendFill(GSgfxLayer* layer, s32 pass, RedirectLegend* e) {
+    GSgfxLayer::PassFifo* fifo = &layer->passes[pass];
 #ifdef __MWERKS__
     GSgfxLayer* target;
 #else
     GSgfxLayer* target = NULL;
 #endif
-    if (pf.data == NULL) {
+    if (fifo->data == NULL) {
         return false;
     }
-    if (pf.flag == 0) {
+    if (fifo->flag == 0) {
         return false;
     }
     if (&e->layer != NULL) {
-        if (pf.redirectId == -1) {
+        if (fifo->redirectId == -1) {
             target = NULL;
-        } else if (pf.redirectId < 0x10) {
-            target = _layerIDTable[pf.redirectId];
+        } else if (fifo->redirectId < 0x10) {
+            target = _layerIDTable[fifo->redirectId];
         }
         e->layer = target;
     }
     if (&e->pass != NULL) {
-        e->pass = pf.redirectPass;
+        e->pass = fifo->redirectPass;
     }
     if (&e->offset != NULL) {
-        e->offset = pf.redirectOffset;
+        e->offset = fifo->redirectOffset;
     }
     return true;
 }
 
-#ifdef __MWERKS__
-#define LEGEND_AT(off) ((RedirectLegend*)((u8*)legend + (off)))
-#else
-#define LEGEND_AT(off) (&legend[(off) >> 4])
-#endif
+static inline GSgfxLayer* statsNextLayer(GSgfxLayer* layer) {
+    return layer->next;
+}
+
+static inline void statsMatrixIdentity(GSgfxMatrixStack* stack) {
+    memcpy(&((StatMtxEntry*)stack->mTop)->m, mtxIdent, 0x30U);
+    ((StatMtxEntry*)stack->mTop)->flags |= 1;
+}
+
+static inline void statsPassVisibility(GSgfxLayer* layer, bool* pass0Visible, bool* pass1Visible) {
+    if (pass0Visible != 0) {
+        *pass0Visible = (layer->flags & 2) != 0;
+    }
+    if (pass1Visible != 0) {
+        *pass1Visible = (layer->flags & 4) != 0;
+    }
+}
+
+static inline u8 statsClearFlag(u32 renderFlags, u32 mask, bool* wantClearFlag) {
+    return ((renderFlags & mask) != 0) || *wantClearFlag;
+}
+
+static inline void statsClearFlags(GSgfxLayer* layer, bool* wantClearColor, bool* wantClearAlpha, bool* wantClearDepth,
+                                   bool* clearColor, bool* clearAlpha, bool* clearDepth) {
+    u32 renderFlags;
+    bool alpha;
+    bool color;
+    bool depth;
+    GSgfxLayer* next = layer->next;
+    if (next == 0) {
+        color = false;
+        alpha = false;
+        depth = false;
+    } else {
+        if (wantClearColor != 0) {
+            *wantClearColor = (next->flags & 0x40) != 0;
+        }
+        if (wantClearAlpha != 0) {
+            *wantClearAlpha = (next->flags & 0x80) != 0;
+        }
+        if (wantClearDepth != 0) {
+            *wantClearDepth = (next->flags & 0x100) != 0;
+        }
+        renderFlags = layer->flags;
+        color = statsClearFlag(renderFlags, 0x8, wantClearColor) != 0;
+        alpha = statsClearFlag(renderFlags, 0x10, wantClearAlpha) != 0;
+        depth = statsClearFlag(renderFlags, 0x20, wantClearDepth) != 0;
+    }
+    if (clearColor != 0) {
+        *clearColor = color;
+    }
+    if (clearAlpha != 0) {
+        *clearAlpha = alpha;
+    }
+    if (clearDepth != 0) {
+        *clearDepth = depth;
+    }
+}
 
 void GSgfxLayerRenderStats(GSgfxLayer* p0) {
     RedirectLegend legend[4] = {
@@ -387,9 +536,7 @@ void GSgfxLayerRenderStats(GSgfxLayer* p0) {
         { '=', NULL, 2, 0 },
         { '+', NULL, 2, 0 },
     };
-    Mtx44 ortho;
-    char nameBuf[0x20];
-    char tcaz[5];
+    const f32 bytesPerKiB = 1024.0f;
     StatCol colBg = { 0x20, 0x20, 0x20, 0xC0 };
     u32 limit0, limit1, used0, used1, size0, size1;
     StatCol colLine = { 0x60, 0x60, 0x60, 0xFF };
@@ -397,99 +544,36 @@ void GSgfxLayerRenderStats(GSgfxLayer* p0) {
     StatCol colText = { 0xFF, 0xFF, 0xFF, 0xFF };
     StatCol colHead = { 0xFF, 0xFF, 0x00, 0xFF };
     StatCol colMark = { 0xE0, 0x40, 0x40, 0xFF };
-    u8 bFlag1, bFlag2, bR0, bR1, bR2, bNextC, bNextB, bNextA;
-    bool r0v, r1v, r2v;
-    f32 y;
-    GSgfxMatrixStack* ms;
-    GSgfxLayer* cur;
-    s32 numLayers;
-    s32 legendCount;
-    s32 legendOff;
-    s32 i;
-    GSgfxLayer* next;
+    char nameBuf[0x20];
+    GSgfxLayer* target;
 
-    f32 kb = 0.0009765625f;
     if (_layerRenderStats == 0) {
         return;
     }
-    legendCount = 0;
-    legendOff = 0;
+
+    Mtx44 ortho;
+    s32 numLayers;
+    s32 legendCount = 0;
+    f32 y;
+
     GSprimSetRenderLayer(p0);
     GSprimSetQuadVertexOrder(0);
     GSprimSetLineWidth(1.0f);
     GSprimSetTextSize(10.0f, 10.0f);
     GSprimSetTextWidth(1.0f);
-    p0->hw.blend[0] = 1;
-    p0->hw.blend[1] = 4;
-    p0->hw.blend[2] = 5;
-    p0->hw.blend[3] = 5;
-    p0->dirty[0].pe |= 1;
-    p0->dirty[0].groups |= 0x40;
-    p0->dirty[1].pe |= 1;
-    p0->dirty[1].groups |= 0x40;
+    p0->blendMode(1, 4, 5, false);
     GSmtx44Ortho(ortho, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-    p0->hw.projType = 1;
-    p0->hw.proj[0] = ortho[0][0];
-    p0->hw.proj[1] = ortho[0][3];
-    p0->hw.proj[2] = ortho[1][1];
-    p0->hw.proj[3] = ortho[1][3];
-    p0->hw.proj[4] = ortho[2][2];
-    p0->hw.proj[5] = ortho[2][3];
-    ms = p0->matrixStack;
-    memcpy(&((StatMtxEntry*)ms->mTop)->m, mtxIdent, 0x30U);
-    ((StatMtxEntry*)ms->mTop)->flags |= 1;
-    p0->hw.fogNear = 0.0f;
-    p0->hw.fogFar = 30000.0f;
-    if (p0->hw.fogEnable != 0) {
-        if (p0->hw.fogRangeEnable != 0) {
-            p0->dirty[0].pe |= 0x100;
-            p0->dirty[1].pe |= 0x100;
-        }
-        p0->dirty[0].pe |= 0x40;
-        p0->dirty[0].groups |= 0x40;
-        p0->dirty[1].pe |= 0x40;
-        p0->dirty[1].groups |= 0x40;
-    }
-    p0->dirty[0].geom |= 0x20;
-    p0->dirty[0].groups |= 1;
-    p0->dirty[1].geom |= 0x20;
-    p0->dirty[1].groups |= 1;
-    p0->hw.colorUpdate = 1;
-    p0->hw.alphaUpdate = 0;
-    p0->hw.zUpdate = 0;
-    p0->dirty[0].pe |= 4;
-    p0->dirty[0].groups |= 0x40;
-    p0->dirty[1].pe |= 4;
-    p0->dirty[1].groups |= 0x40;
-    p0->hw.zEnable = 0;
-    p0->hw.zFunc = 3;
-    p0->dirty[0].pe |= 8;
-    p0->dirty[0].groups |= 0x40;
-    p0->dirty[1].pe |= 8;
-    p0->dirty[1].groups |= 0x40;
-    p0->hw.alphaComp0 = 7;
-    p0->hw.alphaRef0 = 0;
-    p0->hw.alphaCmpOp = 0;
-    p0->hw.alphaComp1 = 7;
-    p0->hw.alphaRef1 = 0;
-    p0->hw.zCompLoc = 1;
-    p0->dirty[0].pe |= 0x10;
-    p0->dirty[0].groups |= 0x40;
-    p0->dirty[1].pe |= 0x10;
-    p0->dirty[1].groups |= 0x40;
-    p0->hw.cullMode = 0;
-    p0->dirty[0].raster |= 2;
-    p0->dirty[0].groups |= 2;
-    p0->dirty[1].raster |= 2;
-    p0->dirty[1].groups |= 2;
-    p0->hw.clipMode = 1;
-    p0->dirty[0].raster |= 4;
-    p0->dirty[0].groups |= 2;
-    p0->dirty[1].raster |= 4;
-    p0->dirty[1].groups |= 2;
+    p0->orthographicProjection(ortho);
+    statsMatrixIdentity(p0->matrixStack);
+    p0->projectionDepthRange(0.0f, 30000.0f);
+    p0->pixelMode(true, false, false);
+    p0->zCompare(false, 3);
+    p0->alphaCompare(false, 7, 0, 0, 7, 0);
+    p0->cullMode(0);
+    p0->clipMode(1);
 
     numLayers = 0;
-    for (cur = _layerBottom; cur != NULL; cur = cur->next) {
+    for (GSgfxLayer* c = _layerBottom; c != NULL; c = c->next) {
         numLayers++;
     }
     GSprimDraw2DQuadWH(colBg, 10.0f, 22.0f, 620.0f, 12.0f * (f32)numLayers + 28.0f);
@@ -502,30 +586,39 @@ void GSgfxLayerRenderStats(GSgfxLayer* p0) {
     GSprimWriteStr(295.0f, 29.0f, "Opaque");
     GSprimWriteStr(470.0f, 29.0f, "Xluc");
     GSprimDraw2DHLine(colHead, 20.0f, 620.0f, 42.0f);
-    cur = _layerBottom;
-    i = 0;
+    GSgfxLayer* next;
+    s32 i = 0;
+    GSgfxLayer* cur = _layerBottom;
     while (cur != NULL) {
-        s32 id = cur->id;
+        s32 id;
         f32 x;
-        next = cur->next;
+        u8 len;
+        char tcaz[5];
+        bool bFlag1;
+        bool bFlag2;
+        bool clearColor;
+        bool clearAlpha;
+        bool clearDepth;
+        bool wantClearDepth;
+        bool wantClearAlpha;
+        bool wantClearColor;
+        next = statsNextLayer(cur);
+        id = cur->id;
         y = 12.0f * (f32)i + 47.0f;
-        GSprimDraw2DQuadWH(*perfColor(id < 8 ? _layerPerfColor[id] : _layerPerfUserColor[0]), 20.0f, y - 1.0f, 50.0f, 12.0f);
+        StatCol color = perfColor(id < 8 ? _layerPerfColor[id] : _layerPerfUserColor[0]);
+        GSprimDraw2DQuadWH(color, 20.0f, y - 1.0f, 50.0f, 12.0f);
         GSprimSetTextColor(colText);
         GSprimWriteStr(25.0f, y, "%d", i);
         GSprimWriteStr(55.0f, y, "%d", id);
-        if (&bFlag1 != NULL) {
-            bFlag1 = (cur->flags >> 1) & 1;
-        }
-        if (&bFlag2 != NULL) {
-            bFlag2 = (cur->flags >> 2) & 1;
-        }
+        statsPassVisibility(cur, &bFlag1, &bFlag2);
         if ((cur->flags & 1) != 1) {
             GSprimSetTextColor(colLine);
-            bFlag1 = 0;
-            bFlag2 = 0;
+            bFlag1 = false;
+            bFlag2 = false;
         }
         GSprimSetTextSize(8.5f, 10.0f);
-        if ((u8)strlen(cur->name) + 1 <= 0x13) {
+        len = (u8)strlen(cur->name);
+        if (len + 1 <= 0x13) {
             memcpy(nameBuf, cur->name, (u8)strlen(cur->name) + 1);
         } else {
             memcpy(nameBuf, cur->name, 0x12);
@@ -534,54 +627,18 @@ void GSgfxLayerRenderStats(GSgfxLayer* p0) {
         GSprimWriteStr(85.0f, y, "%s", nameBuf);
         GSprimSetTextSize(10.0f, 10.0f);
         tcaz[0] = ((cur->flags & 0x200) ? cur->texCopy : NULL) != NULL ? 'O' : 'X';
-        if (cur->next == NULL) {
-            r2v = r1v = r0v = 0;
-        } else {
-            GSgfxLayer* n = cur->next;
-            u32 fl;
-            u8 t;
-            if (&bNextA != NULL) {
-                bNextA = (n->flags >> 6) & 1;
-            }
-            if (&bNextB != NULL) {
-                bNextB = (n->flags >> 7) & 1;
-            }
-            if (&bNextC != NULL) {
-                bNextC = (n->flags >> 8) & 1;
-            }
-            fl = cur->flags;
-            t = 0;
-            if ((fl & 8) || bNextA != 0) {
-                t = 1;
-            }
-            r0v = t != 0;
-            t = 0;
-            t = !((fl & 0x10) || bNextB != 0) ? t : 1;
-            r1v = t != 0;
-            t = 0;
-            t = !((fl & 0x20) || bNextC != 0) ? t : 1;
-            r2v = t != 0;
-        }
-        if (&bR0 != NULL) {
-            bR0 = r0v;
-        }
-        if (&bR1 != NULL) {
-            bR1 = r1v;
-        }
-        if (&bR2 != NULL) {
-            bR2 = r2v;
-        }
-        if (bR0 == 1) {
+        statsClearFlags(cur, &wantClearColor, &wantClearAlpha, &wantClearDepth, &clearColor, &clearAlpha, &clearDepth);
+        if (clearColor == 1) {
             tcaz[1] = 'O';
         } else {
             tcaz[1] = 'X';
         }
-        if (bR1 == 1) {
+        if (clearAlpha == 1) {
             tcaz[2] = 'O';
         } else {
             tcaz[2] = 'X';
         }
-        if (bR2 == 1) {
+        if (clearDepth == 1) {
             tcaz[3] = 'O';
         } else {
             tcaz[3] = 'X';
@@ -634,64 +691,63 @@ void GSgfxLayerRenderStats(GSgfxLayer* p0) {
         }
 
         x = 295.0f;
-        if (statsLegendFill(cur->passes[0], LEGEND_AT(legendOff)) == 1) {
+        if (statsLegendFill(cur, 0, &legend[legendCount]) == 1) {
             GSprimSetTextColor(colMark);
-            GSprimWriteChar(LEGEND_AT(legendOff)->sym, 295.0f, y);
+            STATS_WRITE_CHAR(legend[legendCount].sym, x, y);
+            x += 11.0f;
             legendCount++;
-            legendOff += 0x10;
-            x = 11.0f;
-            x += 295.0f;
         }
         GSprimSetTextColor(colText);
         if (size0 != 0) {
-            if (bFlag1 == 0) {
+            if (!bFlag1) {
                 GSprimSetTextColor(colLine);
             } else if (limit0 == 0) {
                 GSprimSetTextColor(colDim);
             }
             if (limit0 != 0) {
-                GSprimWriteStr(x, y, "%.1f/%dK (%dK)", GC_F2U32((f32)size0 * kb), GC_F2U32((f32)used0 * kb + 0.5f), (f32)limit0 * kb);
+                GSprimWriteStr(x, y, "%.1f/%dK (%dK)", limit0 / bytesPerKiB, GC_F2U32(size0 / bytesPerKiB), GC_F2U32(used0 / bytesPerKiB + 0.5f));
             } else {
-                GSprimWriteStr(x, y, "---/%dK (%dK)", GC_F2U32((f32)size0 * kb), GC_F2U32((f32)used0 * kb + 0.5f));
+                GSprimWriteStr(x, y, "---/%dK (%dK)", GC_F2U32(size0 / bytesPerKiB), GC_F2U32(used0 / bytesPerKiB + 0.5f));
             }
         }
         x = 470.0f;
-        if (statsLegendFill(cur->passes[1], LEGEND_AT(legendOff)) == 1) {
+        if (statsLegendFill(cur, 1, &legend[legendCount]) == 1) {
             GSprimSetTextColor(colMark);
-            GSprimWriteChar(LEGEND_AT(legendOff)->sym, 470.0f, y);
+            STATS_WRITE_CHAR(legend[legendCount].sym, x, y);
+            x += 11.0f;
             legendCount++;
-            legendOff += 0x10;
-            x = 470.0f + 11.0f;
         }
         GSprimSetTextColor(colText);
         if (size1 != 0) {
-            if (bFlag2 == 0) {
+            if (!bFlag2) {
                 GSprimSetTextColor(colLine);
             } else if (limit1 == 0) {
                 GSprimSetTextColor(colDim);
             }
             if (limit1 != 0) {
-                GSprimWriteStr(x, y, "%.1f/%dK (%dK)", GC_F2U32((f32)size1 * kb), GC_F2U32((f32)used1 * kb + 0.5f), (f32)limit1 * kb);
+                GSprimWriteStr(x, y, "%.1f/%dK (%dK)", limit1 / bytesPerKiB, GC_F2U32(size1 / bytesPerKiB), GC_F2U32(used1 / bytesPerKiB + 0.5f));
             } else {
-                GSprimWriteStr(x, y, "---/%dK (%dK)", GC_F2U32((f32)size1 * kb), GC_F2U32((f32)used1 * kb + 0.5f));
+                GSprimWriteStr(x, y, "---/%dK (%dK)", GC_F2U32(size1 / bytesPerKiB), GC_F2U32(used1 / bytesPerKiB + 0.5f));
             }
         }
-        cur = next;
         i++;
+        cur = next;
     }
     if (legendCount > 0) {
-        s32 k;
         GSprimDraw2DQuadWH(colBg, 10.0f, 12.0f * (f32)i + 50.0f, 620.0f, 12.0f * (f32)legendCount + 4.0f);
         y += 18.0f;
-        for (k = 0; k < legendCount; k++) {
-            RedirectLegend* e = &legend[k];
+        RedirectLegend* e = legend;
+        for (s32 k = 0; k < legendCount; e++, k++) {
+            u8 len;
             GSprimSetTextColor(colMark);
-            GSprimWriteChar(e->sym, 40.0f, y);
+            STATS_WRITE_CHAR(e->sym, 40.0f, y);
             GSprimSetTextColor(colText);
-            if ((u8)strlen(e->layer->name) + 1 <= 0x13) {
-                memcpy(nameBuf, e->layer->name, (u8)strlen(e->layer->name) + 1);
+            target = e->layer;
+            len = (u8)strlen(target->name);
+            if (len + 1 <= 0x13) {
+                memcpy(nameBuf, target->name, (u8)strlen(target->name) + 1);
             } else {
-                memcpy(nameBuf, e->layer->name, 0x12);
+                memcpy(nameBuf, target->name, 0x12);
                 nameBuf[0x12] = 0;
             }
             GSprimWriteStr(60.0f, y, "redirected %s: %s %s pass", e->offset == 1 ? "before" : "after", nameBuf, e->pass == 0 ? "opaque" : "xluc");
@@ -1002,25 +1058,24 @@ void GSgfxLayer::BuildRenderList() {
 }
 extern "C++" {
 void GSgfxLayer::SendFifoToRenderer(_gsgfxLayerFifo* fifo) {
-    PassFifo* f = (PassFifo*)fifo;
     int i;
     RenderHook* hook;
 
-    if (f->data != NULL) {
+    if (fifo->data != NULL) {
         GXFifoObj* cpuFifo = GXGetCPUFifo();
-        if (FIFO_OBJ(f) == (GSgfx_GCFifoObj*)cpuFifo) {
-            layerFlushFifo(f);
+        if (FIFO_OBJ(fifo) == (GSgfx_GCFifoObj*)cpuFifo) {
+            layerFlushFifoSteps(fifo);
         }
-        f->unk8c = (u32)FIFO_OBJ(f)->write;
+        fifo->unk8c = (u32)FIFO_OBJ(fifo)->write;
     }
-    u32 n = f->unk8c - f->unk88;
+    u32 n = fifo->unk8c - fifo->unk88;
     bool empty;
     if (n == 0) {
         empty = 1;
     } else if (n != 0x20) {
         empty = 0;
     } else {
-        u32* words = PC_PTR(u32*, f->unk88);
+        u32* words = PC_PTR(u32*, fifo->unk88);
         u32 combined = 0;
         for (int w = 0; w != 8; w++) {
             combined |= words[w];
@@ -1028,57 +1083,57 @@ void GSgfxLayer::SendFifoToRenderer(_gsgfxLayerFifo* fifo) {
         empty = combined == 0;
     }
     if (empty == 1) {
-        GSgfxGPUSetFifoWritePtr(FIFO_OBJ(f), PC_PTR(u32*, f->unk88));
-        f->unk8c = f->unk88;
-        f->unkAC = 0;
-        f->unkAE = 0;
+        GSgfxGPUSetFifoWritePtr(FIFO_OBJ(fifo), PC_PTR(u32*, fifo->unk88));
+        fifo->unk8c = fifo->unk88;
+        fifo->unkAC = 0;
+        fifo->unkAE = 0;
     }
     {
         u32 used;
-        if (f->unk88 == 0) {
+        if (fifo->unk88 == 0) {
             used = 0;
         } else {
-            u32 wr = (u32)FIFO_OBJ(f)->write;
-            if (wr >= f->unk88) {
-                used = wr - f->unk88;
-                used += f->unkAC * f->size;
+            u32 wr = (u32)FIFO_OBJ(fifo)->write;
+            if (wr >= fifo->unk88) {
+                used = wr - fifo->unk88;
+                used += fifo->unkAC * fifo->size;
             } else {
-                used = (u32)f->data + f->size - f->unk88;
-                used += wr - (u32)f->data;
-                if (f->unkAC == 0) {
+                used = (u32)fifo->data + fifo->size - fifo->unk88;
+                used += wr - (u32)fifo->data;
+                if (fifo->unkAC == 0) {
                     GSlogWrite("fifo wrap check flag failure!\n");
-                    GSlogWrite("ptr  =%08X, size =%08X\n", f->data, f->size);
-                    GSlogWrite("start=%08X, write=%08X\n", f->unk88, wr);
+                    GSlogWrite("ptr  =%08X, size =%08X\n", fifo->data, fifo->size);
+                    GSlogWrite("start=%08X, write=%08X\n", fifo->unk88, wr);
                     GSlogWrite("reg  =%08X\n", CPU_FIFO_WRITE_REG);
-                    f->unkAC++;
+                    fifo->unkAC++;
                 }
-                used += (f->unkAC - 1) * f->size;
+                used += (fifo->unkAC - 1) * fifo->size;
             }
         }
-        f->unkB4 = used;
-        if (f->unkB4 > f->unkB8) {
-            f->unkB8 = f->unkB4;
+        fifo->unkB4 = used;
+        if (fifo->unkB4 > fifo->unkB8) {
+            fifo->unkB8 = fifo->unkB4;
         }
-        if (f->unkB4 >= f->size) {
-            f->unkAE = 1;
+        if (fifo->unkB4 >= fifo->size) {
+            fifo->unkAE = 1;
         }
     }
-    if (f->unkAE == 1) {
+    if (fifo->unkAE == 1) {
         GSlogWrite("fifo overflow in [%s]: %s pass", name, curPass == 0 ? "opaque" : "xluc");
         return;
     }
-    u32* start = PC_PTR(u32*, f->unk88);
+    u32* start = PC_PTR(u32*, fifo->unk88);
     for (i = 0; i < 4; i++) {
         hook = &hooks[i];
         if (hook->callback == NULL) {
             break;
         }
-        if (&passes[hook->pass] == f) {
-            GSgfxRenderAddToFifoList(FIFO_OBJ(f), start, hook->end, f->color, hook->callback, hook->arg);
+        if (&passes[hook->pass] == fifo) {
+            GSgfxRenderAddToFifoList(FIFO_OBJ(fifo), start, hook->end, fifo->color, hook->callback, hook->arg);
             start = (u32*)hook->end;
         }
     }
-    GSgfxRenderAddToFifoList(FIFO_OBJ(f), start, PC_PTR(void*, f->unk8c), f->color, NULL, NULL);
+    GSgfxRenderAddToFifoList(FIFO_OBJ(fifo), start, PC_PTR(void*, fifo->unk8c), fifo->color, NULL, NULL);
 }
 }
 
@@ -1265,20 +1320,6 @@ void GSgfxLayer::SetupFifo() {
 }
 
 extern "C++" {
-static inline u32 layerSaveCPUFifoAndClearWrap(GSgfx_GCFifoObj* obj) {
-    union {
-        volatile u32 v;
-    } r;
-    GXSaveCPUFifo(obj);
-    r.v = CPU_FIFO_WRITE_REG;
-    u32 wrapped = (r.v >> 26) & 1;
-    if (wrapped == 1) {
-        GXSetCPUFifo(GSgfxGPUGetImmediateFifo());
-        GXSetCPUFifo(obj);
-    }
-    return wrapped;
-}
-
 static inline void layerMarkFlushFifo(GSgfxLayer::PassFifo* f) {
     u32 wrapped = layerSaveCPUFifoAndClearWrap(FIFO_OBJ(f));
     if (wrapped == 1) {
@@ -1289,7 +1330,11 @@ static inline void layerMarkFlushFifo(GSgfxLayer::PassFifo* f) {
         if (f->unk88 == 0) {
             used = 0;
         } else {
+#ifdef __MWERKS__
+            u32 wr = *(u32*)((u8*)f + 0x20);
+#else
             u32 wr = (u32)FIFO_OBJ(f)->write;
+#endif
             if (wr >= f->unk88) {
                 used = wr - f->unk88;
                 used += f->unkAC * f->size;

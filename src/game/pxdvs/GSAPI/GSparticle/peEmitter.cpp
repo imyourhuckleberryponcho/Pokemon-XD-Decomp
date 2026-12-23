@@ -100,8 +100,108 @@ struct _EmitParams {
 struct _peDistortion {
     u8 _draft[1];
 };
-struct _peEmitter {
-    u8 _draft[1];
+struct peSpline;
+struct peColorSpline;
+class peContainer;
+struct peXformE {
+    Vec pos;
+    Quaternion rot;
+    Vec scale;
+};
+
+struct _EmitParamsE {
+    f32 life;
+    f32 speed;
+    Vec pos;
+    Vec vel;
+    peXformE xf;
+};
+
+struct peEmitterDefE {
+    gc_be32 flags;
+    gc_be32 maxNodes;
+    gc_bef32 rate;
+    gc_bef32 countBase;
+    gc_bef32 countRange;
+    gc_ptr32(peSpline) countSpline;
+    gc_bef32 start;
+    gc_bef32 duration;
+    gc_bef32 lifeBase;
+    gc_bef32 lifeRange;
+    gc_bef32 length;
+    gc_bef32 speedBase;
+    gc_bef32 speedRange;
+    gc_be16 posFlags;
+    u8 pad36[0x3e];
+    gc_be16 velFlags;
+    u8 pad76[2];
+    gc_vec(Vec) dir;
+    gc_vec(Vec) axis;
+    gc_bef32 magBase;
+    gc_bef32 magRange;
+    gc_bef32 coneBase;
+    gc_bef32 coneRange;
+    u8 padA0[0xc];
+    gc_vec(Vec) vAC;
+    gc_ptr32(peSpline) vACSpline[3];
+    gc_vec(Vec) vC4;
+    gc_ptr32(peSpline) vC4Spline[3];
+    gc_vec(Vec) euler;
+    gc_ptr32(peSpline) eulerSpline[3];
+    gc_vec(Vec) spinBase;
+    gc_vec(Vec) spinRange;
+    gc_ptr32(peSpline) spinSpline[3];
+    gc_vec(Vec) scale;
+    gc_ptr32(peSpline) scaleSpline[3];
+    gc_ptr32(peColorSpline) color;
+    gc_ptr32(peSpline) alpha;
+    gc_ptr32(struct peEffectItemE) items;
+};
+
+struct peEffectItemE {
+    gc_be32 unk0;
+    gc_be32 type;
+#ifdef __MWERKS__
+    union {
+        void* data;
+        struct _peEmitter* emitter;
+    };
+#define PE_ITEM_EMITTER(it) ((it)->emitter)
+#else
+    gc_ptr32(void) data;
+#define PE_ITEM_EMITTER(it) ((_peEmitter*)(void*)(it)->data)
+#endif
+    gc_ptr32(peEffectItemE) next;
+};
+
+struct peEmitterNodeE {
+    f32 life0;
+    f32 life;
+    u8 pad8[0xc];
+    Vec pos;
+    peXformE* xf;
+    u8 pad24[0x4];
+    void* slot28;
+    void* slot2C;
+    f32 time;
+    f32 emitAcc;
+    f32 color[4];
+    u16 flags;
+    u16 emitted;
+    Vec scaleBase;
+    Vec scale;
+    Quaternion rot;
+    Vec unk74;
+    Quaternion rot2;
+    Vec spin;
+    Vec unk9C;
+    peXformE cur;
+    peXformE prev;
+    f32 depth;
+    peEmitterDefE* def;
+    peContainer* containers;
+};
+struct _peEmitter : peEmitterDefE {
 };
 struct _peModel {
     u8 _draft[1];
@@ -225,8 +325,7 @@ public:
     peParticleContainer(peEmitterNode*, _peParticle*, unsigned short);
     virtual ~peParticleContainer();
 };
-struct peEmitterNode {
-    u8 _draft[1];
+struct peEmitterNode : peEmitterNodeE {
     void Release();
     void CreateWorldParams();
     void CreateParameters(unsigned short, float);
@@ -324,96 +423,6 @@ struct ParticleDebugStats {
     s32 unk20;
 };
 extern ParticleDebugStats g_particle_debug_stats;
-
-struct peXformE {
-    Vec pos;
-    Quaternion rot;
-    Vec scale;
-};
-
-struct _EmitParamsE {
-    f32 life;
-    f32 speed;
-    Vec pos;
-    Vec vel;
-    peXformE xf;
-};
-
-struct peEmitterDefE {
-    gc_be32 flags;
-    gc_be32 maxNodes;
-    gc_bef32 rate;
-    gc_bef32 countBase;
-    gc_bef32 countRange;
-    gc_ptr32(peSpline) countSpline;
-    gc_bef32 start;
-    gc_bef32 duration;
-    gc_bef32 lifeBase;
-    gc_bef32 lifeRange;
-    gc_bef32 length;
-    gc_bef32 speedBase;
-    gc_bef32 speedRange;
-    gc_be16 posFlags;
-    u8 pad36[0x3e];
-    gc_be16 velFlags;
-    u8 pad76[2];
-    gc_vec(Vec) dir;
-    gc_vec(Vec) axis;
-    gc_bef32 magBase;
-    gc_bef32 magRange;
-    gc_bef32 coneBase;
-    gc_bef32 coneRange;
-    u8 padA0[0xc];
-    gc_vec(Vec) vAC;
-    gc_ptr32(peSpline) vACSpline[3];
-    gc_vec(Vec) vC4;
-    gc_ptr32(peSpline) vC4Spline[3];
-    gc_vec(Vec) euler;
-    gc_ptr32(peSpline) eulerSpline[3];
-    gc_vec(Vec) spinBase;
-    gc_vec(Vec) spinRange;
-    gc_ptr32(peSpline) spinSpline[3];
-    gc_vec(Vec) scale;
-    gc_ptr32(peSpline) scaleSpline[3];
-    gc_ptr32(peColorSpline) color;
-    gc_ptr32(peSpline) alpha;
-    gc_ptr32(struct peEffectItemE) items;
-};
-
-struct peEffectItemE {
-    gc_be32 unk0;
-    gc_be32 type;
-    gc_ptr32(void) data;
-    gc_ptr32(peEffectItemE) next;
-};
-
-struct peEmitterNodeE {
-    f32 life0;
-    f32 life;
-    u8 pad8[0xc];
-    Vec pos;
-    peXformE* xf;
-    u8 pad24[0x4];
-    void* slot28;
-    void* slot2C;
-    f32 time;
-    f32 emitAcc;
-    f32 color[4];
-    u16 flags;
-    u16 emitted;
-    Vec scaleBase;
-    Vec scale;
-    Quaternion rot;
-    Vec unk74;
-    Quaternion rot2;
-    Vec spin;
-    Vec unk9C;
-    peXformE cur;
-    peXformE prev;
-    f32 depth;
-    peEmitterDefE* def;
-    peContainer* containers;
-};
 
 #ifdef __MWERKS__
 #define PEC(x, T, off, m) M2C_FIELD(x, T, off)
@@ -1127,12 +1136,11 @@ static inline void GetVelocityParameterE(Vec* vel, Vec* dir, peEmitterDefE* def,
 }
 
 void peEmitterNode::CreateParameters(unsigned short count, float dt) {
-    peEmitterNodeE* self = (peEmitterNodeE*)this;
-    peEmitterDefE* def = self->def;
+    peEmitterDefE* def = this->def;
     _EmitParamsE* ep;
     u32 interp = (def->flags >> 6) & 1;
     f32 rate = def->rate;
-    f32 phase = rate * u16tof32E(self->emitted + count);
+    f32 phase = rate * u16tof32E(this->emitted + count);
     f32 inv = 1.0f / u16tof32E(count);
     _pePositionFunction* posFn;
     posFn = (_pePositionFunction*)&def->posFlags;
@@ -1148,13 +1156,13 @@ void peEmitterNode::CreateParameters(unsigned short count, float dt) {
         vecScaleE(&dir, &ep->vel, timeOff);
         PSVECAdd(&ep->pos, &dir, &ep->pos);
         f32 r = HSD_Randf();
-        ep->life = (self->def->lifeRange * r + self->def->lifeBase) - timeOff;
+        ep->life = (this->def->lifeRange * r + this->def->lifeBase) - timeOff;
         r = HSD_Randf();
-        ep->speed = self->def->speedRange * r + self->def->speedBase;
+        ep->speed = this->def->speedRange * r + this->def->speedBase;
         if (interp) {
             Quaternion q;
-            lerpVecE(&ep->xf.pos, &self->cur.pos, &self->prev.pos, lerpT);
-            C_QUATLerp(&self->prev.rot, &self->cur.rot, &q, lerpT);
+            lerpVecE(&ep->xf.pos, &this->cur.pos, &this->prev.pos, lerpT);
+            C_QUATLerp(&this->prev.rot, &this->cur.rot, &q, lerpT);
             f32 x, y, z, w;
             x = q.x;
             y = q.y;
@@ -1164,7 +1172,7 @@ void peEmitterNode::CreateParameters(unsigned short count, float dt) {
             ep->xf.rot.y = y;
             ep->xf.rot.z = z;
             ep->xf.rot.w = w;
-            lerpVecE(&ep->xf.scale, &self->cur.scale, &self->prev.scale, lerpT);
+            lerpVecE(&ep->xf.scale, &this->cur.scale, &this->prev.scale, lerpT);
             if (posFn->flags & 0x100) {
                 PSVECSubtract(&ep->pos, &ep->xf.pos, &ep->pos);
                 rotateInverseE(&ep->pos, &ep->xf.rot);
@@ -1175,12 +1183,12 @@ void peEmitterNode::CreateParameters(unsigned short count, float dt) {
             }
         } else {
             if (posFn->flags & 0x100) {
-                PSVECSubtract(&ep->pos, &self->cur.pos, &ep->pos);
-                rotateInverseE(&ep->pos, &self->cur.rot);
-                divScaleE(&ep->pos, &self->cur.scale);
+                PSVECSubtract(&ep->pos, &this->cur.pos, &ep->pos);
+                rotateInverseE(&ep->pos, &this->cur.rot);
+                divScaleE(&ep->pos, &this->cur.scale);
             }
             if (def->velFlags & 0x10) {
-                rotateInverseE(&ep->vel, &self->cur.rot);
+                rotateInverseE(&ep->vel, &this->cur.rot);
             }
         }
         phase -= rate;
@@ -1443,24 +1451,19 @@ void peEmitterNode::Stop(_peEmitter* p0) {
 }
 
 void peEmitterNode::Init(_peEmitter* em) {
-    peEmitterNodeE* self = (peEmitterNodeE*)this;
-    peContainer* c;
     void* data;
-    u16 n;
-    peEffectItemE* it;
-    peEmitterDefE* def;
-
-    self->def = (peEmitterDefE*)em;
-    def = (peEmitterDefE*)em;
-    n = def->maxNodes;
-    for (it = def->items; it != NULL; it = it->next) {
+    this->def = em;
+    u16 n = em->maxNodes;
+    for (peEffectItemE* it = em->items; it; it = it->next) {
         data = it->data;
-        if (data != NULL) {
-            c = NULL;
+        if (!data)
+            continue;
+        {
+            peContainer* c = 0;
             switch (it->type) {
             case 0: {
-                _peEmitter* sub = (_peEmitter*)data;
-                if (((peEmitterDefE*)sub)->items != NULL) {
+                _peEmitter* sub = PE_ITEM_EMITTER(it);
+                if (sub->items) {
                     c = (GC_NEW_NOTE(sizeof(peEmitterContainer), 36) new peEmitterContainer(this, sub, n));
                 }
                 break;
@@ -1492,10 +1495,10 @@ void peEmitterNode::Init(_peEmitter* em) {
                 break;
             }
             if (c != NULL) {
-                if (self->containers == NULL) {
-                    self->containers = c;
+                if (this->containers == NULL) {
+                    this->containers = c;
                 } else {
-                    peContainer* last = self->containers;
+                    peContainer* last = this->containers;
                     while (last->next != 0) {
                         last = last->next;
                     }

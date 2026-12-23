@@ -125,8 +125,73 @@ struct Vec {
 struct _EmitParams {
     u8 _draft[1];
 };
-struct _peParticle {
-    u8 _draft[1];
+struct peXformP {
+    Vec pos;
+    Quaternion rot;
+    Vec scale;
+};
+struct GSColor {
+    u8 r, g, b, a;
+};
+struct peSplineHdr {
+    u8 flags;
+    gc_bef32 value;
+    gc_bef32 time;
+};
+
+struct peParticleDef {
+    gc_be32 flags;
+    u8 pad4[0x10];
+    gc_ptr32(peSpline) scaleX;
+    gc_ptr32(peSpline) scaleY;
+    gc_bef32 offsetX;
+    gc_bef32 offsetY;
+    gc_bef32 spinScale;
+    u8 pad28[0xc];
+    gc_ptr32(peSpline) spin;
+    gc_ptr32(peColorSpline) color;
+    gc_ptr32(peColorSpline) color2;
+    gc_ptr32(peSpline) alpha;
+    u8 pad44[8];
+    gc_bef32 yaw;
+    gc_bef32 roll;
+};
+
+struct peParticleNodeData {
+    f32 life0;
+    f32 life;
+    Vec pos;
+    Vec vel;
+    peXformP* xform;
+    u8 pad24[0x4];
+    void* slot28;
+    void* slot2C;
+    u16 index;
+    u16 sortIndex;
+    u8 flag34;
+    u8 spin;
+    u8 active;
+    u8 pad37;
+    f32 sizeX;
+    f32 sizeY;
+    f32 rot;
+    f32 rotOffset;
+    f32 rotSpeed;
+    f32 depth;
+};
+
+struct peEmitterNodeData {
+    u8 pad0[0x20];
+    void* slot20;
+    u8 pad24[0x4];
+    void* slot28;
+    void* slot2C;
+    u8 pad30[0x8];
+    f32 color[4];
+    u8 pad48[0xb4];
+    gc_be32* params;
+};
+struct _peParticle : peParticleDef {
 };
 struct peColorSpline {
     u8 _draft[1];
@@ -157,16 +222,14 @@ public:
     void RemoveAll();
 #endif
 };
-struct peEmitterNode {
-    u8 _draft[1];
+struct peEmitterNode : peEmitterNodeData {
 };
 struct peNode {
     u8 _draft[1];
     bool Update(peEmitterNode*, float);
     void Start(peEmitterNode*, _EmitParams*);
 };
-struct peParticleNode {
-    u8 _draft[1];
+struct peParticleNode : peParticleNodeData {
     void UpdateRenderData(peEmitterNode*, _peParticle*, char*, float);
     void Render(_peParticle*, GSgfxDL*, char*);
     void Start(peEmitterNode*, _peParticle*, GSgfxDL*, _EmitParams*);
@@ -325,82 +388,13 @@ extern s32 this_;
 }
 extern "C++" {
 
-struct peXformP {
-    Vec pos;
-    Quaternion rot;
-    Vec scale;
-};
-struct GSColor {
-    u8 r, g, b, a;
-};
-struct peSplineHdr {
-    u8 flags;
-    gc_bef32 value;
-    gc_bef32 time;
-};
-
-struct peParticleDef {
-    gc_be32 flags;
-    u8 pad4[0x10];
-    gc_ptr32(peSpline) scaleX;
-    gc_ptr32(peSpline) scaleY;
-    gc_bef32 offsetX;
-    gc_bef32 offsetY;
-    gc_bef32 spinScale;
-    u8 pad28[0xc];
-    gc_ptr32(peSpline) spin;
-    gc_ptr32(peColorSpline) color;
-    gc_ptr32(peColorSpline) color2;
-    gc_ptr32(peSpline) alpha;
-    u8 pad44[8];
-    gc_bef32 yaw;
-    gc_bef32 roll;
-};
-
-struct peParticleNodeData {
-    f32 life0;
-    f32 life;
-    Vec pos;
-    Vec vel;
-    peXformP* xform;
-    u8 pad24[0x4];
-    void* slot28;
-    void* slot2C;
-    u16 index;
-    u16 sortIndex;
-    u8 flag34;
-    u8 spin;
-    u8 active;
-    u8 pad37;
-    f32 sizeX;
-    f32 sizeY;
-    f32 rot;
-    f32 rotOffset;
-    f32 rotSpeed;
-    f32 depth;
-};
-
-struct peEmitterNodeData {
-    u8 pad0[0x20];
-    void* slot20;
-    u8 pad24[0x4];
-    void* slot28;
-    void* slot2C;
-    u8 pad30[0x8];
-    f32 color[4];
-    u8 pad48[0xb4];
-    gc_be32* params;
-};
-
 static inline f32 evalSpline(peSpline* sp, f32 t) {
     peSplineHdr* s = (peSplineHdr*)sp;
     if (s == 0 || (s->flags & 3) == 0) {
         return 1.0f;
     }
     f32 d = s->time - t;
-    if (d < 0.0f) {
-        d = -d;
-    }
+    d = d < 0.0f ? -d : d;
     if (d <= 0.00001f) {
         return s->value;
     }
@@ -520,6 +514,112 @@ static inline u8 FloatToUnsigned8(f32 component) {
     OSf32tou8(&component, &result);
     return result;
 }
+
+struct pdVec {
+    f32 x, y, z;
+    pdVec() {}
+    pdVec(const pdVec& o) : x(o.x), y(o.y), z(o.z) {}
+    pdVec& operator=(const pdVec& o) {
+        x = o.x;
+        y = o.y;
+        z = o.z;
+        return *this;
+    }
+    pdVec(f32 px, f32 py, f32 pz) : x(px), y(py), z(pz) {}
+};
+struct pdQuat {
+    f32 x, y, z, w;
+    pdQuat() {}
+    pdQuat(const pdQuat& o) {
+        x = o.x; y = o.y; z = o.z; w = o.w;
+    }
+    pdQuat& operator=(const pdQuat& o) {
+        x = o.x; y = o.y; z = o.z; w = o.w;
+        return *this;
+    }
+};
+#define PD_VEC(v) (*(pdVec*)&(v))
+static inline const Vec* pdSdk(const pdVec* v) { return reinterpret_cast<const Vec*>(v); }
+static inline Vec* pdSdk(pdVec* v) { return reinterpret_cast<Vec*>(v); }
+static inline const Quaternion* pdSdkQ(const f32* q) { return reinterpret_cast<const Quaternion*>(q); }
+static inline Quaternion* pdSdkQ(f32* q) { return reinterpret_cast<Quaternion*>(q); }
+static inline pdVec& operator+=(pdVec& a, const pdVec& b) {
+    PSVECAdd(pdSdk(&a), pdSdk(&b), pdSdk(&a));
+    return a;
+}
+static inline pdVec& operator-=(pdVec& a, const pdVec& b) {
+    PSVECSubtract(pdSdk(&a), pdSdk(&b), pdSdk(&a));
+    return a;
+}
+static inline pdVec operator+(const pdVec& a, const pdVec& b) {
+    pdVec r;
+    PSVECAdd(pdSdk(&a), pdSdk(&b), pdSdk(&r));
+    return r;
+}
+static inline pdVec operator-(const pdVec& a, const pdVec& b) {
+    pdVec r;
+    PSVECSubtract(pdSdk(&a), pdSdk(&b), pdSdk(&r));
+    return r;
+}
+static inline pdVec operator*(const pdVec& v, f32 k) {
+    pdVec r;
+    PSVECScale(pdSdk(&v), pdSdk(&r), k);
+    return r;
+}
+static inline pdVec& operator*=(pdVec& a, f32 k) {
+    PSVECScale(pdSdk(&a), pdSdk(&a), k);
+    return a;
+}
+static inline pdVec operator-(const pdVec& a) {
+    pdVec r(-a.x, -a.y, -a.z);
+    return r;
+}
+static inline pdVec pdCross(const pdVec& a, const pdVec& b) {
+    pdVec r;
+    PSVECCrossProduct(pdSdk(&a), pdSdk(&b), pdSdk(&r));
+    return r;
+}
+static inline pdQuat pdQuatInverse(const f32* q) {
+    pdQuat r;
+    PSQUATInverse(pdSdkQ(q), pdSdkQ(&r.x));
+    return r;
+}
+static inline pdQuat pdInverse(const f32* q) {
+    return pdQuatInverse(q);
+}
+static inline void pdRotate(pdVec& v, const f32* q) {
+    f32 m[3][4];
+    PSMTXQuat(m, pdSdkQ(q));
+    PSMTXMultVecSR(m, pdSdk(&v), pdSdk(&v));
+}
+static inline pdVec pdRotated(const pdVec& v, const f32* q) {
+    f32 m[3][4];
+    pdVec r;
+    PSMTXQuat(m, pdSdkQ(q));
+    PSMTXMultVecSR(m, pdSdk(&v), pdSdk(&r));
+    return r;
+}
+static inline void pdApplyScale(pdVec& v, const pdVec& k) {
+    v.x *= k.x;
+    v.y *= k.y;
+    v.z *= k.z;
+}
+static inline pdVec pdProduct(const pdVec& a, const pdVec& b) {
+    pdVec r;
+    r.x = a.x * b.x;
+    r.y = a.y * b.y;
+    r.z = a.z * b.z;
+    return r;
+}
+static inline f32 pdMagnitude(f32 v) { return v < 0.0f ? -v : v; }
+struct pdRenderData {
+    pdVec corners[4];
+    u32 color;
+};
+struct pdRenderData2 : pdRenderData {
+    u32 color2;
+};
+static inline f32 pdDot(const pdVec& a, const pdVec& b) { return PSVECDotProduct(pdSdk(&a), pdSdk(&b)); }
 
 struct _EmitParamsP {
     u8 data[0x48];
@@ -1168,142 +1268,129 @@ void peParticleNode::Start(peEmitterNode* emitter, _peParticle* particle, GSgfxD
 extern "C++" {
 extern "C++" {
 void peParticleNode::UpdateRenderData(peEmitterNode* emitter, _peParticle* part, char* out_in, float t) {
-    peParticleNodeData* n = (peParticleNodeData*)this;
-    peEmitterNodeData* e = (peEmitterNodeData*)emitter;
-    peParticleDef* p = (peParticleDef*)part;
-    u32 flags = p->flags;
-    bool hasColor2 = ((flags >> 25) & 1) != 0;
-    Vec right;
-    Vec up;
-    Vec fwd;
-    Vec off;
-    Vec v;
-    Vec pos;
-    Quaternion qy;
-    Quaternion qz;
-    Vec euler;
-    Quaternion inverse;
-    Quaternion verticalInverse;
-    Vec offY;
-    Vec d;
+    u32 flags = part->flags;
+    bool extended = (flags & 0x2000000) != 0;
+    pdVec normal, vertical, horizontal, pivot, corner, worldPosition;
+    pdQuat rotation, orientation;
+    pdVec euler;
+    pdQuat inverse, verticalInverse;
+    pdVec offset, viewOffset;
     f32 angle;
-    char* out = out_in;
-
-    {
-        f32 py = n->pos.y * n->xform->scale.y;
-        f32 pz = n->pos.z * n->xform->scale.z;
-        f32 px = n->pos.x * n->xform->scale.x;
-        pos.x = px;
-        pos.y = py;
-        pos.z = pz;
-    }
-    rotateBy(&pos, &n->xform->rot);
-    PSVECAdd(&pos, &n->xform->pos, &pos);
-
+    worldPosition = pdProduct(PD_VEC(this->pos), PD_VEC(this->xform->scale));
+    pdRotate(worldPosition, &this->xform->rot.x);
+    worldPosition += PD_VEC(this->xform->pos);
     if (flags & 0x200) {
         if (flags & 0x20000) {
-            vecSub(&fwd, &g_CameraPosition, &pos);
-            PSVECNormalize(&fwd, &fwd);
-            vecCross(&right, &fwd, &g_CameraUpDir);
-            PSVECNormalize(&right, &right);
+            horizontal = PD_VEC(g_CameraPosition) - worldPosition;
+            PSVECNormalize(pdSdk(&horizontal), pdSdk(&horizontal));
+            normal = pdCross(horizontal, PD_VEC(g_CameraUpDir));
+            PSVECNormalize(pdSdk(&normal), pdSdk(&normal));
             if (flags & 0x400) {
-                fwd.y = 0.0f;
-                PSVECNormalize(&fwd, &fwd);
-                up.x = 0.0f;
-                up.y = 1.0f;
-                up.z = 0.0f;
+                horizontal.y = 0.0f;
+                PSVECNormalize(pdSdk(&horizontal), pdSdk(&horizontal));
+                vertical.x = 0.0f; vertical.y = 1.0f; vertical.z = 0.0f;
             } else {
-                vecCross(&up, &right, &fwd);
+                vertical = pdCross(normal, horizontal);
             }
         } else {
-            if (flags & 0x400) {
-                up = yAxisVector;
-            } else {
-                up = g_CameraUpDir;
-            }
-            right = g_CameraSideDir;
+            if (flags & 0x400)
+                vertical = PD_VEC(yAxisVector);
+            else
+                vertical = PD_VEC(g_CameraUpDir);
+            normal = PD_VEC(g_CameraSideDir);
         }
-        angle = p->yaw;
+        angle = part->yaw;
     } else {
-        C_QUATRotAxisRad(&qy, &yAxisVector, p->yaw);
-        C_QUATRotAxisRad(&qz, &zAxisVector, p->roll);
-        PSQUATMultiply(&qz, &qy, &qz);
-        mtxMulVec(&right, &qz, &xAxisVector);
-        mtxMulVec(&up, &qz, &yAxisVector);
-        if (*e->params & 0x400) {
-            f32 vx = n->vel.x, vz = n->vel.z, vy = n->vel.y;
+        C_QUATRotAxisRad(pdSdkQ(&rotation.x), pdSdk(&PD_VEC(yAxisVector)), part->yaw);
+        C_QUATRotAxisRad(pdSdkQ(&orientation.x), pdSdk(&PD_VEC(zAxisVector)), part->roll);
+        PSQUATMultiply(pdSdkQ(&orientation.x), pdSdkQ(&rotation.x), pdSdkQ(&orientation.x));
+        normal = pdRotated(PD_VEC(xAxisVector), &orientation.x);
+        vertical = pdRotated(PD_VEC(yAxisVector), &orientation.x);
+        if (*emitter->params & 0x400) {
+            pdVec localVelocity = PD_VEC(this->vel);
+            f32 vx = localVelocity.x, vz = localVelocity.z, vy = localVelocity.y;
             euler.x = atan2(-vy, sqrtf(vx * vx + vz * vz));
             euler.y = atan2(vx, vz);
             euler.z = 0.0f;
-            EulerToQuat(&euler, &qy);
-            rotateBy(&right, &qy);
-            rotateBy(&up, &qy);
+            EulerToQuat(pdSdk(&euler), pdSdkQ(&rotation.x));
+            pdRotate(normal, &rotation.x);
+            pdRotate(vertical, &rotation.x);
         }
-        rotateBy(&right, &n->xform->rot);
-        rotateBy(&up, &n->xform->rot);
+        pdRotate(normal, &this->xform->rot.x);
+        pdRotate(vertical, &this->xform->rot.x);
         angle = 0.0f;
     }
-    vecCross(&fwd, &up, &right);
-    if (n->spin & 1) {
-        angle -= n->rot + n->rotOffset;
-    } else {
-        angle += n->rot + n->rotOffset;
+    horizontal = pdCross(vertical, normal);
+    if (this->spin & 1)
+        angle -= this->rot + this->rotOffset;
+    else
+        angle += this->rot + this->rotOffset;
+    u32 beforeScale = flags & 0x10;
+    if (beforeScale && pdMagnitude(angle) > 0.00001f) {
+        C_QUATRotAxisRad(pdSdkQ(&rotation.x), pdSdk(&horizontal), angle);
+        pdRotate(vertical, &rotation.x);
+        pdRotate(normal, &rotation.x);
     }
-    u32 spinFirst = flags & 0x10;
-    if (spinFirst && (angle < 0.0f ? -angle : angle) > 0.00001f) {
-        C_QUATRotAxisRad(&qy, &fwd, angle);
-        rotateBy(&up, &qy);
-        rotateBy(&right, &qy);
+    inverse = pdInverse(&this->xform->rot.x);
+    corner = pdRotated(normal, &inverse.x);
+    pdApplyScale(corner, PD_VEC(this->xform->scale));
+    pdRotate(corner, &this->xform->rot.x);
+    normal *= PSVECDotProduct(pdSdk(&normal), pdSdk(&corner));
+    verticalInverse = pdInverse(&this->xform->rot.x);
+    corner = pdRotated(vertical, &verticalInverse.x);
+    pdApplyScale(corner, PD_VEC(this->xform->scale));
+    pdRotate(corner, &this->xform->rot.x);
+    vertical *= PSVECDotProduct(pdSdk(&vertical), pdSdk(&corner));
+    normal *= this->sizeX * evalSpline(part->scaleX, t);
+    vertical *= this->sizeY * evalSpline(part->scaleY, t);
+    if (!beforeScale && pdMagnitude(angle) > 0.00001f) {
+        C_QUATRotAxisRad(pdSdkQ(&rotation.x), pdSdk(&horizontal), angle);
+        pdRotate(vertical, &rotation.x);
+        pdRotate(normal, &rotation.x);
     }
-    projectToNode(&right, &v, n, &inverse);
-    projectToNode(&up, &v, n, &verticalInverse);
-    PSVECScale(&right, &right, n->sizeX * evalSpline(p->scaleX, t));
-    PSVECScale(&up, &up, n->sizeY * evalSpline(p->scaleY, t));
-    if (!spinFirst && (angle < 0.0f ? -angle : angle) > 0.00001f) {
-        C_QUATRotAxisRad(&qy, &fwd, angle);
-        rotateBy(&up, &qy);
-        rotateBy(&right, &qy);
+    bool offsetPivot = (flags & 0x40000) != 0;
+    if (offsetPivot) {
+        pivot = normal * (f32)part->offsetX;
+        offset = vertical * (f32)part->offsetY;
+        pivot += offset;
     }
-    bool hasOff = (flags >> 18) & 1;
-    if (hasOff) {
-        vecScale(&off, &right, p->offsetX);
-        vecScale(&offY, &up, p->offsetY);
-        PSVECAdd(&off, &offY, &off);
-    }
-    if (hasColor2) {
-        out += n->index * 0x38;
-    } else {
-        out += n->index * 0x34;
-    }
-    {
-        vecSub(&d, &pos, &g_CameraPosition);
-        n->depth = PSVECDotProduct(&g_CameraLookDir, &d);
-    }
-    {
-        v.z = -right.z;
-        v.x = -right.x;
-        v.y = -right.y;
-        PSVECSubtract(&v, &up, &v);
-        emitCorner(out, &v, &off, hasOff, &pos);
-        vecSub(&v, &right, &up);
-        emitCorner(out + 0xc, &v, &off, hasOff, &pos);
-        vecAdd(&v, &right, &up);
-        emitCorner(out + 0x18, &v, &off, hasOff, &pos);
-        vecSub(&v, &up, &right);
-        emitCorner(out + 0x24, &v, &off, hasOff, &pos);
-    }
-    {
-        GSColor c;
-        peColorSplineGetValue((u8*)&c, p->color, t);
-        c.r = FloatToUnsigned8(e->color[0] * Unsigned8ToFloat(c.r));
-        c.g = FloatToUnsigned8(e->color[1] * Unsigned8ToFloat(c.g));
-        c.b = FloatToUnsigned8(e->color[2] * Unsigned8ToFloat(c.b));
-        c.a = FloatToUnsigned8((255.0f * e->color[3]) * evalSpline(p->alpha, t));
-        *(u32*)(out + 0x30) = *(u32*)&c;
-        if (hasColor2) {
-            peColorSplineGetValue((u8*)&c, p->color2, t);
-            *(u32*)(out + 0x34) = *(u32*)&c;
-        }
+    pdRenderData* data;
+    if (extended)
+        data = &((pdRenderData2*)out_in)[this->index];
+    else
+        data = &((pdRenderData*)out_in)[this->index];
+    this->depth = pdDot(PD_VEC(g_CameraLookDir), worldPosition - PD_VEC(g_CameraPosition));
+    corner = -normal;
+    corner -= vertical;
+    if (offsetPivot) corner += pivot;
+    corner += worldPosition;
+    data->corners[0] = corner;
+    if (g_currentBound) GSboundAddPoint(g_currentBound, corner.x, corner.y, corner.z);
+    corner = normal - vertical;
+    if (offsetPivot) corner += pivot;
+    corner += worldPosition;
+    data->corners[1] = corner;
+    if (g_currentBound) GSboundAddPoint(g_currentBound, corner.x, corner.y, corner.z);
+    corner = normal + vertical;
+    if (offsetPivot) corner += pivot;
+    corner += worldPosition;
+    data->corners[2] = corner;
+    if (g_currentBound) GSboundAddPoint(g_currentBound, corner.x, corner.y, corner.z);
+    corner = vertical - normal;
+    if (offsetPivot) corner += pivot;
+    corner += worldPosition;
+    data->corners[3] = corner;
+    if (g_currentBound) GSboundAddPoint(g_currentBound, corner.x, corner.y, corner.z);
+    GSColor color;
+    peColorSplineGetValue((u8*)&color, part->color, t);
+    color.r = FloatToUnsigned8(emitter->color[0] * Unsigned8ToFloat(color.r));
+    color.g = FloatToUnsigned8(emitter->color[1] * Unsigned8ToFloat(color.g));
+    color.b = FloatToUnsigned8(emitter->color[2] * Unsigned8ToFloat(color.b));
+    color.a = FloatToUnsigned8((255.0f * emitter->color[3]) * evalSpline(part->alpha, t));
+    data->color = *(u32*)&color;
+    if (extended) {
+        peColorSplineGetValue((u8*)&color, part->color2, t);
+        ((pdRenderData2*)data)->color2 = *(u32*)&color;
     }
 }
 }

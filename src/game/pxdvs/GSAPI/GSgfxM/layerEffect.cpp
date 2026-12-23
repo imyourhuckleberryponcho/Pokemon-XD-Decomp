@@ -69,6 +69,10 @@ enum GSgfxLayerID { GSgfxLayerID_draft_dummy };
 enum GSgfxLayerType { GSgfxLayerType_draft_dummy };
 #include <game/gsgfxlayer.h>
 #include <game/gsgfxlayerinl.h>
+struct GSgfxLayerEffectMstackView {
+    u8* base;
+    u8* top;
+};
 #ifndef __MWERKS__
 #include <stdint.h>
 struct GSgfxLayerEffectTexView {
@@ -81,10 +85,6 @@ struct GSgfxLayerEffectTexView {
     void* memHandle;
     void* mipData[8];
 };
-struct GSgfxLayerEffectMstackView {
-    u8* base;
-    u8* top;
-};
 #define TEX_F(t, T, off, member) (*(T)&((GSgfxLayerEffectTexView*)(t))->member)
 #define TEX_MIP0(t) ((s32)(uintptr_t)((GSgfxLayerEffectTexView*)(t))->mipData[0])
 #define MSTACK_TOP(m) (((GSgfxLayerEffectMstackView*)(m))->top)
@@ -93,7 +93,7 @@ struct GSgfxLayerEffectMstackView {
 #else
 #define TEX_F(t, T, off, member) M2C_FIELD(t, T, off)
 #define TEX_MIP0(t) M2C_FIELD(t, s32 *, 0x28)
-#define MSTACK_TOP(m) M2C_FIELD(m, u8 **, 4)
+#define MSTACK_TOP(m) (((GSgfxLayerEffectMstackView*)(m))->top)
 #define LAYER_TEXCOPY(l) ((u32) LAYER_F(l, u32 *, 0x19A4, texCopy))
 #define LAYER_TEXCOPY_VAL(t) ((u32)(t))
 #endif
@@ -106,18 +106,10 @@ struct GSgfxLayer : public GSgfxLayerInline {
     void PrepareFBCopy();
     void PrepareDistortion();
     void EffectTextureCopy(GStexture*, bool, unsigned char*, bool, bool, bool);
-#ifdef __MWERKS__
-    s32 beginSurface(unsigned short);
-#else
     void beginSurface(unsigned short p0);
-#endif
     void tgenFunc(unsigned char id, GSgfxTgenFunc func, GSgfxTgenSrc src, GSmtx* mtx, bool normalize, GSmtx* postMtx);
     void EffectDistortion();
-#ifdef __MWERKS__
-    s32 endSurface();
-#else
     void endSurface();
-#endif
     void setRenderStateAndSelect(GSgfxVF*);
     void textureCopy(GSgfxLayerPass, GStexture*, bool, unsigned char*, bool, bool, bool);
 #ifndef __MWERKS__
@@ -139,9 +131,9 @@ struct GStexture {
 
 extern "C" {
 GSgfxVF* GSgfxVFGetPredef(s32 id);
-s32 GSgfxVideoGetClearColor(s32*);
+void GSgfxVideoGetClearColor(s32*);
 void GSgfxVideoGetEFBSize(u16* w, u16* h);
-s32 GSgfxVideoSetClearColor(s32*);
+void GSgfxVideoSetClearColor(s32*);
 s32 GSgfx_GCWriteCopyFilter(u8, void*, s32, s32*);
 s32 GSgfx_GCWriteCopyTex(s16*, s32);
 void GSmtx44Ortho(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f);
@@ -157,11 +149,7 @@ static const s32 jtbl_1978 = 0;
 }
 extern "C++" {
 struct GSgfxVideoState* GSgfxVideoGetRenderMode();
-#ifdef __MWERKS__
-s32 GSgfxVideoResetViewport(bool);
-#else
 void GSgfxVideoResetViewport(bool b);
-#endif
 }
 static s32 _layerTexCopyDefaultFilter = 0x08080A0C;
 #ifdef __MWERKS__
@@ -228,9 +216,9 @@ static inline void layerSetColorMask(GSgfxLayer* layer, bool r, bool g, bool b) 
 }
 
 static inline void layerLoadIdentity(GSgfxLayer* layer) {
-    u8* mtx = LAYER_F(layer, u8 **, 0x19A0, matrixStack);
-    memcpy(MSTACK_TOP(mtx) + 4, &mtxIdent, 0x30U);
-    *(u32*)MSTACK_TOP(mtx) |= 1;
+    GSgfxLayerEffectMstackView* stack = (GSgfxLayerEffectMstackView*)layer->matrixStack;
+    memcpy(stack->top + 4, &mtxIdent, 0x30U);
+    *(u32*)stack->top |= 1;
 }
 
 static inline void layerSetTexture(GSgfxLayer* layer, s32 slot, GStexture* tex) {
@@ -462,14 +450,23 @@ void GSgfxLayer::EffectDistortion() {
     indTexOrder(0, 0, 1);
     indTexCoordScale(0, 0, 0);
     ((GSgfxLayer*)(this))->tunitIndTexMtx((GSgfxIndTexMtxID)(1), (float(*)[3])&LAYER_F(this, f32 *, 0x19BC, distParams[0]), LAYER_F(this, s8 *, 0x19B8, distFlag));
-    tunitIndWarp(0, 0, 0, 0, 1);
+    GSgfxLayerInd& operation = hw.ind[0];
+    operation.type = 2;
+    operation.v.warp.indId = 0;
+    operation.v.warp.signMod = 0;
+    operation.v.warp.wrap = 0;
+    operation.v.warp.mtx = 1;
+    dirty[0].ind |= 1;
+    dirty[0].groups |= 0x8;
+    dirty[1].ind |= 1;
+    dirty[1].groups |= 0x8;
     tunitMapping(0, 0, 0, 0xFF);
     tunitColorOp(0, 0, 0, 0, false, 0);
     tunitAlphaOp(0, 0, 0, 0, false, 0);
     tunitColorArg(0, 0xF, 0xF, 0xF, 8);
     tunitAlphaArg(0, 7, 7, 7, 7);
-    layerSetTexture(this, 0, fbTexPtr__10GSgfxLayer);
-    layerSetTexture(this, 1, distTexPtr__10GSgfxLayer);
+    texSelect(0, fbTexPtr__10GSgfxLayer);
+    texSelect(1, distTexPtr__10GSgfxLayer);
     LAYER_F(this, GSgfxVF **, 0x199C, curVF) = GSgfxVFGetPredef(8);
     GSmtx44Ortho(m, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
     orthographicProjection(m);
@@ -494,16 +491,12 @@ void GSgfxLayer::EffectDistortion() {
     GXWGFifo.u8 = 1;
     GXWGFifo.u8 = 1;
     ((GSgfxLayer*)(this))->endSurface();
-    LAYER_F(this, s8 *, 0x14B0, hw.nIndStages) = 0;
-    LAYER_F(this, s32 *, 0x16EC, dirty[0].indStage) = (s32) (LAYER_F(this, s32 *, 0x16EC, dirty[0].indStage) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x80);
-    LAYER_F(this, s32 *, 0x17A4, dirty[1].indStage) = (s32) (LAYER_F(this, s32 *, 0x17A4, dirty[1].indStage) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x80);
-    LAYER_F(this, s32 *, 0x1420, hw.ind[0].type) = 0;
-    LAYER_F(this, s32 *, 0x16E8, dirty[0].ind) = (s32) (LAYER_F(this, s32 *, 0x16E8, dirty[0].ind) | 1);
-    LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 8);
-    LAYER_F(this, s32 *, 0x17A0, dirty[1].ind) = (s32) (LAYER_F(this, s32 *, 0x17A0, dirty[1].ind) | 1);
-    LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 8);
+    tunitIndStageCount(0);
+    operation.type = 0;
+    dirty[0].ind |= 1;
+    dirty[0].groups |= 0x8;
+    dirty[1].ind |= 1;
+    dirty[1].groups |= 0x8;
     ((GSgfxLayer*)(this))->FlushState();
     sp8 = LAYER_F(this, s32 *, 0x19B4, pad19b4);
     GSgfxVideoSetClearColor(&sp8);

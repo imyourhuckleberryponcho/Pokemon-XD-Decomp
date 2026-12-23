@@ -208,10 +208,37 @@ struct ParticleDebugStats {
     u32 v[9];
 };
 ParticleDebugStats g_particle_debug_stats;
+struct ParticleVec {
+    f32 x;
+    f32 y;
+    f32 z;
+    ParticleVec() {}
+    ParticleVec(const ParticleVec& o) : x(o.x), y(o.y), z(o.z) {}
+    ParticleVec& operator=(const ParticleVec& o) {
+        x = o.x;
+        y = o.y;
+        z = o.z;
+        return *this;
+    }
+    void set(f32 px, f32 py, f32 pz) {
+        x = px;
+        y = py;
+        z = pz;
+    }
+};
+#ifdef __MWERKS__
+ParticleVec g_CameraPosition;
+ParticleVec g_CameraLookDir;
+ParticleVec g_CameraUpDir;
+ParticleVec g_CameraSideDir;
+#define PE_CAMVEC(v) (v)
+#else
 Vec g_CameraPosition;
 Vec g_CameraLookDir;
 Vec g_CameraUpDir;
 Vec g_CameraSideDir;
+#define PE_CAMVEC(v) (*(ParticleVec*)&(v))
+#endif
 GSgfxVF g_vertex_format;
 GSgfxVF g_ext_vertex_format;
 static s8 g_afterZWriteState;
@@ -221,7 +248,11 @@ extern "C" {
 
 extern "C" {
 s32 particleEnginePrepareRender(u32 p0);
+#ifdef __MWERKS__
+s32 particleEnginePrepareUpdate(GScamera* cam);
+#else
 s32 particleEnginePrepareUpdate(u32 p0);
+#endif
 void particleEngineSetupTevStages(u8 p0, u8 p1, u8 p2);
 void particleEngineSetupTexture(u8 p0, GStexture* p1, s32 p2, s32 p3, s32 p4, s32 p5);
 }
@@ -911,13 +942,26 @@ extern "C" {
 struct ParticleMtx {
     Mtx m;
 };
+static inline ParticleMtx transposeMatrix(const ParticleMtx* mtx) {
+    ParticleMtx result;
+    PSMTXTranspose((f32(*)[4])mtx->m, result.m);
+    return result;
+}
+static inline f32 (*mtxSdk(ParticleMtx& mtx))[4] {
+    return reinterpret_cast<f32 (*)[4]>(mtx.m);
+}
+static inline ParticleVec vecCross(const ParticleVec& a, const ParticleVec& b) {
+    ParticleVec r;
+    PSVECCrossProduct((const Vec*)&a, (const Vec*)&b, (Vec*)&r);
+    return r;
+}
 
+#ifdef __MWERKS__
+s32 particleEnginePrepareUpdate(GScamera* cam) {
+#else
 s32 particleEnginePrepareUpdate(u32 p0) {
     GScamera* cam = PC_PTR(GScamera*, p0);
-    Mtx m;
-    ParticleMtx v;
-    ParticleMtx t;
-    Vec side;
+#endif
     if (GScameraIsValid(cam) == 0) {
         cam = GScameraGetActiveCamera();
         if (cam == NULL) {
@@ -933,22 +977,22 @@ s32 particleEnginePrepareUpdate(u32 p0) {
     GScameraLoadCameraMatrix(cam, (GSgfxLayerID)-1);
     GSgfxProjectSetupCameraParameters(cam);
     GScameraGetPosition(cam, (f32*)&g_CameraPosition);
-    PSMTXTranspose(*(Mtx*)g_CameraMatrix, t.m);
-    v = t;
-    PSMTXCopy(v.m, m);
-    g_CameraSideDir.x = m[0][0];
-    g_CameraSideDir.y = m[1][0];
-    g_CameraSideDir.z = m[2][0];
-    g_CameraUpDir.x = m[0][1];
-    g_CameraUpDir.y = m[1][1];
-    g_CameraUpDir.z = m[2][1];
-    PSVECNormalize(&g_CameraUpDir, &g_CameraUpDir);
-    PSVECNormalize(&g_CameraSideDir, &g_CameraSideDir);
-    g_CameraSideDir.x = -g_CameraSideDir.x;
-    g_CameraSideDir.y = -g_CameraSideDir.y;
-    g_CameraSideDir.z = -g_CameraSideDir.z;
-    PSVECCrossProduct(&g_CameraSideDir, &g_CameraUpDir, &side);
-    g_CameraLookDir = side;
+    ParticleMtx axes;
+    ParticleMtx transposed = transposeMatrix((ParticleMtx*)g_CameraMatrix);
+    PSMTXCopy(transposed.m, axes.m);
+    f32 (*m)[4] = mtxSdk(axes);
+    f32 s1 = m[1][0];
+    f32 s2 = m[2][0];
+    f32 u1 = m[1][1];
+    f32 u2 = m[2][1];
+    PE_CAMVEC(g_CameraSideDir).set(m[0][0], s1, s2);
+    PE_CAMVEC(g_CameraUpDir).set(m[0][1], u1, u2);
+    PSVECNormalize((Vec*)&g_CameraUpDir, (Vec*)&g_CameraUpDir);
+    PSVECNormalize((Vec*)&g_CameraSideDir, (Vec*)&g_CameraSideDir);
+    PE_CAMVEC(g_CameraSideDir).x = -PE_CAMVEC(g_CameraSideDir).x;
+    PE_CAMVEC(g_CameraSideDir).y = -PE_CAMVEC(g_CameraSideDir).y;
+    PE_CAMVEC(g_CameraSideDir).z = -PE_CAMVEC(g_CameraSideDir).z;
+    PE_CAMVEC(g_CameraLookDir) = vecCross(PE_CAMVEC(g_CameraSideDir), PE_CAMVEC(g_CameraUpDir));
     return 1;
 }
 }

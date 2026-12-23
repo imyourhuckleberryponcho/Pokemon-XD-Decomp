@@ -15,8 +15,10 @@ struct GSlayerCam {
 enum GSgfxLayerID {};
 enum GSgfxLayerType {};
 #include <game/gsgfxlayer.h>
+#include <dolphin/mtx.h>
+#include <game/gsgfxlayerinl.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
 };
 
@@ -28,10 +30,14 @@ struct SpriteWork {
 };
 
 extern "C" {
+#ifdef __MWERKS__
+GSgfxLayer* GSgfxLayerFindByID(int id);
+#else
 GSgfxLayer* GSgfxLayerFindByID(GCsptr id);
+#endif
 void GSgfxVideoGetEFBSize(u16* w, u16* h);
 void GSmtx44Perspective(Mtx44 m, f32 fovY, f32 aspect, f32 n, f32 f);
-s32 floorGetMenuLayerID(void);
+int floorGetMenuLayerID(void);
 void* memcpy(void* dst, const void* src, u32 n);
 double tan(double x);
 extern GSgfxLayer* _TargetLayer;
@@ -45,6 +51,28 @@ static SpriteWork _spriteWork[3] = {
 };
 
 #pragma peephole off
+
+static inline void spriteCamIdentity(GSlayerCam* cam) {
+    memcpy(cam->data + 1, mtxIdent, sizeof(Mtx));
+    cam->data[0] |= 1;
+}
+
+static inline void spriteCamMult(GSlayerCam* cam, Mtx m) {
+    PSMTXConcat((MtxPtr)(cam->data + 1), m, (MtxPtr)(cam->data + 1));
+    cam->data[0] |= 1;
+}
+
+static inline void spriteVecSet(Vec* v, f32 x, f32 y, f32 z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+static inline s16 spriteWorkIndex(s32 layer) {
+    if (layer == floorGetMenuLayerID()) return 0;
+    if (layer == 7) return 1;
+    return 2;
+}
 
 extern "C" {
 
@@ -65,15 +93,7 @@ void spriteClearScissor(s32 layer) {
 #pragma push
 #pragma opt_lifetimes off
 void spriteSetScissor(s32 layer, s32 x, s32 y, s32 w, s32 h) {
-    s16 idx;
-    if (layer == floorGetMenuLayerID()) {
-        idx = 0;
-    } else if (layer == 7) {
-        idx = 1;
-    } else {
-        idx = 2;
-    }
-    SpriteWork* work = &_spriteWork[idx];
+    SpriteWork* work = &_spriteWork[spriteWorkIndex(layer)];
     GSgfxLayer* l = GSgfxLayerFindByID(layer);
     _TargetLayer = l;
     if (l != 0) {
@@ -125,34 +145,15 @@ void spriteClearEnv(s32 layer) {
     GSgfxLayer* l = GSgfxLayerFindByID(layer);
     _TargetLayer = l;
     if (l != 0) {
-        if ((*(s32*)&l->curPass) != 1) {
-            (*(s32*)&l->curPass) = 1;
-            l->curFifo = &l->passes[l->curPass];
-        }
-        (*(s32*)&l->hw.blend[0]) = 1;
-        (*(s32*)&l->hw.blend[1]) = 4;
-        (*(s32*)&l->hw.blend[2]) = 5;
-        (*(s32*)&l->hw.blend[3]) = 5;
-        (*(u32*)&l->dirty[0].pe) |= 1;
-        (*(u32*)&l->dirty[0].groups) |= 0x40;
-        (*(u32*)&l->dirty[1].pe) |= 1;
-        (*(u32*)&l->dirty[1].groups) |= 0x40;
+        l->blendMode(1, 4, 5, true);
     }
 }
 
 void spriteSetEnv(s32 layer) {
-    s16 idx;
-    if (layer == floorGetMenuLayerID()) {
-        idx = 0;
-    } else if (layer == 7) {
-        idx = 1;
-    } else {
-        idx = 2;
-    }
-    SpriteWork* work = &_spriteWork[idx];
-    GSgfxLayer* l = GSgfxLayerFindByID(layer);
-    _TargetLayer = l;
-    if (l != 0) {
+    SpriteWork* work = &_spriteWork[spriteWorkIndex(layer)];
+    GSgfxLayer* l;
+    _TargetLayer = GSgfxLayerFindByID(layer);
+    if (_TargetLayer != 0) {
         Mtx view;
         Mtx44 proj;
         Vec eye;
@@ -169,15 +170,9 @@ void spriteSetEnv(s32 layer) {
         f32 fov = 0.2617994f;
         f32 t = tan(fov);
         f32 dist = cy / t;
-        eye.y = cy - work->offY;
-        eye.x = cx - work->offX;
-        eye.z = dist;
-        at.x = cx - work->offX;
-        at.y = cy - work->offY;
-        at.z = 0.0f;
-        up.x = 0.0f;
-        up.y = -1.0f;
-        up.z = 0.0f;
+        spriteVecSet(&eye, cx - work->offX, cy - work->offY, dist);
+        spriteVecSet(&at, cx - work->offX, cy - work->offY, 0.0f);
+        spriteVecSet(&up, 0.0f, -1.0f, 0.0f);
         C_MTXLookAt(view, &eye, &up, &at);
         l = _TargetLayer;
         GSmtx44Perspective(proj, 30.0f, -(width / height), 0.1f, 30000.0f);
@@ -206,62 +201,18 @@ void spriteSetEnv(s32 layer) {
         (*(u32*)&l->dirty[1].geom) |= 0x20;
         (*(u32*)&l->dirty[1].groups) |= 1;
 
-        GSlayerCam* cam = (*(GSlayerCam**)&_TargetLayer->matrixStack);
-        memcpy(cam->data + 1, mtxIdent, sizeof(Mtx));
-        cam->data[0] |= 1;
-        cam = (*(GSlayerCam**)&_TargetLayer->matrixStack);
-        PSMTXConcat((MtxPtr)(cam->data + 1), view, (MtxPtr)(cam->data + 1));
-        cam->data[0] |= 1;
+        spriteCamIdentity(*(GSlayerCam**)&_TargetLayer->matrixStack);
+        spriteCamMult(*(GSlayerCam**)&_TargetLayer->matrixStack, view);
 
-        l = _TargetLayer;
-        if ((*(s32*)&l->curPass) != 1) {
-            (*(s32*)&l->curPass) = 1;
-            l->curFifo = &l->passes[l->curPass];
-        }
-        (*(s32*)&l->hw.blend[0]) = 1;
-        (*(s32*)&l->hw.blend[1]) = 4;
-        (*(s32*)&l->hw.blend[2]) = 5;
-        (*(s32*)&l->hw.blend[3]) = 5;
-        (*(u32*)&l->dirty[0].pe) |= 1;
-        (*(u32*)&l->dirty[0].groups) |= 0x40;
-        (*(u32*)&l->dirty[1].pe) |= 1;
-        (*(u32*)&l->dirty[1].groups) |= 0x40;
+        _TargetLayer->blendMode(1, 4, 5, true);
 
-        l = _TargetLayer;
-        (*(u8*)&l->hw.colorUpdate) = 1;
-        (*(u8*)&l->hw.alphaUpdate) = 0;
-        (*(u8*)&l->hw.zUpdate) = 1;
-        (*(u32*)&l->dirty[0].pe) |= 4;
-        (*(u32*)&l->dirty[0].groups) |= 0x40;
-        (*(u32*)&l->dirty[1].pe) |= 4;
-        (*(u32*)&l->dirty[1].groups) |= 0x40;
+        _TargetLayer->pixelMode(true, false, true);
 
-        l = _TargetLayer;
-        (*(s32*)&l->hw.alphaComp0) = 7;
-        (*(u8*)&l->hw.alphaRef0) = 0;
-        (*(s32*)&l->hw.alphaCmpOp) = 0;
-        (*(s32*)&l->hw.alphaComp1) = 7;
-        (*(u8*)&l->hw.alphaRef1) = 0;
-        (*(u8*)&l->hw.zCompLoc) = 1;
-        (*(u32*)&l->dirty[0].pe) |= 0x10;
-        (*(u32*)&l->dirty[0].groups) |= 0x40;
-        (*(u32*)&l->dirty[1].pe) |= 0x10;
-        (*(u32*)&l->dirty[1].groups) |= 0x40;
+        _TargetLayer->alphaCompare(false, 7, 0, 0, 7, 0);
 
-        l = _TargetLayer;
-        (*(u8*)&l->hw.zEnable) = 0;
-        (*(s32*)&l->hw.zFunc) = 3;
-        (*(u32*)&l->dirty[0].pe) |= 8;
-        (*(u32*)&l->dirty[0].groups) |= 0x40;
-        (*(u32*)&l->dirty[1].pe) |= 8;
-        (*(u32*)&l->dirty[1].groups) |= 0x40;
+        _TargetLayer->zCompare(false, 3);
 
-        l = _TargetLayer;
-        (*(s32*)&l->hw.cullMode) = 0;
-        (*(u32*)&l->dirty[0].raster) |= 2;
-        (*(u32*)&l->dirty[0].groups) |= 2;
-        (*(u32*)&l->dirty[1].raster) |= 2;
-        (*(u32*)&l->dirty[1].groups) |= 2;
+        _TargetLayer->cullMode(0);
     }
 }
 

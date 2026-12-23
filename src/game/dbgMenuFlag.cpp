@@ -209,44 +209,41 @@ static u16 _dbgMenuFlagGetID(s32 index) {
 }
 
 void dbgMenuFlagCursor(FlagWindow* window) {
-    s32 repeat = flagKeyRepeat();
+    const u16 repeat = windowGetKeyInfo()->repeat;
     s8 total = _dbgMenuFlagGetMenuNum(window, 0);
     s8 disp = menuDataBiosGetDispMax(window->menu);
-    FlagCursorU u;
+    FlagCursor cur;
     if (total < disp) {
         disp = total;
     }
-    u.raw = *(u32*)&window->cursor;
-    if ((u16)repeat & 1) {
-        u.c.pos--;
-    } else if ((u16)repeat & 2) {
-        u.c.pos++;
+    *(u32*)&cur = *(u32*)&window->cursor;
+    if (repeat & 1) {
+        cur.pos--;
+    } else if (repeat & 2) {
+        cur.pos++;
     }
-    if ((u16)repeat & 4) {
-        u.c.pos = u.c.pos - (disp - 1);
-    } else if ((u16)repeat & 8) {
-        s32 sum = disp;
-        sum += u.c.pos;
-        u.c.pos = sum - 1;
+    if (repeat & 4) {
+        cur.pos -= disp - 1;
+    } else if (repeat & 8) {
+        cur.pos += disp - 1;
     }
-    if (u.c.pos < 0) {
-        u.c.top += u.c.pos;
-        u.c.pos = 0;
-        s32 rf_t = u.c.top;
-        if (rf_t < 0) {
-            u.c.pos = (s8)(disp - 1);
-            u.c.top = (s8)(total - disp);
+    if (cur.pos < 0) {
+        cur.top += cur.pos;
+        cur.pos = 0;
+        if (cur.top < 0) {
+            cur.pos = (s8)(disp - 1);
+            cur.top = (s8)(total - disp);
         }
-    } else if (u.c.pos >= disp) {
-        u.c.top += u.c.pos - (disp - 1);
-        u.c.pos = (s8)(disp - 1);
-        if (u.c.top + u.c.pos >= total) {
-            u.c.top = 0;
-            u.c.pos = 0;
+    } else if (cur.pos >= disp) {
+        cur.top += cur.pos - (disp - 1);
+        cur.pos = (s8)(disp - 1);
+        if (cur.top + cur.pos >= total) {
+            cur.top = 0;
+            cur.pos = 0;
         }
     }
-    *(u32*)&window->cursor = u.raw;
-    window->selection = u.c.top + u.c.pos + 1;
+    *(u32*)&window->cursor = *(u32*)&cur;
+    window->selection = cur.top + cur.pos + 1;
 }
 
 void dbgMenuFlagSetEtc(s32 index);

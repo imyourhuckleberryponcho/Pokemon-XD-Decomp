@@ -62,7 +62,12 @@ struct POCKET_COLOGNE_ARG {
     s32 count;
 };
 struct tagSPRITE_WORK {
+#ifdef __MWERKS__
+    u8 pad0[6];
+    s16 id;
+#else
     u8 _draft[1];
+#endif
 };
 struct tagWINDOW_WORK {
     u8 _draft[1];
@@ -123,10 +128,11 @@ static u8 init_S1991;
 
 extern "C" {
 struct ColognList {
+    s32 param;
     struct {
         u16 item;
         u16 pad;
-    } entry[5];
+    } entry[4];
     s32 count;
 };
 }
@@ -172,7 +178,6 @@ static void makePocketCologneArg(POCKET_COLOGNE_ARG* arg, u32 param) {
 
 extern "C" {
 s32 menuPocketColognCtrl(void *p0) {
-    f32 temp_f1;
     u8 temp_r0;
 
     temp_r0 = M2C_NAMED(((WinWorkLayout*)(p0)), u8 *, 0x1, state);
@@ -186,9 +191,8 @@ s32 menuPocketColognCtrl(void *p0) {
         }
         break;
     case 2:
-        temp_f1 = ActMenuCursorBlinkTime + 0.033333335f;
-        ActMenuCursorBlinkTime = temp_f1;
-        if (temp_f1 > 1.0f) {
+        ActMenuCursorBlinkTime += 1.0f / 30.0f;
+        if (ActMenuCursorBlinkTime > 1.0f) {
             ActMenuCursorBlinkTime = 0.0f;
         }
         menuSubCursorAnimeMain();
@@ -238,53 +242,58 @@ s32 menuPocketColognCursor(void *p0) {
 }
 }
 
+extern "C++" {
+inline s16 getMessageWidth(s32 message) {
+    return GSmsgGetRect(message) >> 16;
+}
+}
+
+#ifdef __MWERKS__
+#define SPRITE_ITEM_ID(sp) ((sp)->id)
+#else
+#define SPRITE_ITEM_ID(sp) (((SpriteWorkLayout*)(sp))->id)
+#endif
+
 extern "C" {
 s32 menuPocketColognDrawItemText(tagWINDOW_WORK* win, tagSPRITE_WORK* sp) {
-    u16* item;
-    s16 id = M2C_NAMED(((SpriteWorkLayout*)(sp)), s16 *, 6, id);
-    ColognList* list = (ColognList*)M2C_NAMED(((WinWorkLayout*)(win)), u8 **, 0x68, params[0]);
-    s32 ids[4] = {0x130, 0x12F, 0x12E, 0x12D};
-    s32 i;
-    u32 name;
-    s16 width;
-    s16 base;
-
-    if (id == 0x127) {
-        s16 width;
-        u32 name;
-        s16 base;
-        name = getItemName(0x200);
-        base = *(s16*)((u8*)menuItemBiosGetPtr(*(s32*)((u8*)win + 4), 0x127) + 0xA);
-        width = GSmsgGetRect(name) >> 16;
-        GSmsgPrint2(winSpriteGetLayerID(win, sp), (base - width) / 2, 0, -1, name);
+    s32 rowItems[4] = {0x130, 0x12F, 0x12E, 0x12D};
+    void* arg = M2C_NAMED(((WinWorkLayout*)(win)), u8 **, 0x68, params[0]);
+    s32 row;
+    s32 message;
+    if (SPRITE_ITEM_ID(sp) == 0x127) {
+        message = getItemName(0x200);
+        s32 width = *(s16*)((u8*)menuItemBiosGetPtr(*(s32*)((u8*)win + 4), 0x127) + 0xA);
+        s16 x = GSmsgGetRect(message) >> 16;
+        GSmsgPrint2(winSpriteGetLayerID(win, sp), (width - x) / 2, 0, -1, message);
         return 0;
     }
-    for (i = 0; i < 4; i++) {
-        if (id == ids[i]) {
+
+    for (row = 0; row < 4; row++) {
+        if (SPRITE_ITEM_ID(sp) == rowItems[row]) {
             break;
         }
     }
-    if (i < 0 || i >= list->count) {
+    if (row < 0 || row >= ((ColognList*)arg)->count) {
         return 0;
     }
-    item = (u16*)((u8*)list + i * 4 + 4);
-    if (*item == 0) {
-        name = 0x4295;
+
+    if (((ColognList*)arg)->entry[row].item == 0) {
+        message = 0x4295;
     } else {
-        name = getItemName(*item);
+        message = getItemName(((ColognList*)arg)->entry[row].item);
     }
-    GSmsgPrint2(winSpriteGetLayerID(win, sp), 0, 0, -1, name);
-    if (*item != 0) {
-        base = *(s16*)((u8*)menuItemBiosGetPtr(*(s32*)((u8*)win + 4), 0x130) + 0xA);
-        s32 tmp1 = getStockMax(*item);
-        msgctrlSetValue(0x34, tmp1);
-        width = (s16)(GSmsgGetRect(0x426F) >> 16);
-        width += (s16)(GSmsgGetRect(0x428F) >> 16);
-        GSmsgPrint2(winSpriteGetLayerID(win, sp), base - width, 0, -1, 0x428F);
-        s32 num = getItemNum(*item);
-        msgctrlSetValue(0x34, num);
-        width = GSmsgGetRect(0x426F) >> 16;
-        GSmsgPrint2(winSpriteGetLayerID(win, sp), base - width, 0, -1, 0x426F);
+    GSmsgPrint2(winSpriteGetLayerID(win, sp), 0, 0, -1, message);
+    if (((ColognList*)arg)->entry[row].item != 0) {
+        s32 width = *(s16*)((u8*)menuItemBiosGetPtr(*(s32*)((u8*)win + 4), 0x130) + 0xA);
+        int stockMax = getStockMax(((ColognList*)arg)->entry[row].item);
+        msgctrlSetValue(0x34, stockMax);
+        s32 columnWidth = getMessageWidth(0x426F);
+        columnWidth += getMessageWidth(0x428F);
+        GSmsgPrint2(winSpriteGetLayerID(win, sp), width - (s16)columnWidth, 0, -1, 0x428F);
+        int itemCount = getItemNum(((ColognList*)arg)->entry[row].item);
+        msgctrlSetValue(0x34, itemCount);
+        s32 countWidth = getMessageWidth(0x426F);
+        GSmsgPrint2(winSpriteGetLayerID(win, sp), width - countWidth, 0, -1, 0x426F);
     }
     return 0;
 }

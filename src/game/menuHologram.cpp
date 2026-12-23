@@ -273,7 +273,11 @@ struct ModelSlot {
 
 extern "C" {
 void GSflagSet(u32, u32);
+#ifdef __MWERKS__
+u8 GSfsysReadWait(u32);
+#else
 void GSfsysReadWait(u32);
+#endif
 void GSfsysFree(u32);
 void GSresFreeGroup(u32);
 void* GSresGetResourceAllGroup(u32);
@@ -307,7 +311,13 @@ u8 GSlightCanAnimate(GSlight*);
 void GSlightSetAnimIndex(GSlight*, u32);
 void GSlightSetAnimRate(GSlight*, f32);
 void GSlightStartAnimation(GSlight*);
+#ifdef __MWERKS__
+void cameraPlayAnime(u32, u32, f32, bool);
+#define CAMERA_PLAY_ANIME(group, id, loop, frame) cameraPlayAnime(group, id, frame, loop)
+#else
 void cameraPlayAnime(u32, u32, u8, f32);
+#define CAMERA_PLAY_ANIME(group, id, loop, frame) cameraPlayAnime(group, id, loop, frame)
+#endif
 u8 cameraSetType(u8);
 void* floorOpenObject(u32);
 u32 floorGetCurrentGroupID();
@@ -1073,47 +1083,40 @@ void CMenuHologram::stageAllModelLoad()
         GSpartFree(part);
         modelPokemonSetScale(modelIndex);
     }
-    GSmaterial* mats;
-    if (models[1].model != 0) {
+    GSmodel* plate = models[1].model;
 #ifdef __MWERKS__
-        mats = *(GSmaterial**)((u8*)models[1].model + 0x5E0);
+    GSmaterial* mats = plate != 0 ? *(GSmaterial**)((u8*)plate + 0x5E0) : 0;
 #else
-        mats = (GSmaterial*)((GSmodelLayout*)models[1].model)->materials;
+    GSmaterial* mats = plate != 0 ? (GSmaterial*)((GSmodelLayout*)plate)->materials : 0;
 #endif
-    } else {
-        mats = 0;
-    }
-    GSmodelDisableModulation(models[1].model);
+    GSmodelDisableModulation(plate);
     if (dancers != 0) {
         GSgfxColAu8 col;
         memset(&col, 0, 4);
         if (visitor != 0) {
-            col = pokemonToAisyouColor(visitor, stage->getDancerPointer(stage->hit));
+            col = pokemonToAisyouColor(visitor, stage->getDancerPointer((s8)stage->hit));
         }
-        u8 pl = relivehall_data->parts[colorLineIndexTbl[st][dancers][0]];
-        GSmaterial* mat = (GSmaterial*)((u8*)mats + (pl - 1) * GSMATERIAL_SIZE);
+        GSmaterial* mat = (GSmaterial*)((u8*)mats + (relivehall_data->parts[colorLineIndexTbl[st][dancers][0]] - 1) * GSMATERIAL_SIZE);
         GSmaterialSetModulate(mat, &col);
         GSmaterialEnableExtension(mat, 1);
     }
     for (int i = 0; i < dancers; i++) {
         GSgfxColAu8 c = pokemonToAisyouColor(stage->getDancerPointer(i), (Pokemon*)(stage->getDancerPointer((i + 1) % dancers)));
         s32 k = (i - stage->hit + dancers) % dancers + 1;
-        u8 pl = relivehall_data->parts[colorLineIndexTbl[st][dancers][k]];
-        GSmaterial* mat = (GSmaterial*)((u8*)mats + (pl - 1) * GSMATERIAL_SIZE);
+        GSmaterial* mat = (GSmaterial*)((u8*)mats + (relivehall_data->parts[colorLineIndexTbl[st][dancers][k]] - 1) * GSMATERIAL_SIZE);
         GSmaterialSetModulate(mat, &c);
         GSmaterialEnableExtension(mat, 1);
     }
-    cameraPlayAnime(group, camId, 1, 0.0f);
+    CAMERA_PLAY_ANIME(group, camId, 1, 0.0f);
     cameraSetType(4);
     SceneData* arch = _makeArchiveHeader(sceneId);
     if (arch->lights != 0) {
         floorReadMakeLightResID(sceneId);
         for (int i = 0;; i++) {
-            void* d = arch->lights[i];
-            if (d == 0) {
+            if (arch->lights[i] == 0) {
                 break;
             }
-            GSlight* l = GSlightLoad(d);
+            GSlight* l = GSlightLoad(arch->lights[i]);
             lights[lightCount++] = l;
             GSlightSetActive(l, 1);
             if (GSlightCanAnimate(l)) {

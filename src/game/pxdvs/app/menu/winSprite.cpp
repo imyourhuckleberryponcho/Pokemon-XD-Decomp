@@ -205,7 +205,13 @@ s32 windowGetActiveID(void);
 s32 dbgMenuGetLayerID(void);
 s32 floorGetMenuLayerID(void);
 s32 menuBiosGetCursorSize(tagWINDOW_WORK*);
+#ifdef __MWERKS__
+#define WS_LID(x) ((GSgfxLayerID)(x))
+GSgfxLayer* GSgfxLayerFindByID(GSgfxLayerID);
+#else
+#define WS_LID(x) (x)
 GSgfxLayer* GSgfxLayerFindByID(GCsptr);
+#endif
 void spriteSetOffset(s32, s16, s16);
 void spriteSetEnv(s32);
 GSgfxVF* GSgfxVFBuildTemp(s32, s32, s32, s32, s32, s32, s32, s32, s32);
@@ -214,7 +220,7 @@ void menuSubDrawNormalWindow2(s32, s32, s32, s32, s32, u8);
 void menuSubDrawMsgWindow2(s32, s32, s32, s32, s32, u8, u8);
 void menuSubDrawCursorBack(s32, s32, s32, s32, s32, u8, u8);
 void menuSubDrawCursorBackAnimeOnOff(s32, s32, s32, s32, s32, u8, u8, u8);
-void GSmsgPrintRect(s32, s32, s32, s32, s32, u32, void*);
+s32 GSmsgPrintRect(s32, s32, s32, s32, s32, u32, void*);
 void FlashSystemPlay(u32);
 void FlashSystemDraw(u32, tagWINDOW_WORK*, tagSPRITE_WORK*);
 void* GSresGetResourceAllGroup(u32);
@@ -420,8 +426,16 @@ void winAnimeCursor(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
     }
 }
 
-static inline void wsPos(s16 x, s16 y);
-static inline void wsCol(u8 r, u8 g, u8 b, u8 a);
+#ifdef __MWERKS__
+#define GSgfxFifo (*(PPCWGPipe*)GXFIFO_ADDR)
+#else
+#define GSgfxFifo GXWGFifo
+#endif
+static inline void wsPos(s16 x, s16 y)
+{
+    GSgfxFifo.s16 = x;
+    GSgfxFifo.s16 = y;
+}
 
 #ifndef __MWERKS__
 extern "C" u8 PortXD_WinSpriteKeepAlphaMode = 0;
@@ -429,23 +443,30 @@ extern "C" u8 PortXD_WinSpriteKeepAlphaMode = 0;
 
 void winSpriteDraw(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
 {
+    u8 r;
+    u8 g;
     u8 b;
     u8 a;
     u32 color;
     GSgfxLayer* gfx;
+#ifdef __MWERKS__
+    GSgfxLayerID layer;
+#else
     s32 layer;
-    u8 g;
-    u8 b2;
-    u8 r;
+#endif
 
-    GSgfxLayerFindByID(w->layerID);
+    GSgfxLayerFindByID(WS_LID(w->layerID));
+#ifdef __MWERKS__
+    layer = (GSgfxLayerID)winSpriteGetLayerID(w, sp);
+#else
     layer = winSpriteGetLayerID(w, sp);
+#endif
     gfx = GSgfxLayerFindByID(layer);
     _spriteSetAlphaMode(gfx, sp->b75);
     if (sp->flags & 8) {
         spriteSetOffset(layer, w->offX + sp->x, w->offY + sp->y);
         spriteSetEnv(layer);
-        ((void (*)(tagWINDOW_WORK*, tagSPRITE_WORK*))sp->callback)(w, sp);
+        ((s32 (*)(tagWINDOW_WORK*, tagSPRITE_WORK*))sp->callback)(w, sp);
         spriteSetOffset(layer, w->offX, w->offY);
         spriteSetEnv(layer);
         _spriteSetAlphaMode(gfx, sp->b75);
@@ -460,16 +481,17 @@ void winSpriteDraw(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
     if (!winSpriteGetDisp(sp)) {
         return;
     }
-    g = sp->color[1] * w->color[1] / 255;
     r = sp->color[0] * w->color[0] / 255;
+    g = sp->color[1] * w->color[1] / 255;
     b = sp->color[2] * w->color[2] / 255;
     a = sp->color[3] * w->color[3] / 255;
-    color = (r << 24) | (g << 16) | (b << 8) | a;
+    color = ((u32)r << 24) | ((u32)g << 16) | ((u32)b << 8) | a;
     if (a == 0) {
         return;
     }
     if (sp->flags & 1) {
-        menuSpriteBiosGetPtr(menuItemBiosGetPtr(w->menuID, sp->id)->spriteID);
+        MENU_ITEM* item = menuItemBiosGetPtr(w->menuID, sp->id);
+        menuSpriteBiosGetPtr(item->spriteID);
         winSpriteDrawTexture(w, sp);
     }
     if (sp->flags & 2) {
@@ -479,11 +501,20 @@ void winSpriteDraw(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
             gfx->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 0, 0, 0));
             gfx->beginSurface(3);
             wsPos(sp->x, sp->y);
-            wsCol(r, g, b, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x + sp->u, sp->y + sp->v);
-            wsCol(r, g, b, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x + sp->w, sp->y + sp->h);
-            wsCol(r, g, b, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             gfx->endSurface();
             break;
         case 1:
@@ -524,29 +555,39 @@ void winSpriteDraw(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
             break;
         }
         case 2: {
-            u8 r2 = (u16)sp->u * r / 255;
-            u8 g2 = (u16)sp->v * g / 255;
-            b2 = (u16)sp->uw * b / 255;
+            r = (u16)sp->u * r / 255;
+            g = (u16)sp->v * g / 255;
+            b = (u16)sp->uw * b / 255;
             (*(u32*)&gfx->unk1998) = 0x98;
             gfx->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 0, 0, 0));
             gfx->beginSurface(4);
             wsPos(sp->x, sp->y);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x + sp->w, sp->y);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x, sp->y + sp->h);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x + sp->w, sp->y + sp->h);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             gfx->endSurface();
             break;
         }
         case 8: {
-            u8 g2;
-            u8 r2;
-            r2 = (u16)sp->u * r / 255;
-            g2 = (u16)sp->v * g / 255;
-            u16 b2 = (u16)sp->uw * b / 255;
+            r = (u16)sp->u * r / 255;
+            g = (u16)sp->v * g / 255;
+            b = (u16)sp->uw * b / 255;
             (*(u8*)&gfx->hw.lineWidth) = 6;
             (*(u32*)&gfx->hw.lineOffset) = 0;
             (*(u32*)&gfx->dirty[0].geom) |= 4;
@@ -557,22 +598,37 @@ void winSpriteDraw(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
             gfx->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 0, 0, 0));
             gfx->beginSurface(5);
             wsPos(sp->x, sp->y);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x + sp->w, sp->y);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x + sp->w, sp->y + sp->h);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x, sp->y + sp->h);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->x, sp->y);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             gfx->endSurface();
             break;
         }
         case 3: {
-            u8 r2 = (u16)sp->u * r / 255;
-            u8 g2 = (u16)sp->v * g / 255;
-            u8 b2 = (u16)sp->uw * b / 255;
+            r = (u16)sp->u * r / 255;
+            g = (u16)sp->v * g / 255;
+            b = (u16)sp->uw * b / 255;
             (*(u8*)&gfx->hw.lineWidth) = 6;
             (*(u32*)&gfx->hw.lineOffset) = 0;
             (*(u32*)&gfx->dirty[0].geom) |= 4;
@@ -583,9 +639,15 @@ void winSpriteDraw(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
             gfx->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 0, 0, 0));
             gfx->beginSurface(2);
             wsPos(sp->x, sp->y);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             wsPos(sp->w, sp->h);
-            wsCol(r2, g2, b2, a);
+            GSgfxFifo.u8 = r;
+            GSgfxFifo.u8 = g;
+            GSgfxFifo.u8 = b;
+            GSgfxFifo.u8 = a;
             gfx->endSurface();
             break;
         }
@@ -605,26 +667,12 @@ void winSpriteDraw(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
 
 extern "C" {
 
-static inline void wsPos(s16 x, s16 y)
-{
-    GXWGFifo.s16 = x;
-    GXWGFifo.s16 = y;
-}
-
-static inline void wsCol(u8 r, u8 g, u8 b, u8 a)
-{
-    GXWGFifo.u8 = r;
-    GXWGFifo.u8 = g;
-    GXWGFifo.u8 = b;
-    GXWGFifo.u8 = a;
-}
-
 void winSpriteDrawTexture(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
 {
     static f32 xy[8];
     static f32 st[8];
     static f32 cxy[2];
-    GSgfxLayer* gfx = GSgfxLayerFindByID(winSpriteGetLayerID(w, sp));
+    GSgfxLayer* gfx = GSgfxLayerFindByID(WS_LID(winSpriteGetLayerID(w, sp)));
     u8 r = sp->color[0] * w->color[0] / 255;
     u8 g = sp->color[1] * w->color[1] / 255;
     u8 b = sp->color[2] * w->color[2] / 255;

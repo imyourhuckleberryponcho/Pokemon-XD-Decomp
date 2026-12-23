@@ -283,6 +283,8 @@ inline f32 GSrandf() {
 }
 }
 
+static const char gpdSceneDataSymbol[] = "scene_data";
+
 static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particleData* data, const char* name);
 static inline u16 _peBankCalculateMaxParticles(_particleData* data, f32 scale);
 static void _peFreeInternalBankData(_particleData* data);
@@ -672,18 +674,15 @@ static void _peFreeInternalBankData(_particleData* data) {
     }
 }
 
-static inline bool isOffset(u32 v) {
-    return v != 0 && v < 0x80000000;
+static inline bool isOffset(const void* v) {
+    return v && (u32)v < 0x80000000;
 }
 
 #define PF(p, off) (*(gc_be32*)((u8*)(p) + (off)))
 
 static inline void fix(gc_be32* slot, u32 base) {
     u32 v = *slot;
-    if (isOffset(v)) {
-        v += base;
-    }
-    *slot = v;
+    *slot = isOffset((const void*)v) ? v + base : v;
 }
 
 struct _peT1 {
@@ -741,11 +740,7 @@ static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particle
     u32 id;
     gc_be32* e;
     for (; n != 0; it++, n--) {
-        u32 v = (u32)it->data;
-        if (isOffset(v)) {
-            v += (u32)name;
-        }
-        it->data = PC_PTR(void*, v);
+        it->data = PC_PTR(void*, isOffset(it->data) ? (u32)it->data + (u32)name : (u32)it->data);
         it->flags &= ~0x40;
         switch (it->type) {
         case 0: {
@@ -760,7 +755,7 @@ static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particle
             HSD_Archive archive;
             u8 f = it->flags;
             HSD_ArchiveParse(&archive, (u8*)it->data, (it->size << 5) - (f & 0x17));
-            void* addr = HSD_ArchiveGetPublicAddress(&archive, "scene_data");
+            void* addr = HSD_ArchiveGetPublicAddress(&archive, gpdSceneDataSymbol);
             if (addr != 0) {
                 it->flags |= 0x40;
             }
@@ -777,10 +772,7 @@ static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particle
             u32 i = 0;
             for (; i < cnt; i++, e++) {
                 u32 ev = *e;
-                if (isOffset(ev)) {
-                    ev += (u32)it->data;
-                }
-                *e = ev;
+                *e = isOffset((const void*)ev) ? ev + (u32)it->data : ev;
                 *e = (u32)GStextureLoad(PC_PTR(GStexture*, (u32)*e));
             }
             it->flags |= 0x40;
