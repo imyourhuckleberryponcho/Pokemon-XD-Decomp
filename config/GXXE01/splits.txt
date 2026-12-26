@@ -2408,7 +2408,7 @@ game/maximum/GSAPI/particle/psappsrt.cpp:
 game/maximum/GSAPI/particle/psdisp.cpp:
 	.text       start:0x8018ADB8 end:0x8018F0FC
 	.rodata     start:0x802F3FA8 end:0x802F4090
-	.data       start:0x8040B020 end:0x8040B040
+	.data       start:0x8040B020 end:0x8040B040 align:32
 	.bss        start:0x804754A0 end:0x80475580
 	.sdata      start:0x804E84A0 end:0x804E84A8
 	.sbss       start:0x804EB568 end:0x804EB5B0
@@ -2592,7 +2592,7 @@ game/pxdvs/app/memcard/memcard.cpp:
 	.text       start:0x801C9968 end:0x801CE8FC
 	.rodata     start:0x802F4D08 end:0x802F8770
 	.data       start:0x8040C298 end:0x8040C4F8
-	.bss        start:0x80478B00 end:0x80478D20
+	.bss        start:0x80478B00 end:0x80478D10
 	.sbss       start:0x804EB6E0 end:0x804EB6F8
 	.sdata2     start:0x804EE7A0 end:0x804EE7C0
 
@@ -2600,7 +2600,7 @@ game/pxdvs/app/memcard/savedata.cpp:
 	.text       start:0x801CE8FC end:0x801CF11C
 	.rodata     start:0x802F8770 end:0x802F87E0
 	.data       start:0x8040C4F8 end:0x8040C570
-	.bss        start:0x80478D20 end:0x804A14F0
+	.bss        start:0x80478D20 end:0x804A14F0 align:32
 	.sbss       start:0x804EB6F8 end:0x804EB700
 	.sdata2     start:0x804EE7C0 end:0x804EE7C8
 
@@ -2758,7 +2758,7 @@ game/pxdvs/GSAPI/GSmovie/THPDec.cpp:
 	.data       start:0x80413030 end:0x80413078
 	.bss        start:0x804A15A0 end:0x804A16D0
 	.sdata      start:0x804E8540 end:0x804E8548
-	.sbss       start:0x804EB7A0 end:0x804EB8B8
+	.sbss       start:0x804EB7A0 end:0x804EB8B8 align:32
 	.sdata2     start:0x804EE9E0 end:0x804EEA00
 
 game/pxdvs/GSAPI/GSmovie/THPAudio.cpp:
@@ -2969,10 +2969,10 @@ game/pxdvs/app/fight/fightWazaHitKakurituData.c:
 game/pxdvs/app/fight/fightTrainerAi_ComboId.c:
 	.data       start:0x80413CE0 end:0x80413F38
 
-game/pxdvs/app/fight/fightSeq/fightSeqItem.c:
-	.data       start:0x80413F40 end:0x80414090
+game/pxdvs/app/fight/fightSeq/fightSeqItem.s:
+	.data       start:0x80413F40 end:0x80414090 align:32
 
-game/pxdvs/app/fight/fightSeq/fightSeqWaza.c:
+game/pxdvs/app/fight/fightSeq/fightSeqWaza.s:
 	.data       start:0x80414090 end:0x80418248
 
 game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp:

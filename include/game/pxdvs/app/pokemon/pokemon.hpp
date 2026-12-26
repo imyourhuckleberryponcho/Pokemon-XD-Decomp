@@ -250,7 +250,7 @@ extern "C" void pokemonSetDp(Pokemon*, f32);
 
 extern "C" void pokemonSetTokuseiFlag(Pokemon* , u32);
 extern "C" void pokemonInitAry(GCuptr, u16);
-extern "C" void pokemonInit(GCuptr);
+extern "C" void pokemonInit(Pokemon*);
 extern "C" void pokemonInitDarkPokemon(Pokemon*);
 extern "C" void pokemonInitJoutai(Pokemon*);
 extern "C" void pokemonWazaInitAry(Pokemon* ,u16);

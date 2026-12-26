@@ -517,19 +517,11 @@ u8 floorCreateLocalHeap();
 }
 
 #pragma dont_inline on
-PC_KEEP_INLINE inline void GSvec::clear() {
-    x = 0.0f;
-    y = 0.0f;
-    z = 0.0f;
-}
+#include <game/pxdvs/app/floor/floorGSvecInline.hpp>
+#include <game/pxdvs/app/floor/floorGSgfxLayerInline.hpp>
+#include <game/pxdvs/app/floor/floorGSmtxInline.hpp>
 
-PC_KEEP_INLINE inline void GSvec::set(f32 _x, f32 _y, f32 _z) {
-    x = _x;
-    y = _y;
-    z = _z;
-}
-
-FLOOR_CHANGE_INFO::FLOOR_CHANGE_INFO() {}
+inline FLOOR_CHANGE_INFO::FLOOR_CHANGE_INFO() {}
 
 void EvlogSet(s8 type, u32 value) {
     EvLog[evlog_start].type = type;
@@ -1695,17 +1687,19 @@ u8 floorReadCharacter(u32 group, u32 id, u32 modelRes) {
 
 static void _floorFsysFree(u32 id) {
     switch (GSfsysGetStatus(id)) {
-    case -1:
-        break;
     case 1:
         while (GSfsysGetStatus(id) == 1) {
             GSthreadSwitch();
         }
-    case 0:
-        GSresFreeGroup(id);
-        GSfsysFree(id);
         break;
+    case 0:
+        break;
+    case -1:
+    default:
+        return;
     }
+    GSresFreeGroup(id);
+    GSfsysFree(id);
 }
 
 u32 fn_8011E650() {
@@ -1985,60 +1979,4 @@ void floorGetLightInfo(u32* a, u32* b) {
         return;
     }
     *b = _floorChangeInfo.lightInfoB;
-}
-
-inline GSmtx GSmtx::makeIdentity() {
-    GSmtx m;
-    PSMTXIdentity(&m);
-    return m;
-}
-
-inline void GSgfxLayer::fog(bool on) {
-    hw.fogEnable = on;
-    dirty[0].pe |= 0x40;
-    dirty[1].pe |= 0x40;
-    if (on) {
-        dirty[0].pe |= 0x200;
-        dirty[1].pe |= 0x200;
-        if (hw.fogRangeEnable) {
-            dirty[0].pe |= 0x100;
-            dirty[1].pe |= 0x100;
-        }
-    }
-    dirty[0].groups |= 0x40;
-    dirty[1].groups |= 0x40;
-}
-
-inline void GSgfxLayer::setFogRange(bool on, u16 range) {
-    hw.fogRangeEnable = on;
-    if (range != 0xFFFF) {
-        hw.fogCenter = range;
-    } else {
-        GSgfxSize size;
-        GSgfxVideoGetEFBSize(&size, 0);
-        hw.fogCenter = size.w >> 1;
-    }
-    if (hw.fogEnable) {
-        dirty[0].pe |= 0x200;
-        dirty[1].pe |= 0x200;
-        if (on) {
-            dirty[0].pe |= 0x100;
-            dirty[1].pe |= 0x100;
-        }
-        dirty[0].groups |= 0x40;
-        dirty[1].groups |= 0x40;
-    }
-}
-
-inline void GSgfxLayer::setFog(GSgfxFogType type, f32 start, f32 end, GSgfxColAu8 col) {
-    hw.fogType = type;
-    hw.fogStart = start;
-    hw.fogEnd = end;
-    *(u32*)&hw.fogColor = col.rgba;
-    if (hw.fogEnable) {
-        dirty[0].pe |= 0x40;
-        dirty[0].groups |= 0x40;
-        dirty[1].pe |= 0x40;
-        dirty[1].groups |= 0x40;
-    }
 }

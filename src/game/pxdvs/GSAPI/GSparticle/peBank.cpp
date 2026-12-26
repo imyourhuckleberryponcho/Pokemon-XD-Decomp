@@ -674,6 +674,11 @@ static void _peFreeInternalBankData(_particleData* data) {
     }
 }
 
+#ifdef __MWERKS__
+#define PB_VOIDP(x) ((const void*)(x))
+#else
+#define PB_VOIDP(x) ((const void*)(uintptr_t)(u32)(x))
+#endif
 static inline bool isOffset(const void* v) {
     return v && (u32)v < 0x80000000;
 }
@@ -771,8 +776,7 @@ static bool _peConvertFileData(_gpdHeader* h, _gpdResourceItem* items, _particle
             e = arr + 1;
             u32 i = 0;
             for (; i < cnt; i++, e++) {
-                u32 ev = *e;
-                *e = isOffset((const void*)ev) ? ev + (u32)it->data : ev;
+                *e = isOffset(PB_VOIDP(*e)) ? (u32)*e + (u32)it->data : (u32)*e;
                 *e = (u32)GStextureLoad(PC_PTR(GStexture*, (u32)*e));
             }
             it->flags |= 0x40;

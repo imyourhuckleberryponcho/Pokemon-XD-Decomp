@@ -352,1195 +352,8 @@ extern s32 this_;
 extern s32 jtbl_1843;
 }
 
-void peShapeContainer::Stop() {
-    if ((u8) THIS_F(u8 *, 0x19, started) != 0) {
-        ((peContainer*)this)->PreUpdate();
-        THIS_F(u8 *, 0x19, started) = 0U;
-        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x800000) {
-            peContainer::SetLayerVisibility((GSgfxLayerID)1, false);
-        }
-        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x01000000) {
-            peContainer::SetLayerVisibility((GSgfxLayerID)3, false);
-        }
-        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x02000000) {
-            peContainer::SetLayerVisibility((GSgfxLayerID)5, false);
-        }
-        ((peContainer*)((peContainer *) this))->RemoveAll();
-    }
-}
 }
 
-extern "C++" {
-extern "C++" {
-
-#define LAYER_FIELD(l, T, off) (*(T*)((u8*)(l) + (off)))
-static inline void layerMark(GSgfxLayer* l, u32 sum, u32 off, u32 bit) {
-#ifdef __MWERKS__
-    LAYER_FIELD(l, u32, off) |= bit;
-    LAYER_F(l, u32 *, 0x16A8, dirty[0].groups) |= sum;
-    LAYER_FIELD(l, u32, off + 0xB8) |= bit;
-    LAYER_F(l, u32 *, 0x1760, dirty[1].groups) |= sum;
-#else
-    GSL_IN(l, u32, dirty[0], 0x16A8, off) |= bit;
-    l->dirty[0].groups |= sum;
-    GSL_IN(l, u32, dirty[1], 0x1760, off + 0xB8) |= bit;
-    l->dirty[1].groups |= sum;
-#endif
-}
-
-struct peShapeLightVec : Vec {
-    peShapeLightVec(const Vec& o) {
-        x = o.x;
-        y = o.y;
-        z = o.z;
-    }
-    peShapeLightVec(f32 x_, f32 y_, f32 z_) {
-        x = x_;
-        y = y_;
-        z = z_;
-    }
-};
-
-struct peShapeLight {
-    u16 dirty;
-    u8 pad2[2];
-    s32 type;
-    u32 color;
-    Vec pos;
-    Vec dir;
-};
-
-static inline void lightSetPos(GSgfxLight* light, const Vec& p) {
-    peShapeLight* l = (peShapeLight*)light;
-    f32 x = p.x;
-    f32 y = p.y;
-    f32 z = p.z;
-    Vec v;
-    v.x = x;
-    v.y = y;
-    v.z = z;
-    switch (l->type) {
-    case 0:
-        return;
-    case 2:
-        l->pos.x = v.x;
-        l->pos.y = v.y;
-        l->pos.z = v.z;
-        break;
-    case 1:
-        l->pos.x = v.x;
-        l->pos.y = v.y;
-        l->pos.z = v.z;
-        break;
-    }
-    l->dirty |= 2;
-}
-
-static inline void lightSetDir(GSgfxLight* light, Vec* dir) {
-    peShapeLight* l = (peShapeLight*)light;
-    switch (l->type) {
-    case 0:
-    case 1:
-        l->dir.x = dir->x;
-        l->dir.y = dir->y;
-        l->dir.z = dir->z;
-        l->dirty |= 4;
-        break;
-    }
-}
-
-#ifdef __MWERKS__
-struct peShapeLayerLights {
-    u8 pad0[0xD94];
-    u8 numLights;
-    u8 padD95[3];
-    GSgfxLight* lights[8];
-};
-#endif
-
-static inline void layerSetLights(GSgfxLayer* l, u8 n, GSgfxLight** lights) {
-#ifdef __MWERKS__
-    peShapeLayerLights* ll = (peShapeLayerLights*)l;
-    ll->numLights = n;
-    for (u8 i = 0; i < 8; i++) {
-        if (i < n) {
-            ll->lights[i] = lights[i];
-        } else {
-            ll->lights[i] = NULL;
-        }
-    }
-#else
-    l->hw.lightCount = n;
-    for (u8 i = 0; i < 8; i++) {
-        if (i < n) {
-            l->hw.lights[i] = (u8*)lights[i];
-        } else {
-            l->hw.lights[i] = NULL;
-        }
-    }
-#endif
-    layerMark(l, 4, 0x16BC, 0x10);
-}
-
-static inline bool canRender(peShapeContainer* c) {
-    if (!c->started) {
-        return false;
-    }
-    u32 flags = GC_AT(u32, c->shape, 0);
-    if (c->count == 0) {
-        return false;
-    }
-    if (g_render_pass != 1) {
-        return false;
-    }
-    switch (M2C_NAMED(g_current_layer, s32 *, 0x28, id)) {
-    case 0:
-        if (flags & 0x200000) {
-            return true;
-        }
-        break;
-    case 2:
-        if (flags & 0x400000) {
-            return true;
-        }
-        if (!(flags & 0x03E00008)) {
-            return true;
-        }
-        break;
-    case 4:
-        if (flags & 8) {
-            return true;
-        }
-        break;
-    case 1:
-        if (flags & 0x800000) {
-            return true;
-        }
-        break;
-    case 3:
-        if (flags & 0x01000000) {
-            return true;
-        }
-        break;
-    case 5:
-        if (flags & 0x02000000) {
-            return true;
-        }
-        break;
-    default:
-        return false;
-    }
-    return false;
-}
-
-extern "C++" {
-#pragma push
-void peShapeContainer::Render() {
-    peShapeNode *var_r30_2;
-    s32 temp_r31;
-    s32 var_r7;
-    s32 var_r8;
-
-    if (THIS_F(u8 *, 0x19, started)) {
-        if (canRender(this)) {
-            temp_r31 = GC_AT(s32, THIS_F(_peShape **, 0x20, shape), 0);
-            if (temp_r31 & 0x800) {
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0xD8C, hw.cullMode) = 2;
-                    layerMark(l, 2, 0x16B8, 2);
-                }
-            } else {
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0xD8C, hw.cullMode) = 0;
-                    layerMark(l, 2, 0x16B8, 2);
-                }
-            }
-            var_r8 = 0;
-            if (temp_r31 & 0x40) {
-                var_r8 = 2;
-            }
-            _peShape* sh = THIS_F(_peShape **, 0x20, shape);
-            particleEngineSetupTexture(0, PC_PTRV(GC_AT(s32, sh, 0x74)), 0, 0, (temp_r31 & 0x20) ? GS_TEXFILTER_LINEAR : GS_TEXFILTER_NEAR, var_r8);
-            particleEngineSetupBlendMode(2);
-            if (temp_r31 & 0x200) {
-                GSgfxLight* light0;
-                GSgfxLight* light1;
-                GSgfxLight* lights[2] = {NULL, NULL};
-                u8 numLights;
-                light0 = GC_AT(GSgfxLight*, THIS_F(_peShape **, 0x20, shape), 0x78);
-                numLights = 1;
-                lights[0] = light0;
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s8 *, 0xEAC, hw.nTevStages) = 1;
-                    layerMark(l, 8, 0x16CC, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s8 *, 0xDB8, hw.nChans) = 1;
-                    layerMark(l, 4, 0x16BC, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0x1170, hw.colorOp[0].op) = 0;
-                    LAYER_F(l, s32 *, 0x1174, hw.colorOp[0].bias) = 0;
-                    LAYER_F(l, s32 *, 0x1178, hw.colorOp[0].scale) = 0;
-                    LAYER_F(l, s8 *, 0x117C, hw.colorOp[0].clamp) = 1;
-                    LAYER_F(l, s32 *, 0x1180, hw.colorOp[0].reg) = 0;
-                    layerMark(l, 8, 0x16DC, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0x12B0, hw.alphaOp[0].op) = 0;
-                    LAYER_F(l, s32 *, 0x12B4, hw.alphaOp[0].bias) = 0;
-                    LAYER_F(l, s32 *, 0x12B8, hw.alphaOp[0].scale) = 0;
-                    LAYER_F(l, s8 *, 0x12BC, hw.alphaOp[0].clamp) = 1;
-                    LAYER_F(l, s32 *, 0x12C0, hw.alphaOp[0].reg) = 0;
-                    layerMark(l, 8, 0x16E0, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0xF70, hw.colorIn[0][0]) = 0xF;
-                    LAYER_F(l, s32 *, 0xF74, hw.colorIn[0][1]) = 0xA;
-                    LAYER_F(l, s32 *, 0xF78, hw.colorIn[0][2]) = 8;
-                    LAYER_F(l, s32 *, 0xF7C, hw.colorIn[0][3]) = 0xF;
-                    layerMark(l, 8, 0x16D4, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0x1544, hw.kasel[0]) = 0x1C;
-                    layerMark(l, 0x10, 0x1700, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0x1070, hw.alphaIn[0][0]) = 7;
-                    LAYER_F(l, s32 *, 0x1074, hw.alphaIn[0][1]) = 6;
-                    LAYER_F(l, s32 *, 0x1078, hw.alphaIn[0][2]) = 4;
-                    LAYER_F(l, s32 *, 0x107C, hw.alphaIn[0][3]) = 7;
-                    layerMark(l, 8, 0x16D8, 1);
-                }
-                Vec dir;
-                Vec pos;
-                PSMTXMultVec((MtxPtr)(g_CameraMatrix), GC_VEC3P(Vec, (gc_vec(Vec)*)((u8*)THIS_F(_peShape **, 0x20, shape) + 0x5C)), &pos);
-                lightSetPos(light0, pos);
-                g_current_layer->cunitChannelGen(0, (GSgfxCunitAlpha)0, (GSgfxCunitSrc)0, (GSgfxCunitSrc)0, 1, &light0, (GSgfxLightType)2, (GSgfxDiffuseFunc)2);
-                if (temp_r31 & 0x400) {
-                    light1 = GC_AT(GSgfxLight*, THIS_F(_peShape **, 0x20, shape), 0x7C);
-                    numLights = 2;
-                    lights[1] = light1;
-                    {
-                        GSgfxLayer* l = g_current_layer;
-                        LAYER_F(l, s8 *, 0xEAC, hw.nTevStages) = 2;
-                        layerMark(l, 8, 0x16CC, 1);
-                    }
-                    {
-                        GSgfxLayer* l = g_current_layer;
-                        LAYER_F(l, s32 *, 0xEBC, hw.tevOrder[1][0]) = 0xFF;
-                        LAYER_F(l, s32 *, 0xEC0, hw.tevOrder[1][1]) = 0xFF;
-                        LAYER_F(l, s32 *, 0xEC4, hw.tevOrder[1][2]) = 5;
-                        layerMark(l, 8, 0x16D0, 2);
-                    }
-                    {
-                        GSgfxLayer* l = g_current_layer;
-                        LAYER_F(l, s32 *, 0x1184, hw.colorOp[1].op) = 0;
-                        LAYER_F(l, s32 *, 0x1188, hw.colorOp[1].bias) = 0;
-                        LAYER_F(l, s32 *, 0x118C, hw.colorOp[1].scale) = 0;
-                        LAYER_F(l, s8 *, 0x1190, hw.colorOp[1].clamp) = 1;
-                        LAYER_F(l, s32 *, 0x1194, hw.colorOp[1].reg) = 0;
-                        layerMark(l, 8, 0x16DC, 2);
-                    }
-                    {
-                        GSgfxLayer* l = g_current_layer;
-                        LAYER_F(l, s32 *, 0x12C4, hw.alphaOp[1].op) = 0;
-                        LAYER_F(l, s32 *, 0x12C8, hw.alphaOp[1].bias) = 0;
-                        LAYER_F(l, s32 *, 0x12CC, hw.alphaOp[1].scale) = 0;
-                        LAYER_F(l, s8 *, 0x12D0, hw.alphaOp[1].clamp) = 0;
-                        LAYER_F(l, s32 *, 0x12D4, hw.alphaOp[1].reg) = 0;
-                        layerMark(l, 8, 0x16E0, 2);
-                    }
-                    {
-                        GSgfxLayer* l = g_current_layer;
-                        LAYER_F(l, s32 *, 0xF80, hw.colorIn[1][0]) = 0xF;
-                        LAYER_F(l, s32 *, 0xF84, hw.colorIn[1][1]) = 0xA;
-                        LAYER_F(l, s32 *, 0xF88, hw.colorIn[1][2]) = 0xC;
-                        LAYER_F(l, s32 *, 0xF8C, hw.colorIn[1][3]) = 0;
-                        layerMark(l, 8, 0x16D4, 2);
-                    }
-                    {
-                        GSgfxLayer* l = g_current_layer;
-                        LAYER_F(l, s32 *, 0x1080, hw.alphaIn[1][0]) = 7;
-                        LAYER_F(l, s32 *, 0x1084, hw.alphaIn[1][1]) = 7;
-                        LAYER_F(l, s32 *, 0x1088, hw.alphaIn[1][2]) = 7;
-                        LAYER_F(l, s32 *, 0x108C, hw.alphaIn[1][3]) = 0;
-                        layerMark(l, 8, 0x16D8, 2);
-                    }
-                    {
-                        GSgfxLayer* l = g_current_layer;
-                        LAYER_F(l, s8 *, 0xDB8, hw.nChans) = 2;
-                        layerMark(l, 4, 0x16BC, 1);
-                    }
-                    g_current_layer->cunitChannelGen(1, (GSgfxCunitAlpha)0, (GSgfxCunitSrc)0, (GSgfxCunitSrc)0, 1, &light1, (GSgfxLightType)0, (GSgfxDiffuseFunc)2);
-                    Vec* src = GC_VEC3P(Vec, (gc_vec(Vec)*)((u8*)THIS_F(_peShape **, 0x20, shape) + 0x5C));
-                    if (PSVECSquareMag(src) < 0.00001f) {
-                        dir.x = 0.0f;
-                        dir.y = -1.0f;
-                        dir.z = 0.0f;
-                    } else {
-                        Vec* p = GC_VEC3P(Vec, (gc_vec(Vec)*)((u8*)THIS_F(_peShape **, 0x20, shape) + 0x5C));
-                        dir = peShapeLightVec(-p->x, -p->y, -p->z);
-                        PSVECNormalize(&dir, &dir);
-                    }
-                    PSMTXMultVecSR((MtxPtr)(g_CameraMatrix), &dir, &dir);
-                    lightSetDir(light1, &dir);
-                }
-                layerSetLights(g_current_layer, numLights, lights);
-            } else {
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s8 *, 0xDB8, hw.nChans) = 0;
-                    layerMark(l, 4, 0x16BC, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s8 *, 0xEAC, hw.nTevStages) = 1;
-                    layerMark(l, 8, 0x16CC, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0xEB0, hw.tevOrder[0][0]) = 0;
-                    LAYER_F(l, s32 *, 0xEB4, hw.tevOrder[0][1]) = 0;
-                    LAYER_F(l, s32 *, 0xEB8, hw.tevOrder[0][2]) = 0xFF;
-                    layerMark(l, 8, 0x16D0, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0x1170, hw.colorOp[0].op) = 0;
-                    LAYER_F(l, s32 *, 0x1174, hw.colorOp[0].bias) = 0;
-                    LAYER_F(l, s32 *, 0x1178, hw.colorOp[0].scale) = 0;
-                    LAYER_F(l, s8 *, 0x117C, hw.colorOp[0].clamp) = 1;
-                    LAYER_F(l, s32 *, 0x1180, hw.colorOp[0].reg) = 0;
-                    layerMark(l, 8, 0x16DC, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0x12B0, hw.alphaOp[0].op) = 0;
-                    LAYER_F(l, s32 *, 0x12B4, hw.alphaOp[0].bias) = 0;
-                    LAYER_F(l, s32 *, 0x12B8, hw.alphaOp[0].scale) = 0;
-                    LAYER_F(l, s8 *, 0x12BC, hw.alphaOp[0].clamp) = 1;
-                    LAYER_F(l, s32 *, 0x12C0, hw.alphaOp[0].reg) = 0;
-                    layerMark(l, 8, 0x16E0, 1);
-                }
-                ((GSgfxLayer*)(g_current_layer))->tunitKRegSel(0U, (GSgfxTunitKReg)(0));
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0xF70, hw.colorIn[0][0]) = 0xF;
-                    LAYER_F(l, s32 *, 0xF74, hw.colorIn[0][1]) = 0xE;
-                    LAYER_F(l, s32 *, 0xF78, hw.colorIn[0][2]) = 8;
-                    LAYER_F(l, s32 *, 0xF7C, hw.colorIn[0][3]) = 0xF;
-                    layerMark(l, 8, 0x16D4, 1);
-                }
-                {
-                    GSgfxLayer* l = g_current_layer;
-                    LAYER_F(l, s32 *, 0x1070, hw.alphaIn[0][0]) = 7;
-                    LAYER_F(l, s32 *, 0x1074, hw.alphaIn[0][1]) = 6;
-                    LAYER_F(l, s32 *, 0x1078, hw.alphaIn[0][2]) = 4;
-                    LAYER_F(l, s32 *, 0x107C, hw.alphaIn[0][3]) = 7;
-                    layerMark(l, 8, 0x16D8, 1);
-                }
-            }
-            M2C_NAMED(g_current_layer, GSgfxVF **, 0x199C, curVF) = GSgfxVFGetPredef(4);
-            var_r30_2 = THIS_F(peShapeNode **, 0x10, activeList);
-            while (var_r30_2 != NULL) {
-                ((peShapeNode*)(var_r30_2))->Render((_peShape*)(THIS_F(_peShape **, 0x20, shape)));
-                var_r30_2 = (peShapeNode*)PE_NODE_LINK28(var_r30_2);
-            }
-            particleEngineSetDefaultRenderState(1);
-        }
-    }
-}
-#pragma pop
-}
-void GSgfxLayer::tunitKRegSel(unsigned char p0, GSgfxTunitKReg p1) {
-    s32 bit;
-
-    switch (p1) {
-    case 0:
-        hw.kcsel[p0] = 0xC;
-        bit = 1 << p0;
-        dirty[0].kcsel |= bit;
-        dirty[0].groups |= 0x10;
-        dirty[1].kcsel |= bit;
-        dirty[1].groups |= 0x10;
-        hw.kasel[p0] = 0x1C;
-        dirty[0].kasel |= bit;
-        dirty[0].groups |= 0x10;
-        dirty[1].kasel |= bit;
-        dirty[1].groups |= 0x10;
-        return;
-    case 1:
-        hw.kcsel[p0] = 0xD;
-        bit = 1 << p0;
-        dirty[0].kcsel |= bit;
-        dirty[0].groups |= 0x10;
-        dirty[1].kcsel |= bit;
-        dirty[1].groups |= 0x10;
-        hw.kasel[p0] = 0x1D;
-        dirty[0].kasel |= bit;
-        dirty[0].groups |= 0x10;
-        dirty[1].kasel |= bit;
-        dirty[1].groups |= 0x10;
-        return;
-    case 2:
-        hw.kcsel[p0] = 0xE;
-        bit = 1 << p0;
-        dirty[0].kcsel |= bit;
-        dirty[0].groups |= 0x10;
-        dirty[1].kcsel |= bit;
-        dirty[1].groups |= 0x10;
-        hw.kasel[p0] = 0x1E;
-        dirty[0].kasel |= bit;
-        dirty[0].groups |= 0x10;
-        dirty[1].kasel |= bit;
-        dirty[1].groups |= 0x10;
-        return;
-    case 3:
-        hw.kcsel[p0] = 0xF;
-        bit = 1 << p0;
-        dirty[0].kcsel |= bit;
-        dirty[0].groups |= 0x10;
-        dirty[1].kcsel |= bit;
-        dirty[1].groups |= 0x10;
-        hw.kasel[p0] = 0x1F;
-        dirty[0].kasel |= bit;
-        dirty[0].groups |= 0x10;
-        dirty[1].kasel |= bit;
-        dirty[1].groups |= 0x10;
-        return;
-    }
-}
-extern "C++" {
-#pragma push
-#pragma dont_inline on
-#define PE_NEXT(n) PE_NODE_LINK28(n)
-#define PE_PREV(n) PE_NODE_LINK2C(n)
-#define PE_DEPTH(n) PE_NODE_F(n, f32, 0x84)
-#ifdef __MWERKS__
-#define PSC(T, off, m) (*(T*)((u8*)this + (off)))
-#else
-#define PSC(T, off, m) (*(T*)&this->m)
-#endif
-
-void peShapeContainer::Update(float dt) {
-    peNode* node;
-    peNode* next;
-    peNode* pos;
-    peNode* prev;
-    f32 depth;
-
-    if (PSC(u8, 0x19, started) == 0) {
-        return;
-    }
-    for (node = PSC(peNode*, 0x10, activeList); node != NULL; node = next) {
-        next = PE_NEXT(node);
-        if (!((peShapeNode*)node)->Update(PSC(peEmitterNode*, 0x0, emitter), PSC(_peShape*, 0x20, shape), dt)) {
-            ((peContainer*)this)->RemoveNode(node);
-        }
-    }
-    if (g_currentBound != 0 && PSC(peNode*, 0x10, activeList) != NULL) {
-        GSboundAlwaysInView(g_currentBound, 1);
-    }
-    if (PSC(u8, 0x19, started) != 0 && (GC_AT(u32, PSC(u8*, 0x20, shape), 0) & 0x80) && PSC(u16, 0x14, count) >= 2) {
-        for (node = PE_NEXT(PSC(peNode*, 0x10, activeList)); node != NULL; node = next) {
-            depth = PE_DEPTH(node);
-            pos = node;
-            for (prev = PE_PREV(node); prev != NULL && PE_DEPTH(prev) < depth; prev = PE_PREV(prev)) {
-                pos = prev;
-            }
-            next = PE_NEXT(node);
-            if (pos != node) {
-                ((peContainer*)this)->MoveNode(node, pos);
-            }
-        }
-    }
-}
-extern "C++" {
-u16 peShapeContainer::Emit(unsigned short count) {
-    u16 var_r31;
-    _EmitParams *var_r30;
-    peShapeNode *var_r3;
-    peShapeNode *temp_r29;
-    u16 temp_r28;
-
-    if ((u8) THIS_F(u8 *, 0x19, started) == 0) {
-        return 0U;
-    }
-    var_r31 = ((peContainer*)this)->CreateNodes(count);
-    var_r30 = g_emitParams;
-    var_r3 = THIS_F(peShapeNode **, 0x10, activeList);
-    temp_r28 = var_r31;
-    while (var_r31 != 0) {
-        temp_r29 = (peShapeNode*)PE_NODE_LINK28(var_r3);
-        ((peShapeNode*)(var_r3))->Start((peEmitterNode*)(THIS_F(peEmitterNode **, 0, emitter)), (_peShape*)(THIS_F(_peShape **, 0x20, shape)), (_EmitParams*)(var_r30));
-        var_r3 = temp_r29;
-        var_r31 -= 1;
-        var_r30 += 0x48;
-    }
-    return temp_r28;
-}
-}
-#pragma pop
-}
-
-extern "C++" {
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-}
-
-}
-
-extern "C++" {
-extern "C++" {
-#pragma peephole off
-#pragma peephole reset
-}
-
-extern "C++" {
-void peShapeContainer::Start() {
-    if ((u8) THIS_F(u8 *, 0x19, started) == 0) {
-        THIS_F(u8 *, 0x19, started) = 1U;
-        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x800000) {
-            peContainer::SetLayerVisibility((GSgfxLayerID)1, true);
-        }
-        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x01000000) {
-            peContainer::SetLayerVisibility((GSgfxLayerID)3, true);
-        }
-        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x02000000) {
-            peContainer::SetLayerVisibility((GSgfxLayerID)5, true);
-        }
-    }
-}
-}
-
-extern "C++" {
-peShapeContainer::~peShapeContainer() {
-    g_particle_debug_stats.unk4 -= 0x24;
-    g_particle_debug_stats.unk14 -= 0x24;
-}
-}
-
-extern "C++" {
-#ifndef __MWERKS__
-static u32 peShapeNodeSizePC();
-#define PE_SHAPE_NODE_SIZE (pe_gc_node_size = 0x9C, peShapeNodeSizePC())
-#else
-#define PE_SHAPE_NODE_SIZE 0x9C
-#endif
-peShapeContainer::peShapeContainer(peEmitterNode* p0, _peShape* p1, unsigned short p2) : peContainer(p0, PE_SHAPE_NODE_SIZE, p2) {
-    shape = p1;
-    g_particle_debug_stats.unk4 += 0x24;
-    g_particle_debug_stats.unk14 += 0x24;
-}
-}
-
-#pragma push
-#pragma dont_inline off
-extern "C++" {
 struct peShapeColor {
     u32 rgba;
 };
@@ -1675,9 +488,6 @@ static inline f32 evalSpline(peShapeSpline* s, f32 t) {
     return peSplineGetValue((peSpline*)s, t);
 }
 
-#pragma defer_codegen on
-
-extern "C++" {
 void peShapeNode::Start(peEmitterNode* p0, _peShape* p1, _EmitParams* p2) {
     peShapeNodeData* n = (peShapeNodeData*)this;
     peShapeEmitter* e = (peShapeEmitter*)p0;
@@ -1750,10 +560,7 @@ void peShapeNode::Start(peEmitterNode* p0, _peShape* p1, _EmitParams* p2) {
         n->spinRate.z *= HSD_Randf();
     }
 }
-}
-}
 
-extern "C++" {
 u8 peShapeNode::Update(peEmitterNode* p0, _peShape* p1, float p2) {
     if (!((peNode*)this)->Update(p0, p2)) {
         return 0;
@@ -1834,7 +641,6 @@ u8 peShapeNode::Update(peEmitterNode* p0, _peShape* p1, float p2) {
     this->sortKey = PSVECDotProduct(&g_CameraLookDir, &d2);
     return 1;
 }
-}
 
 void peShapeNode::Render(_peShape* shape) {
     u32 flags = GC_AT(u32, shape, 0);
@@ -1881,8 +687,563 @@ void peShapeNode::Render(_peShape* shape) {
     }
     M2C_NAMED(g_current_layer, GSgfxMatrixStack **, 0x19A0, matrixStack)->pop();
 }
-}
-#pragma pop
+
+#ifndef __MWERKS__
+static u32 peShapeNodeSizePC();
+#define PE_SHAPE_NODE_SIZE (pe_gc_node_size = 0x9C, peShapeNodeSizePC())
+#else
+#define PE_SHAPE_NODE_SIZE 0x9C
+#endif
+peShapeContainer::peShapeContainer(peEmitterNode* p0, _peShape* p1, unsigned short p2) : peContainer(p0, PE_SHAPE_NODE_SIZE, p2) {
+    shape = p1;
+    g_particle_debug_stats.unk4 += 0x24;
+    g_particle_debug_stats.unk14 += 0x24;
 }
 
-#pragma dont_inline off
+peShapeContainer::~peShapeContainer() {
+    g_particle_debug_stats.unk4 -= 0x24;
+    g_particle_debug_stats.unk14 -= 0x24;
+}
+
+void peShapeContainer::Start() {
+    if ((u8) THIS_F(u8 *, 0x19, started) == 0) {
+        THIS_F(u8 *, 0x19, started) = 1U;
+        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x800000) {
+            peContainer::SetLayerVisibility((GSgfxLayerID)1, true);
+        }
+        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x01000000) {
+            peContainer::SetLayerVisibility((GSgfxLayerID)3, true);
+        }
+        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x02000000) {
+            peContainer::SetLayerVisibility((GSgfxLayerID)5, true);
+        }
+    }
+}
+
+#define PE_NEXT(n) PE_NODE_LINK28(n)
+#define PE_PREV(n) PE_NODE_LINK2C(n)
+#define PE_DEPTH(n) PE_NODE_F(n, f32, 0x84)
+#ifdef __MWERKS__
+#define PSC(T, off, m) (*(T*)((u8*)this + (off)))
+#else
+#define PSC(T, off, m) (*(T*)&this->m)
+#endif
+
+u16 peShapeContainer::Emit(unsigned short count) {
+    u16 var_r31;
+    _EmitParams *var_r30;
+    peShapeNode *var_r3;
+    peShapeNode *temp_r29;
+    u16 temp_r28;
+
+    if ((u8) THIS_F(u8 *, 0x19, started) == 0) {
+        return 0U;
+    }
+    var_r31 = ((peContainer*)this)->CreateNodes(count);
+    var_r30 = g_emitParams;
+    var_r3 = THIS_F(peShapeNode **, 0x10, activeList);
+    temp_r28 = var_r31;
+    while (var_r31 != 0) {
+        temp_r29 = (peShapeNode*)PE_NODE_LINK28(var_r3);
+        ((peShapeNode*)(var_r3))->Start((peEmitterNode*)(THIS_F(peEmitterNode **, 0, emitter)), (_peShape*)(THIS_F(_peShape **, 0x20, shape)), (_EmitParams*)(var_r30));
+        var_r3 = temp_r29;
+        var_r31 -= 1;
+        var_r30 += 0x48;
+    }
+    return temp_r28;
+}
+
+void peShapeContainer::Update(float dt) {
+    peNode* node;
+    peNode* next;
+    peNode* pos;
+    peNode* prev;
+    f32 depth;
+
+    if (PSC(u8, 0x19, started) == 0) {
+        return;
+    }
+    for (node = PSC(peNode*, 0x10, activeList); node != NULL; node = next) {
+        next = PE_NEXT(node);
+        if (!((peShapeNode*)node)->Update(PSC(peEmitterNode*, 0x0, emitter), PSC(_peShape*, 0x20, shape), dt)) {
+            ((peContainer*)this)->RemoveNode(node);
+        }
+    }
+    if (g_currentBound != 0 && PSC(peNode*, 0x10, activeList) != NULL) {
+        GSboundAlwaysInView(g_currentBound, 1);
+    }
+    if (PSC(u8, 0x19, started) != 0 && (GC_AT(u32, PSC(u8*, 0x20, shape), 0) & 0x80) && PSC(u16, 0x14, count) >= 2) {
+        for (node = PE_NEXT(PSC(peNode*, 0x10, activeList)); node != NULL; node = next) {
+            depth = PE_DEPTH(node);
+            pos = node;
+            for (prev = PE_PREV(node); prev != NULL && PE_DEPTH(prev) < depth; prev = PE_PREV(prev)) {
+                pos = prev;
+            }
+            next = PE_NEXT(node);
+            if (pos != node) {
+                ((peContainer*)this)->MoveNode(node, pos);
+            }
+        }
+    }
+}
+
+void GSgfxLayer::tunitKRegSel(unsigned char p0, GSgfxTunitKReg p1) {
+    s32 bit;
+
+    switch (p1) {
+    case 0:
+        hw.kcsel[p0] = 0xC;
+        bit = 1 << p0;
+        dirty[0].kcsel |= bit;
+        dirty[0].groups |= 0x10;
+        dirty[1].kcsel |= bit;
+        dirty[1].groups |= 0x10;
+        hw.kasel[p0] = 0x1C;
+        dirty[0].kasel |= bit;
+        dirty[0].groups |= 0x10;
+        dirty[1].kasel |= bit;
+        dirty[1].groups |= 0x10;
+        return;
+    case 1:
+        hw.kcsel[p0] = 0xD;
+        bit = 1 << p0;
+        dirty[0].kcsel |= bit;
+        dirty[0].groups |= 0x10;
+        dirty[1].kcsel |= bit;
+        dirty[1].groups |= 0x10;
+        hw.kasel[p0] = 0x1D;
+        dirty[0].kasel |= bit;
+        dirty[0].groups |= 0x10;
+        dirty[1].kasel |= bit;
+        dirty[1].groups |= 0x10;
+        return;
+    case 2:
+        hw.kcsel[p0] = 0xE;
+        bit = 1 << p0;
+        dirty[0].kcsel |= bit;
+        dirty[0].groups |= 0x10;
+        dirty[1].kcsel |= bit;
+        dirty[1].groups |= 0x10;
+        hw.kasel[p0] = 0x1E;
+        dirty[0].kasel |= bit;
+        dirty[0].groups |= 0x10;
+        dirty[1].kasel |= bit;
+        dirty[1].groups |= 0x10;
+        return;
+    case 3:
+        hw.kcsel[p0] = 0xF;
+        bit = 1 << p0;
+        dirty[0].kcsel |= bit;
+        dirty[0].groups |= 0x10;
+        dirty[1].kcsel |= bit;
+        dirty[1].groups |= 0x10;
+        hw.kasel[p0] = 0x1F;
+        dirty[0].kasel |= bit;
+        dirty[0].groups |= 0x10;
+        dirty[1].kasel |= bit;
+        dirty[1].groups |= 0x10;
+        return;
+    }
+}
+
+#define LAYER_FIELD(l, T, off) (*(T*)((u8*)(l) + (off)))
+static inline void layerMark(GSgfxLayer* l, u32 sum, u32 off, u32 bit) {
+#ifdef __MWERKS__
+    LAYER_FIELD(l, u32, off) |= bit;
+    LAYER_F(l, u32 *, 0x16A8, dirty[0].groups) |= sum;
+    LAYER_FIELD(l, u32, off + 0xB8) |= bit;
+    LAYER_F(l, u32 *, 0x1760, dirty[1].groups) |= sum;
+#else
+    GSL_IN(l, u32, dirty[0], 0x16A8, off) |= bit;
+    l->dirty[0].groups |= sum;
+    GSL_IN(l, u32, dirty[1], 0x1760, off + 0xB8) |= bit;
+    l->dirty[1].groups |= sum;
+#endif
+}
+
+struct peShapeLightVec : Vec {
+    peShapeLightVec(const Vec& o) {
+        x = o.x;
+        y = o.y;
+        z = o.z;
+    }
+    peShapeLightVec(f32 x_, f32 y_, f32 z_) {
+        x = x_;
+        y = y_;
+        z = z_;
+    }
+};
+
+struct peShapeLight {
+    u16 dirty;
+    u8 pad2[2];
+    s32 type;
+    u32 color;
+    Vec pos;
+    Vec dir;
+};
+
+static inline void lightSetPos(GSgfxLight* light, const Vec& p) {
+    peShapeLight* l = (peShapeLight*)light;
+    switch (l->type) {
+    case 0:
+        return;
+    case 2:
+        l->pos.x = p.x;
+        l->pos.y = p.y;
+        l->pos.z = p.z;
+        break;
+    case 1:
+        l->pos.x = p.x;
+        l->pos.y = p.y;
+        l->pos.z = p.z;
+        break;
+    }
+    l->dirty |= 2;
+}
+
+static inline void lightSetDir(GSgfxLight* light, Vec* dir) {
+    peShapeLight* l = (peShapeLight*)light;
+    switch (l->type) {
+    case 0:
+    case 1:
+        l->dir.x = dir->x;
+        l->dir.y = dir->y;
+        l->dir.z = dir->z;
+        l->dirty |= 4;
+        break;
+    }
+}
+
+#ifdef __MWERKS__
+struct peShapeLayerLights {
+    u8 pad0[0xD94];
+    u8 numLights;
+    u8 padD95[3];
+    GSgfxLight* lights[8];
+};
+#endif
+
+static inline void layerSetLights(GSgfxLayer* l, u8 n, GSgfxLight** lights) {
+#ifdef __MWERKS__
+    peShapeLayerLights* ll = (peShapeLayerLights*)l;
+    ll->numLights = n;
+    for (u8 i = 0; i < 8; i++) {
+        if (i < n) {
+            ll->lights[i] = lights[i];
+        } else {
+            ll->lights[i] = NULL;
+        }
+    }
+#else
+    l->hw.lightCount = n;
+    for (u8 i = 0; i < 8; i++) {
+        if (i < n) {
+            l->hw.lights[i] = (u8*)lights[i];
+        } else {
+            l->hw.lights[i] = NULL;
+        }
+    }
+#endif
+    layerMark(l, 4, 0x16BC, 0x10);
+}
+
+static inline peShapeLightVec peShapeViewPos(const Vec* src) {
+    Vec p;
+    PSMTXMultVec((MtxPtr)(g_CameraMatrix), (Vec*)src, &p);
+    return peShapeLightVec(p);
+}
+
+static inline void peShapeLightFromSpin(GSgfxLight*& light1, peShapeContainer* c) {
+    Vec dir;
+    Vec* src = GC_VEC3P(Vec, (gc_vec(Vec)*)((u8*)c->shape + 0x5C));
+    if (PSVECSquareMag(src) < 0.00001f) {
+        dir.x = 0.0f;
+        dir.y = -1.0f;
+        dir.z = 0.0f;
+    } else {
+        Vec* p = GC_VEC3P(Vec, (gc_vec(Vec)*)((u8*)c->shape + 0x5C));
+        Vec neg;
+        neg.x = -p->x;
+        neg.y = -p->y;
+        neg.z = -p->z;
+        dir = neg;
+        PSVECNormalize(&dir, &dir);
+    }
+    PSMTXMultVecSR((MtxPtr)(g_CameraMatrix), &dir, &dir);
+    lightSetDir(light1, &dir);
+}
+
+static inline bool canRender(peShapeContainer* c) {
+    if (!c->started) {
+        return false;
+    }
+    u32 flags = GC_AT(u32, c->shape, 0);
+    if (c->count == 0) {
+        return false;
+    }
+    if (g_render_pass != 1) {
+        return false;
+    }
+    switch (M2C_NAMED(g_current_layer, s32 *, 0x28, id)) {
+    case 0:
+        if (flags & 0x200000) {
+            return true;
+        }
+        break;
+    case 2:
+        if (flags & 0x400000) {
+            return true;
+        }
+        if (!(flags & 0x03E00008)) {
+            return true;
+        }
+        break;
+    case 4:
+        if (flags & 8) {
+            return true;
+        }
+        break;
+    case 1:
+        if (flags & 0x800000) {
+            return true;
+        }
+        break;
+    case 3:
+        if (flags & 0x01000000) {
+            return true;
+        }
+        break;
+    case 5:
+        if (flags & 0x02000000) {
+            return true;
+        }
+        break;
+    default:
+        return false;
+    }
+    return false;
+}
+
+void peShapeContainer::Render() {
+    peShapeNode *var_r30_2;
+    s32 temp_r31;
+
+    if (THIS_F(u8 *, 0x19, started)) {
+        if (canRender(this)) {
+            temp_r31 = GC_AT(s32, THIS_F(_peShape **, 0x20, shape), 0);
+            if (temp_r31 & 0x800) {
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0xD8C, hw.cullMode) = 2;
+                    layerMark(l, 2, 0x16B8, 2);
+                }
+            } else {
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0xD8C, hw.cullMode) = 0;
+                    layerMark(l, 2, 0x16B8, 2);
+                }
+            }
+            particleEngineSetupTexture(0, PC_PTRV(GC_AT(s32, THIS_F(_peShape **, 0x20, shape), 0x74)), 0, 0, (temp_r31 & 0x20) ? GS_TEXFILTER_LINEAR : GS_TEXFILTER_NEAR,
+                                       (temp_r31 & 0x40) ? GS_TEXFILTER_LINEAR : GS_TEXFILTER_NEAR);
+            particleEngineSetupBlendMode(2);
+            if (temp_r31 & 0x200) {
+                GSgfxLight* light0;
+                GSgfxLight* light1;
+                GSgfxLight* lights[2] = {NULL, NULL};
+                u8 numLights;
+                lights[0] = GC_AT(GSgfxLight*, THIS_F(_peShape **, 0x20, shape), 0x78);
+                light0 = lights[0];
+                numLights = 1;
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s8 *, 0xEAC, hw.nTevStages) = 1;
+                    layerMark(l, 8, 0x16CC, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s8 *, 0xDB8, hw.nChans) = 1;
+                    layerMark(l, 4, 0x16BC, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0x1170, hw.colorOp[0].op) = 0;
+                    LAYER_F(l, s32 *, 0x1174, hw.colorOp[0].bias) = 0;
+                    LAYER_F(l, s32 *, 0x1178, hw.colorOp[0].scale) = 0;
+                    LAYER_F(l, s8 *, 0x117C, hw.colorOp[0].clamp) = 1;
+                    LAYER_F(l, s32 *, 0x1180, hw.colorOp[0].reg) = 0;
+                    layerMark(l, 8, 0x16DC, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0x12B0, hw.alphaOp[0].op) = 0;
+                    LAYER_F(l, s32 *, 0x12B4, hw.alphaOp[0].bias) = 0;
+                    LAYER_F(l, s32 *, 0x12B8, hw.alphaOp[0].scale) = 0;
+                    LAYER_F(l, s8 *, 0x12BC, hw.alphaOp[0].clamp) = 1;
+                    LAYER_F(l, s32 *, 0x12C0, hw.alphaOp[0].reg) = 0;
+                    layerMark(l, 8, 0x16E0, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0xF70, hw.colorIn[0][0]) = 0xF;
+                    LAYER_F(l, s32 *, 0xF74, hw.colorIn[0][1]) = 0xA;
+                    LAYER_F(l, s32 *, 0xF78, hw.colorIn[0][2]) = 8;
+                    LAYER_F(l, s32 *, 0xF7C, hw.colorIn[0][3]) = 0xF;
+                    layerMark(l, 8, 0x16D4, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0x1544, hw.kasel[0]) = 0x1C;
+                    layerMark(l, 0x10, 0x1700, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0x1070, hw.alphaIn[0][0]) = 7;
+                    LAYER_F(l, s32 *, 0x1074, hw.alphaIn[0][1]) = 6;
+                    LAYER_F(l, s32 *, 0x1078, hw.alphaIn[0][2]) = 4;
+                    LAYER_F(l, s32 *, 0x107C, hw.alphaIn[0][3]) = 7;
+                    layerMark(l, 8, 0x16D8, 1);
+                }
+                lightSetPos(light0, peShapeViewPos(GC_VEC3P(Vec, (gc_vec(Vec)*)((u8*)THIS_F(_peShape **, 0x20, shape) + 0x5C))));
+                g_current_layer->cunitChannelGen(0, (GSgfxCunitAlpha)0, (GSgfxCunitSrc)0, (GSgfxCunitSrc)0, 1, &light0, (GSgfxLightType)2, (GSgfxDiffuseFunc)2);
+                if (temp_r31 & 0x400) {
+                    light1 = GC_AT(GSgfxLight*, THIS_F(_peShape **, 0x20, shape), 0x7C);
+                    numLights = 2;
+                    lights[1] = light1;
+                    {
+                        GSgfxLayer* l = g_current_layer;
+                        LAYER_F(l, s8 *, 0xEAC, hw.nTevStages) = 2;
+                        layerMark(l, 8, 0x16CC, 1);
+                    }
+                    {
+                        GSgfxLayer* l = g_current_layer;
+                        LAYER_F(l, s32 *, 0xEBC, hw.tevOrder[1][0]) = 0xFF;
+                        LAYER_F(l, s32 *, 0xEC0, hw.tevOrder[1][1]) = 0xFF;
+                        LAYER_F(l, s32 *, 0xEC4, hw.tevOrder[1][2]) = 5;
+                        layerMark(l, 8, 0x16D0, 2);
+                    }
+                    {
+                        GSgfxLayer* l = g_current_layer;
+                        LAYER_F(l, s32 *, 0x1184, hw.colorOp[1].op) = 0;
+                        LAYER_F(l, s32 *, 0x1188, hw.colorOp[1].bias) = 0;
+                        LAYER_F(l, s32 *, 0x118C, hw.colorOp[1].scale) = 0;
+                        LAYER_F(l, s8 *, 0x1190, hw.colorOp[1].clamp) = 1;
+                        LAYER_F(l, s32 *, 0x1194, hw.colorOp[1].reg) = 0;
+                        layerMark(l, 8, 0x16DC, 2);
+                    }
+                    {
+                        GSgfxLayer* l = g_current_layer;
+                        LAYER_F(l, s32 *, 0x12C4, hw.alphaOp[1].op) = 0;
+                        LAYER_F(l, s32 *, 0x12C8, hw.alphaOp[1].bias) = 0;
+                        LAYER_F(l, s32 *, 0x12CC, hw.alphaOp[1].scale) = 0;
+                        LAYER_F(l, s8 *, 0x12D0, hw.alphaOp[1].clamp) = 0;
+                        LAYER_F(l, s32 *, 0x12D4, hw.alphaOp[1].reg) = 0;
+                        layerMark(l, 8, 0x16E0, 2);
+                    }
+                    {
+                        GSgfxLayer* l = g_current_layer;
+                        LAYER_F(l, s32 *, 0xF80, hw.colorIn[1][0]) = 0xF;
+                        LAYER_F(l, s32 *, 0xF84, hw.colorIn[1][1]) = 0xA;
+                        LAYER_F(l, s32 *, 0xF88, hw.colorIn[1][2]) = 0xC;
+                        LAYER_F(l, s32 *, 0xF8C, hw.colorIn[1][3]) = 0;
+                        layerMark(l, 8, 0x16D4, 2);
+                    }
+                    {
+                        GSgfxLayer* l = g_current_layer;
+                        LAYER_F(l, s32 *, 0x1080, hw.alphaIn[1][0]) = 7;
+                        LAYER_F(l, s32 *, 0x1084, hw.alphaIn[1][1]) = 7;
+                        LAYER_F(l, s32 *, 0x1088, hw.alphaIn[1][2]) = 7;
+                        LAYER_F(l, s32 *, 0x108C, hw.alphaIn[1][3]) = 0;
+                        layerMark(l, 8, 0x16D8, 2);
+                    }
+                    {
+                        GSgfxLayer* l = g_current_layer;
+                        LAYER_F(l, s8 *, 0xDB8, hw.nChans) = 2;
+                        layerMark(l, 4, 0x16BC, 1);
+                    }
+                    g_current_layer->cunitChannelGen(1, (GSgfxCunitAlpha)0, (GSgfxCunitSrc)0, (GSgfxCunitSrc)0, 1, &light1, (GSgfxLightType)0, (GSgfxDiffuseFunc)2);
+                    peShapeLightFromSpin(light1, this);
+                }
+                layerSetLights(g_current_layer, numLights, lights);
+            } else {
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s8 *, 0xDB8, hw.nChans) = 0;
+                    layerMark(l, 4, 0x16BC, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s8 *, 0xEAC, hw.nTevStages) = 1;
+                    layerMark(l, 8, 0x16CC, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0xEB0, hw.tevOrder[0][0]) = 0;
+                    LAYER_F(l, s32 *, 0xEB4, hw.tevOrder[0][1]) = 0;
+                    LAYER_F(l, s32 *, 0xEB8, hw.tevOrder[0][2]) = 0xFF;
+                    layerMark(l, 8, 0x16D0, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0x1170, hw.colorOp[0].op) = 0;
+                    LAYER_F(l, s32 *, 0x1174, hw.colorOp[0].bias) = 0;
+                    LAYER_F(l, s32 *, 0x1178, hw.colorOp[0].scale) = 0;
+                    LAYER_F(l, s8 *, 0x117C, hw.colorOp[0].clamp) = 1;
+                    LAYER_F(l, s32 *, 0x1180, hw.colorOp[0].reg) = 0;
+                    layerMark(l, 8, 0x16DC, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0x12B0, hw.alphaOp[0].op) = 0;
+                    LAYER_F(l, s32 *, 0x12B4, hw.alphaOp[0].bias) = 0;
+                    LAYER_F(l, s32 *, 0x12B8, hw.alphaOp[0].scale) = 0;
+                    LAYER_F(l, s8 *, 0x12BC, hw.alphaOp[0].clamp) = 1;
+                    LAYER_F(l, s32 *, 0x12C0, hw.alphaOp[0].reg) = 0;
+                    layerMark(l, 8, 0x16E0, 1);
+                }
+                ((GSgfxLayer*)(g_current_layer))->tunitKRegSel(0U, (GSgfxTunitKReg)(0));
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0xF70, hw.colorIn[0][0]) = 0xF;
+                    LAYER_F(l, s32 *, 0xF74, hw.colorIn[0][1]) = 0xE;
+                    LAYER_F(l, s32 *, 0xF78, hw.colorIn[0][2]) = 8;
+                    LAYER_F(l, s32 *, 0xF7C, hw.colorIn[0][3]) = 0xF;
+                    layerMark(l, 8, 0x16D4, 1);
+                }
+                {
+                    GSgfxLayer* l = g_current_layer;
+                    LAYER_F(l, s32 *, 0x1070, hw.alphaIn[0][0]) = 7;
+                    LAYER_F(l, s32 *, 0x1074, hw.alphaIn[0][1]) = 6;
+                    LAYER_F(l, s32 *, 0x1078, hw.alphaIn[0][2]) = 4;
+                    LAYER_F(l, s32 *, 0x107C, hw.alphaIn[0][3]) = 7;
+                    layerMark(l, 8, 0x16D8, 1);
+                }
+            }
+            M2C_NAMED(g_current_layer, GSgfxVF **, 0x199C, curVF) = GSgfxVFGetPredef(4);
+            var_r30_2 = THIS_F(peShapeNode **, 0x10, activeList);
+            while (var_r30_2 != NULL) {
+                ((peShapeNode*)(var_r30_2))->Render((_peShape*)(THIS_F(_peShape **, 0x20, shape)));
+                var_r30_2 = (peShapeNode*)PE_NODE_LINK28(var_r30_2);
+            }
+            particleEngineSetDefaultRenderState(1);
+        }
+    }
+}
+
+void peShapeContainer::Stop() {
+    if ((u8) THIS_F(u8 *, 0x19, started) != 0) {
+        ((peContainer*)this)->PreUpdate();
+        THIS_F(u8 *, 0x19, started) = 0U;
+        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x800000) {
+            peContainer::SetLayerVisibility((GSgfxLayerID)1, false);
+        }
+        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x01000000) {
+            peContainer::SetLayerVisibility((GSgfxLayerID)3, false);
+        }
+        if (GC_AT(s32, THIS_F(u8 **, 0x20, shape), 0) & 0x02000000) {
+            peContainer::SetLayerVisibility((GSgfxLayerID)5, false);
+        }
+        ((peContainer*)((peContainer *) this))->RemoveAll();
+    }
+}

@@ -970,18 +970,20 @@ static int TExpAssignReg(HSD_TExp* texp, HSD_TExpRes* res)
 
 static inline s32 UndefOrS(s32 val, s32 def)
 {
+    s32 res = val;
     if (val == HSD_TE_UNDEF) {
-        val = def;
+        res = def;
     }
-    return val;
+    return res;
 }
 
 static inline u32 UndefOr(u32 val, u32 def)
 {
+    u32 res = val;
     if (val == HSD_TE_UNDEF) {
-        val = def;
+        res = def;
     }
-    return val;
+    return res;
 }
 
 static void TExp2TevDesc(HSD_TExp* texp, HSD_TExpTevDesc* desc,
@@ -1093,11 +1095,13 @@ static void HSD_TExpSetReg(HSD_TExp* texp)
     int i;
     GXColor reg[8];
     u32 changed;
-    HSD_TECnst* clist = &texp->cnst;
+    HSD_TECnst* clist;
 
     changed = 0;
 
-    while (clist != NULL) {
+
+    while (texp != NULL) {
+        clist = &texp->cnst;
         HSD_ASSERT(1453, clist->type == HSD_TE_CNST);
         if (clist->reg < 8) {
             changed |= 1 << clist->reg;
@@ -1199,7 +1203,7 @@ static void HSD_TExpSetReg(HSD_TExp* texp)
                 }
             }
         }
-        clist = &clist->next->cnst;
+        texp = clist->next;
     }
     if (changed != 0) {
         static GXTevKColorID id[4] = { GX_KCOLOR0, GX_KCOLOR1, GX_KCOLOR2,

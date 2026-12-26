@@ -233,7 +233,7 @@ void GSgfxPerfbarRender(GSgfxLayer* layer) {
     layer->hw.alphaRef1 = 0;
     layer->hw.zCompLoc = 1;
     GFX_DIRTY(layer, 24, 0x10, 0x40)
-    layer->hw.cullMode = 0;
+    layer->hw.cullMode = GSGFX_CULL_NONE;
     GFX_DIRTY(layer, 3, 2, 2)
     layer->hw.clipMode = 1;
     GFX_DIRTY(layer, 3, 4, 2)

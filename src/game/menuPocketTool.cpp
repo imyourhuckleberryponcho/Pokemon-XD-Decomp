@@ -1338,7 +1338,7 @@ void CMenuPokemonCursor::init()
 {
     memset(this, 0, sizeof(*this));
     active = 1;
-    pokemonInit((GCuptr)&pokemon);
+    pokemonInit(&pokemon);
     ant.init();
     before.init();
     flag = 0;
@@ -1386,7 +1386,7 @@ void CMenuPokemonCursor::setPokemon(Pokemon* p)
 {
     before = ant;
     if (p == 0) {
-        pokemonInit((GCuptr)&pokemon);
+        pokemonInit(&pokemon);
         ant.init();
         return;
     }
@@ -1402,7 +1402,7 @@ void CMenuPokemonCursor::setBeforAnt(CAnt& a)
 
 void CMenuPokemonCursor::deletePokemon()
 {
-    pokemonInit((GCuptr)&pokemon);
+    pokemonInit(&pokemon);
     before = ant;
     ant.init();
 }

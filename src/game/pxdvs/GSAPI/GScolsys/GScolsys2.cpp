@@ -1,4 +1,9 @@
 #include <dolphin/types.h>
+#ifdef __MWERKS__
+#include <libc/stddef.h>
+#else
+#include <stddef.h>
+#endif
 #include "game/gc_fused.h"
 #include <game/gcdata.h>
 #include <game/gcptr.h>
@@ -108,7 +113,7 @@ static inline s32 getObj(s32 index, GSCOLSYS2_OBJ*& out) {
         return 2;
     }
     u8* t = (u8*)&GScolsys2 + GScolsys2.cur * sizeof(GSCOLSYS2_FLOOR);
-    t = t + 4;
+    t = t + offsetof(GScolsys2Data, floors);
     t = t + index * sizeof(GSCOLSYS2_OBJ);
     out = (GSCOLSYS2_OBJ*)t;
     return 0;
@@ -159,7 +164,7 @@ s32 GScolsys2GetObjRotMatrix(GSmtx m, u32 index) {
         return 0;
     }
     u8* t = (u8*)&GScolsys2 + GScolsys2.cur * sizeof(GSCOLSYS2_FLOOR);
-    u8* u = t + 4;
+    u8* u = t + offsetof(GScolsys2Data, floors);
     u = u + index * sizeof(GSCOLSYS2_OBJ);
     obj = (GSCOLSYS2_OBJ*)u;
     memcpy(m, mtxIdent, sizeof(GSmtx));
@@ -185,7 +190,7 @@ s32 GScolsys2GetObjMatrix(GSmtx m, u32 index) {
         return 0;
     }
     u8* t = (u8*)&GScolsys2 + GScolsys2.cur * sizeof(GSCOLSYS2_FLOOR);
-    u8* u = t + 4;
+    u8* u = t + offsetof(GScolsys2Data, floors);
     u = u + index * sizeof(GSCOLSYS2_OBJ);
     obj = (GSCOLSYS2_OBJ*)u;
     memcpy(m, mtxIdent, sizeof(GSmtx));

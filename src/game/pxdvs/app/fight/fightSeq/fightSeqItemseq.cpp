@@ -307,32 +307,43 @@ u8 fightSeqItemSeq_AddPoke(Pokemon* pokemon, u8 ball, FIGHT_TRAINER* trainer, He
 extern "C" {
 
 void WS_BALL_THROW(void) {
-    u32 threshold;
     u32 value;
-    u8 bonus;
-    u8 rate = 0;
+    u8 rate;
     FightOutPokemon* target;
     u8 shakes;
-    bonus = 0;
+    Pokemon* pokemon;
+    u16 darkId;
+    u16 ball;
+    u8 catchRate;
+    u32 threshold;
+    u16 monsId;
+    FightItem* item;
+    u32 tikei;
+    FightOutPokemon* attacker;
+    u32 level;
+    s32 hp;
+    u8 bonus;
+    s32 maxHp;
+    FIGHT_TRAINER* trainer;
     u8 work[8];
+
+    rate = 0;
+    bonus = 0;
     fightFloor_GetEncountDataId(0);
     fightSeq_GetWazaSeq();
-    Pokemon* pokemon;
-    u32 tikei = fightFloor_GetTikeiDataId(0);
-    FightOutPokemon* attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
-    u16 monsId;
-    FightItem* item = fightOutPokemon_GetFightItemPtr(attacker);
+    tikei = fightFloor_GetTikeiDataId(0);
+    attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
+    item = fightOutPokemon_GetFightItemPtr(attacker);
     fightItem_GetCount(item);
-    u16 ball = fightItem_GetItemDataId(item);
+    ball = fightItem_GetItemDataId(item);
     target = fightTargetGetPtrAsNowFightType(0x12, 0);
     pokemon = fightOutPokemonGetPokemonPtr(target);
-    u16 darkId = pokemon_GetDarkpokemonDataId(pokemon);
+    darkId = pokemon_GetDarkpokemonDataId(pokemon);
     monsId = pokemon_GetPokemonDataId(pokemon);
-    u32 level = figthOutPokemonGetLevel(target);
-    s32 hp = pokemon_GetHp(pokemon);
-    s32 maxHp = pokemon_GetMaxHp(pokemon);
-    FIGHT_TRAINER* trainer = fightFloorGetFightOutPokemonPtrToFightTrainerPtr(0, attacker);
-    u8 catchRate;
+    level = figthOutPokemonGetLevel(target);
+    hp = pokemon_GetHp(pokemon);
+    maxHp = pokemon_GetMaxHp(pokemon);
+    trainer = fightFloorGetFightOutPokemonPtrToFightTrainerPtr(0, attacker);
     if (pokemonIsDarkPokemon(pokemon) == 1) {
         catchRate = darkPokemonBiosGetHokakuritu(darkId);
     } else {

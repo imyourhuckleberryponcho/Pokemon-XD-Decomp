@@ -190,7 +190,7 @@ extern u8 WAZA_HukitobashiFightEnd[];
 #endif
 u8 fightOutPokemonGetSex(FightOutPokemon* fop);
 void fightWazaInitJoutaiDataId(void* waza, u16 id);
-u8 wazaDB_GetZokuseiDataId(u32 id);
+u8 wazaDB_GetZokuseiDataId(u16 id);
 #ifdef __MWERKS__
 extern u8 WAZA_Donkan[];
 extern u8 WAZA_HitCalcOnly[];
@@ -3309,21 +3309,21 @@ void WS_TEXTURE(void) {
 
 extern "C" {
 u8 fightSeqGetTextureZokuseiAry(FightOutPokemon* p, s32* ary) {
-    u32 waza;
-    void* pk;
-    u8 count;
+    int slot;
     u32 zok;
-    int i;
-
+    u8 j;
+    u8 count;
+    void* pk;
+    u8 i;
     pk = fightOutPokemonGetPokemonPtr(p);
-    for (i = 0; (u8)i < 4; i++) {
-        ary[(u8)i] = -1;
+    for (i = 0; i < 4; i++) {
+        ary[i] = -1;
     }
     count = 0;
-    for (i = 0; (u8)i < 4; i++) {
-        u8 slot = i;
+    for (j = 0; j < 4; j++) {
+        slot = j;
         if (pokemonWazaCheckValid(pk, slot) == 1) {
-            waza = _getWaza(pk, slot);
+            u16 waza = pokemon_GetPokemonWazaDataId(pk, slot);
             if (waza != 0xA5 && wazaCheckDarkWaza(waza) != 1) {
                 zok = wazaDB_GetZokuseiDataId(waza);
                 if (zok == 9) {
@@ -3394,7 +3394,9 @@ fail:
     fightSeq_JumpWazaSeq(WAZA_Hukitobashi);
     return 1;
 roll:
-    if ((u16)((((la + lb) * (u8)HSD_Rand()) >> 8) + 1) > lb / 4) {
+    u16 rnd = HSD_Rand();
+    int sum = la + lb;
+    if ((u16)(((sum * (rnd & 0xFF)) >> 8) + 1) > lb / 4) {
         goto fail;
     }
     fightSeq_JumpWazaSeq((void*)jump);
@@ -3494,30 +3496,28 @@ extern "C" void xg_rel_80B9ACC0_ext(u32 code, FightOutPokemon* target);
 #endif
 extern "C" {
 u8 fightSeqCondChgAct(u8 paraId, u8 type, s32 flags, void* jump) {
-    u8 a = 0;
-    u8 b = 0;
     u32 fl;
-    u8 t;
-    u8 side;
     FightOutPokemon* p;
     void* sidePtr;
-    u32 tokusei;
-    u16 move;
     u16 statusId;
+    u8 a;
+    u8 b;
     s8 cur;
-    s8 delta;
+    u8 side;
+    a = 0;
+    b = 0;
     if (flags & 0x40) {
-        side = 0;
         p = fightTargetGetPtrAsNowFightType(0x11, 0);
+        side = 0;
     } else {
-        side = 1;
         p = fightTargetGetPtrAsNowFightType(0x12, 0);
+        side = 1;
     }
     sidePtr = fightTargetGetPtrAsNowFightType(2, (GCuptr)p);
-    tokusei = fightOutPokemonGetTokuseiDataId(p);
-    move = fightOutPokemon_GetUseWazaDataId(p);
-    fl = (u8)flags;
-    t = fl & 0xbf;
+    u32 tokusei = fightOutPokemonGetTokuseiDataId(p);
+    u16 move = fightOutPokemon_GetUseWazaDataId(p);
+    fl = flags & 0xff;
+    u8 t = fl & 0xbf;
     if (t & 0x80) {
         a = 1;
     }
@@ -3527,7 +3527,7 @@ u8 fightSeqCondChgAct(u8 paraId, u8 type, s32 flags, void* jump) {
     statusId = fightSeqCondChgActTypeToPokemonStatusId(type);
     cur = pokemonGetStatus(p, 0, statusId, 0);
     fightMsgctrlSetValue(0xd, (GCuptr)GSmsgGetGSchar((void*)AbiCntMsgTbl[type]));
-    delta = fightSeqCondChgActParaIdToValue(paraId);
+    s8 delta = fightSeqCondChgActParaIdToValue(paraId);
     if (delta < 0) {
         if (XG_CONST(0, fightSideIsJoutaiDataId(sidePtr, 0x4c)) == 1 && !a && move != 0xae) {
             if ((fl & 0x1f) == 1) {

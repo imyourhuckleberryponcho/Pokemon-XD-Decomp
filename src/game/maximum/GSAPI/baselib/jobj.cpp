@@ -433,11 +433,7 @@ static inline bool HSD_JObjMtxIsDirty(HSD_JObj* jobj)
     return result;
 }
 
-
-#if !defined(__MWERKS__)
-static
-#endif
-    inline void HSD_JObjSetupMatrix(HSD_JObj* jobj)
+static inline void HSD_JObjSetupMatrix(HSD_JObj* jobj)
 {
     if (!jobj || !HSD_JObjMtxIsDirty(jobj)) {
         return;
@@ -1726,9 +1722,9 @@ static void setupInstanceMtx(MtxPtr vmtx, HSD_JObj* jobj, Mtx mtx)
 }
 
 
-
 #pragma push
-#pragma optimization_level 2
+#pragma optimization_level 4
+#pragma opt_loop_invariants off
 void HSD_JObjDispAll(HSD_JObj* jobj, Mtx vmtx, u32 flags, u32 rendermode)
 {
     Mtx mtx;
@@ -2102,6 +2098,41 @@ void HSD_JObjClearFlagsAll(HSD_JObj* jobj, u32 flags)
         }
     }
 }
+
+
+#ifdef __MWERKS__
+void JObjResetRST(HSD_JObj* jobj, HSD_Joint* joint)
+{
+    if (jobj == NULL || joint == NULL) {
+        return;
+    }
+    jobj->rotate.x = joint->rotation.x;
+    jobj->rotate.y = joint->rotation.y;
+    jobj->rotate.z = joint->rotation.z;
+    jobj->scale = joint->scale;
+    jobj->translate = joint->position;
+    if (!(jobj->flags & JOBJ_MTX_INDEP_SRT)) {
+        HSD_JObjSetMtxDirty(jobj);
+    }
+}
+
+void HSD_JObjResetRST(HSD_JObj* jobj, HSD_Joint* joint)
+{
+    if (jobj == NULL || joint == NULL) {
+        return;
+    }
+    JObjResetRST(jobj, joint);
+    if (!(jobj->flags & JOBJ_INSTANCE)) {
+        HSD_JObj* child_jobj = jobj->child;
+        HSD_Joint* child_joint = joint->child;
+        while (child_jobj != NULL) {
+            HSD_JObjResetRST(child_jobj, child_joint);
+            child_jobj = child_jobj->next;
+            child_joint = child_joint != NULL ? child_joint->next : NULL;
+        }
+    }
+}
+#endif
 
 HSD_JObj* HSD_JObjAlloc(void)
 {

@@ -1767,21 +1767,20 @@ bool ModelSequence::ModelMotionStart() {
         if (frames < 1.0f) {
             frames = 1.0f;
         }
-        u16 t = (timer >> 1) & 0x7FFF;
-        u16 rem = t;
-        if (t != 0) {
-            rem = t - 1;
+        u16 rem = timer / 2;
+        if (rem != 0) {
+            rem--;
         }
         u16 divisor = OSf32tou16(frames);
         m_timer = GC_DIVS((u16)rem, divisor);
         u16 mod = OSf32tou16(0.5f + frames);
-        u16 part = GC_MODS(rem, mod);
-        if (part == 0 && m_timer != 0) {
-            part = OSf32tou16(0.5f + frames);
+        rem %= mod;
+        if (rem == 0 && m_timer != 0) {
+            rem = OSf32tou16(0.5f + frames);
             m_timer--;
         }
         m_stepRestart = 1;
-        GSmodelSetAnimFrame(m_model, frames - OSu16tof32(part));
+        GSmodelSetAnimFrame(m_model, frames - OSu16tof32(rem));
         GSmodelStartAnimation(m_model);
     }
     return true;

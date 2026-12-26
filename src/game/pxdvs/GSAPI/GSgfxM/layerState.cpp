@@ -127,9 +127,16 @@ enum GSgfxTunitFunc {};
 enum GSgfxTgenFunc {};
 enum GSgfxTgenSrc {};
 
-struct GSgfxCol {
-    u32 v;
+union GSgfxCol {
+    u32 rgba;
+    struct {
+        u8 r, g, b, a;
+    } channels;
 };
+static inline GSgfxCol DefaultUntexturedColor() {
+    const GSgfxCol color = {(128U << 24) | (128U << 16) | (128U << 8) | 128U};
+    return color;
+}
 enum GSgfxLayerID {};
 enum GSgfxLayerType {};
 #include <game/gsgfxlayer.h>
@@ -163,6 +170,16 @@ public:
     }
     inline void markCommon(u8 vc, u8 tex, u8 mode);
     inline void markStage(u32 i, u32 a, u32 b, u32 c);
+    inline void cunitColor(u8 channel, GSgfxCol amb, GSgfxCol mat) {
+        *(u32*)&hw.amb[channel] = amb.rgba;
+        *(u32*)&hw.mat[channel] = mat.rgba;
+        dirty[0].amb |= 1 << channel;
+        dirty[0].mat |= 1 << channel;
+        dirty[0].groups |= 4;
+        dirty[1].amb |= 1 << channel;
+        dirty[1].mat |= 1 << channel;
+        dirty[1].groups |= 4;
+    }
 };
 
 #ifdef __MWERKS__
@@ -371,6 +388,12 @@ struct ColorCache {
     GSgfxLayerRGBA color;
 };
 
+struct GSStateSwapMode { s32 raster, texture; };
+struct GSStateSelCache {
+    s32 kColorSel[16];
+    s32 kAlphaSel[16];
+    GSStateSwapMode swapMode[16];
+};
 struct GSState {
     u32 dirty;
     u32 dTref;
@@ -441,7 +464,10 @@ struct GSState {
     u8 sizeW1;
     u8 pad405[3];
     s32 sizeOff1;
-    u8 coordScale[16];
+    union {
+        u8 coordScale[16];
+        struct { u8 line, point; } texOffsets[8];
+    };
     s32 c41c;
     u32 projCache[6];
     u8 c438;
@@ -463,7 +489,10 @@ struct GSState {
     TevOpCache colorOp[16];
     TevOpCache alphaOp[16];
     u8 kcolFlag[4][5];
-    s32 cA24[64];
+    union {
+        s32 cA24[64];
+        GSStateSelCache sel;
+    };
     s32 swapCache[4][4];
     u8 indStatus[16];
     s32 indOrder[4][2];
@@ -547,17 +576,13 @@ inline void GSgfx_GCSetTevSwapModeTable(s32 t, s32 r, s32 g, s32 b, s32 a);
 void GSgfx_GCWriteFog(u32 type, f32 startz, f32 endz, f32 nearz, f32 farz);
 void GSgfx_GCWriteTevIndBumpST(unsigned int stage, u8 indId, s32 mtx);
 void GSgfx_GCWriteTevIndTile(u32 stage, u8 indId, u16 sizeS, u16 sizeT, u16 spaceS, u16 spaceT, u32 fmt, s32 mtx, u32 bias, u32 alpha);
-void GSgfx_GCWriteTexCoordGen(u32 coord, s32 func, s32 src, u32 mtxIdx, u8 normalize, u32 postMtx);
+void GSgfx_GCWriteTexCoordGen(int coord, s32 func, s32 src, u32 mtxIdx, u8 normalize, u32 postMtx);
 void GXInitFogAdjTable(GXFogAdjTable *table, u16 width, const f32 projmtx[4][4]);
 extern s32 cm2hw_localstatic3_GSgfx_GCWriteCullMode;
 extern s32 jtbl_1693;
 }
 extern "C++" {
-#ifdef __MWERKS__
-s32 GSgfxVideoSetViewport(float, float, float, float, bool);
-#else
 void GSgfxVideoSetViewport(f32 x, f32 y, f32 x2, f32 y2, bool b);
-#endif
 }
 
 inline void GSIndSet(s32 stage, u8 indId, u8 fmt, u8 bias, u8 mtx, u8 ws, u8 wt, s32 addPrev, u8 utc, s32 alpha) {
@@ -728,26 +753,6 @@ inline void GSgfx_GCSetNumTexGens(u8 n) {
     }
 }
 
-inline void GSgfx_GCSetLineWidth(u8 width, s32 offset) {
-    if (gsgfxState->sizeW0 != width || gsgfxState->sizeOff0 != offset) {
-        gsgfxState->r1ec.lw = width;
-        gsgfxState->r1ec.f16 = offset;
-        gsgfxState->dirty |= 0x400;
-        gsgfxState->sizeW0 = width;
-        gsgfxState->sizeOff0 = offset;
-    }
-}
-
-inline void GSgfx_GCSetPointSize(u8 size, s32 offset) {
-    if (gsgfxState->sizeW1 != size || gsgfxState->sizeOff1 != offset) {
-        gsgfxState->r1ec.pw = size;
-        gsgfxState->r1ec.f19 = offset;
-        gsgfxState->dirty |= 0x400;
-        gsgfxState->sizeW1 = size;
-        gsgfxState->sizeOff1 = offset;
-    }
-}
-
 inline void GSgfx_GCSetTexOffsets(s32 coord, u8 line, u8 point) {
     if (gsgfxState->coordScale[coord * 2] != line || gsgfxState->coordScale[coord * 2 + 1] != point) {
         gsgfxState->suS[coord].lf = line;
@@ -758,57 +763,21 @@ inline void GSgfx_GCSetTexOffsets(s32 coord, u8 line, u8 point) {
     }
 }
 
-inline void GSgfx_GCSetCoPlanar(u8 enable) {
-    if (gsgfxState->c438 != enable) {
-        gsgfxState->genMode.b19 = enable;
-        gsgfxState->dirty |= 1;
-        gsgfxState->c438 = enable;
+static inline void UploadTexCoordOffsets(u32 coord, u8 line, u8 point) {
+    if (gsgfxState->texOffsets[coord].line != line || gsgfxState->texOffsets[coord].point != point) {
+        gsgfxState->suS[coord].lf = line;
+        gsgfxState->suS[coord].pf = point;
+        gsgfxState->d0c |= 1UL << coord;
+        gsgfxState->texOffsets[coord].line = line;
+        gsgfxState->texOffsets[coord].point = point;
     }
 }
 
-inline void GSgfx_GCWriteCullMode(s32 mode) {
-    static const u8 cm2hw[4] = {0, 2, 1, 3};
+inline void GSgfx_GCWriteCullMode(GSgfxCullType mode) {
+    static u8 cm2hw[4] = {0, 2, 1, 3};
     gsgfxState->genMode.cull = cm2hw[mode];
     gsgfxState->dirty |= 1;
     gsgfxState->c43c = mode;
-}
-
-inline void GSgfx_GCSetCullMode(s32 mode) {
-    if (gsgfxState->c43c != mode) {
-        GSgfx_GCWriteCullMode(mode);
-    }
-}
-
-inline void GSgfx_GCSetTexCoordGen(u32 coord, s32 func, s32 src, u32 mtx, u8 norm, u32 post) {
-    if (gsgfxState->texGen[coord].func != func || gsgfxState->texGen[coord].src != src ||
-        gsgfxState->texGen[coord].mtx != mtx || gsgfxState->texGen[coord].norm != norm ||
-        gsgfxState->texGen[coord].post != post) {
-        GSgfx_GCWriteTexCoordGen(coord, func, src, mtx, norm, post);
-    }
-}
-
-inline void GSgfx_GCSetClipMode(s32 mode) {
-    if (gsgfxState->c440 != mode) {
-        gsgfxState->xf1005 = mode;
-        gsgfxState->dirty |= 0x4000000;
-        gsgfxState->c440 = mode;
-    }
-}
-
-inline void GSgfx_GCSetNumChans(u8 n) {
-    if (gsgfxState->c454 != n) {
-        gsgfxState->genMode.nChan = n;
-        gsgfxState->dirty |= 0x1000001;
-        gsgfxState->c454 = n;
-    }
-}
-
-inline void GSgfx_GCSetNumTevStages(u8 n) {
-    if (gsgfxState->c58c[0] != n) {
-        gsgfxState->genMode.nTev = n - 1;
-        gsgfxState->dirty |= 1;
-        gsgfxState->c58c[0] = n;
-    }
 }
 
 inline void GSgfx_GCSetNumIndStages(u8 n) {
@@ -830,77 +799,57 @@ inline void GSgfx_GCSetTevColor(s32 id, GSColor c) {
 }
 
 struct GSColorS10 { s16 r, g, b, a; };
-inline void GSgfx_GCSetTevColorS10(s32 id, GSColorS10 c) {
-    gsgfxState->kcolA0[id].lo = c.r & 0x7ff;
-    gsgfxState->kcolA0[id].hi = c.a & 0x7ff;
-    gsgfxState->kcolA1[id].lo = c.b & 0x7ff;
-    gsgfxState->kcolA1[id].hi = c.g & 0x7ff;
-    gsgfxState->dKcolA |= 1 << id;
-}
-
-inline void GSgfx_GCSetTevKColorSel(s32 stage, s32 sel) {
-    if (gsgfxState->cA24[stage] != sel) {
-        int pair = stage >> 1;
-        if (stage & 1) {
-            gsgfxState->ksel[pair].kcsel1 = sel;
-        } else {
-            gsgfxState->ksel[pair].kcsel0 = sel;
-        }
-        gsgfxState->dKsel |= 1 << pair;
-        gsgfxState->cA24[stage] = sel;
+enum GSgfxTevReg { GSGFX_TEVPREV, GSGFX_TEVREG0, GSGFX_TEVREG1, GSGFX_TEVREG2 };
+static const u32 TevSignedColorMask = (1U << 11) - 1;
+static inline void UploadRegColor(const GSgfxLayerTevColor* regColor, GSgfxTevReg reg) {
+    const u32 regMask = 1U << reg;
+    if (regColor->type == 0) {
+        GSgfxLayerRGBA color = regColor->v.c;
+        gsgfxState->kcolA0[reg].lo = color.r;
+        gsgfxState->kcolA0[reg].hi = color.a;
+        gsgfxState->kcolA1[reg].lo = color.b;
+        gsgfxState->kcolA1[reg].hi = color.g;
+        gsgfxState->dKcolA |= regMask;
+    } else {
+        GSColorS10 signedColor = *(const GSColorS10*)regColor->v.s10;
+        gsgfxState->kcolA0[reg].lo = signedColor.r;
+        gsgfxState->kcolA0[reg].hi = signedColor.a & TevSignedColorMask;
+        gsgfxState->kcolA1[reg].lo = signedColor.b & TevSignedColorMask;
+        gsgfxState->kcolA1[reg].hi = signedColor.g & TevSignedColorMask;
+        gsgfxState->dKcolA |= regMask;
     }
 }
 
-inline void GSgfx_GCSetTevKAlphaSel(s32 stage, s32 sel) {
-    if (gsgfxState->cA24[stage + 16] != sel) {
-        int pair = stage >> 1;
-        if (stage & 1) {
-            gsgfxState->ksel[pair].kasel1 = sel;
-        } else {
-            gsgfxState->ksel[pair].kasel0 = sel;
-        }
-        gsgfxState->dKsel |= 1 << pair;
-        gsgfxState->cA24[stage + 16] = sel;
+static inline s32 GetTunitKColorSel(const GSgfxLayerHW* state, int stage) {
+    return state->kcsel[stage];
+}
+static inline bool IsCachedKColorSel(const GSState& gx, u32 stage, s32 select) {
+    return gx.sel.kColorSel[stage] == select;
+}
+static inline void SetCachedKColorSel(GSState& gx, u32 stage, s32 select) {
+    gx.sel.kColorSel[stage] = select;
+}
+static inline bool IsCachedKAlphaSel(const GSState& gx, u32 stage, s32 select) {
+    return gx.sel.kAlphaSel[stage] == select;
+}
+static inline void SetCachedKAlphaSel(GSState& gx, u32 stage, s32 select) {
+    gx.sel.kAlphaSel[stage] = select;
+}
+
+enum GSgfxTevStage { GSGFX_TEVSTAGE0 };
+static inline void UploadSwapMode(GSgfxTevStage stage, s32 raster, s32 texture) {
+    if (gsgfxState->sel.swapMode[stage].raster != raster || gsgfxState->sel.swapMode[stage].texture != texture) {
+        gsgfxState->teva[stage].rswap = raster;
+        gsgfxState->teva[stage].tswap = texture;
+        gsgfxState->dTeva |= 1UL << stage;
+        gsgfxState->sel.swapMode[stage].raster = raster;
+        gsgfxState->sel.swapMode[stage].texture = texture;
     }
 }
 
-inline void GSgfx_GCSetTevSwapMode(s32 stage, s32 ras, s32 tex) {
-    if (gsgfxState->cA24[32 + stage * 2] != ras || gsgfxState->cA24[33 + stage * 2] != tex) {
-        gsgfxState->teva[stage].rswap = ras;
-        gsgfxState->teva[stage].tswap = tex;
-        gsgfxState->dTeva |= 1 << stage;
-        gsgfxState->cA24[32 + stage * 2] = ras;
-        gsgfxState->cA24[33 + stage * 2] = tex;
-    }
-}
+static inline void UploadZMode(GSgfxLayerHW* hw, s32 func, u8 enable) {
+    u8 update = hw->zUpdate;
 
-inline void GSgfx_GCSetDstAlpha(u8 enable, u8 alpha) {
-    if (gsgfxState->cBF1[1] != enable || gsgfxState->cBF1[2] != alpha) {
-        gsgfxState->cmode1.en = enable;
-        gsgfxState->cmode1.alpha = alpha;
-        gsgfxState->dirty |= 8;
-        gsgfxState->cBF1[1] = enable;
-        gsgfxState->cBF1[2] = alpha;
-    }
-}
-
-inline void GSgfx_GCSetColorUpdate(u8 enable) {
-    if (gsgfxState->cBC4[0] != enable) {
-        gsgfxState->cmode0.colorUpd = enable;
-        gsgfxState->dirty |= 4;
-        gsgfxState->cBC4[0] = enable;
-    }
-}
-
-inline void GSgfx_GCSetAlphaUpdate(u8 enable) {
-    if (gsgfxState->cBC4[1] != enable) {
-        gsgfxState->cmode0.alphaUpd = enable;
-        gsgfxState->dirty |= 4;
-        gsgfxState->cBC4[1] = enable;
-    }
-}
-
-inline void GSgfx_GCSetZMode(u8 enable, s32 func, u8 update) {
     if (gsgfxState->cBE4 != enable || gsgfxState->cBE8 != func || gsgfxState->cBEC != update) {
         gsgfxState->zmode.enable = enable;
         gsgfxState->zmode.func = func;
@@ -912,29 +861,14 @@ inline void GSgfx_GCSetZMode(u8 enable, s32 func, u8 update) {
     }
 }
 
-inline void GSgfx_GCSetZCompLoc(u8 beforeTex) {
-    if (gsgfxState->c_bf0 != beforeTex) {
-        gsgfxState->peCtrl.zcomploc = beforeTex;
-        gsgfxState->dirty |= 0x10;
-        gsgfxState->c_bf0 = beforeTex;
-    }
-}
-
-inline void GSgfx_GCSetDither(u8 dither) {
-    if (gsgfxState->cBF1[0] != dither) {
-        gsgfxState->cmode0.dither = dither;
-        gsgfxState->dirty |= 4;
-        gsgfxState->cBF1[0] = dither;
-    }
-}
-
-inline void GSgfx_GCSetFogColor(GSColor c) {
-    if (*(u32*)gsgfxState->padc09 != *(u32*)&c || gsgfxState->cC08 == 1) {
-        gsgfxState->r2f4.r = c.r;
-        gsgfxState->r2f4.g = c.g;
-        gsgfxState->r2f4.b = c.b;
+static inline void UploadFogColor(GSColor color) {
+    if (*(u32*)gsgfxState->padc09 != *(u32*)&color || gsgfxState->cC08 == 1) {
+        GSColor fog = color;
+        gsgfxState->r2f4.r = fog.r;
+        gsgfxState->r2f4.g = fog.g;
+        gsgfxState->r2f4.b = fog.b;
         gsgfxState->dirty |= 0x20000;
-        *(u32*)gsgfxState->padc09 = *(u32*)&c;
+        *(u32*)gsgfxState->padc09 = *(u32*)&fog;
         gsgfxState->cC08 = 0;
     }
 }
@@ -975,21 +909,47 @@ void GSgfxLayer::SetupGPUState() {
                             u8 rf_t = tg->tex[0x7c];
                             tg->func = rf_t + 2;
                         }
-                        GSgfx_GCSetTexCoordGen(i, tg->func, tg->src, tg->mtx, tg->norm, tg->post);
+                        u32 post = tg->post;
+                        bool norm = tg->norm;
+                        u32 mtx = tg->mtx;
+                        s32 src = tg->src;
+                        s32 func = tg->func;
+                        const u32 coord = i;
+                        if (gsgfxState->texGen[coord].func != func || gsgfxState->texGen[coord].src != src ||
+                            gsgfxState->texGen[coord].mtx != mtx || gsgfxState->texGen[coord].norm != norm ||
+                            gsgfxState->texGen[coord].post != post) {
+                            GSgfx_GCWriteTexCoordGen(i, func, src, mtx, norm, post);
+                        }
                     }
                 }
                 d->texGen = 0;
             }
             if (d->geom & 4) {
-                GSgfx_GCSetLineWidth(hw->lineWidth, hw->lineOffset);
+                u8 width = hw->lineWidth;
+                s32 offset = hw->lineOffset;
+                if (gsgfxState->sizeW0 != width || gsgfxState->sizeOff0 != offset) {
+                    gsgfxState->r1ec.lw = width;
+                    gsgfxState->r1ec.f16 = offset;
+                    gsgfxState->dirty |= 0x400;
+                    gsgfxState->sizeW0 = width;
+                    gsgfxState->sizeOff0 = offset;
+                }
             }
             if (d->geom & 8) {
-                GSgfx_GCSetPointSize(hw->pointSize, hw->pointOffset);
+                u8 size = hw->pointSize;
+                s32 offset = hw->pointOffset;
+                if (gsgfxState->sizeW1 != size || gsgfxState->sizeOff1 != offset) {
+                    gsgfxState->r1ec.pw = size;
+                    gsgfxState->r1ec.f19 = offset;
+                    gsgfxState->dirty |= 0x400;
+                    gsgfxState->sizeW1 = size;
+                    gsgfxState->sizeOff1 = offset;
+                }
             }
             if (d->texOffsets != 0) {
                 for (int i = 0; i < hw->nTexGens; i++) {
                     if (d->texOffsets & (1 << i)) {
-                        GSgfx_GCSetTexOffsets(i, hw->texOffsets[i][0], hw->texOffsets[i][1]);
+                        UploadTexCoordOffsets(i, hw->texOffsets[i][0], hw->texOffsets[i][1]);
                     }
                 }
                 d->texOffsets = 0;
@@ -1001,13 +961,24 @@ void GSgfxLayer::SetupGPUState() {
         }
         if (d->groups & 2) {
             if (d->raster & 8) {
-                GSgfx_GCSetCoPlanar(hw->coPlanar);
+                u8 enable = hw->coPlanar;
+                if (gsgfxState->c438 != enable) {
+                    gsgfxState->genMode.b19 = enable;
+                    gsgfxState->dirty |= 1;
+                    gsgfxState->c438 = enable;
+                }
             }
             if (d->raster & 2) {
-                GSgfx_GCSetCullMode(hw->cullMode);
+                if (gsgfxState->c43c != hw->cullMode)
+                    GSgfx_GCWriteCullMode(hw->cullMode);
             }
             if (d->raster & 4) {
-                GSgfx_GCSetClipMode(hw->clipMode);
+                s32 mode = hw->clipMode;
+                if (gsgfxState->c440 != mode) {
+                    gsgfxState->xf1005 = mode;
+                    gsgfxState->dirty |= 0x4000000;
+                    gsgfxState->c440 = mode;
+                }
             }
             if (d->raster & 1) {
                 GSgfx_GCSetScissor(hw->scissor[0], hw->scissor[1], hw->scissor[2], hw->scissor[3], 0, 0);
@@ -1019,24 +990,33 @@ void GSgfxLayer::SetupGPUState() {
         }
         if (d->groups & 4) {
             if (d->light & 1) {
-                GSgfx_GCSetNumChans(hw->nChans);
+                u8 n = hw->nChans;
+                if (gsgfxState->c454 != n) {
+                    gsgfxState->genMode.nChan = n;
+                    gsgfxState->dirty |= 0x1000001;
+                    gsgfxState->c454 = n;
+                }
             }
             if (d->chanCtrl != 0) {
                 for (int i = 0; i < 4; i++) {
                     if (d->chanCtrl & (1 << i)) {
                         GSgfxLayerChan* ch = &hw->chan[i];
                         if (ch->enable != 0) {
-                            s32 attn = ch->attn;
+                            u8 j;
                             u8** lp;
                             u32 mask;
-                            for (lp = ch->lights, mask = 0; *lp != NULL; lp++) {
+                            s32 attn = ch->attn;
+                            lp = ch->lights;
+                            mask = 0;
+                            while (*lp != NULL) {
                                 u8* light = *lp;
-                                for (u8 j = 0; j < 8; j++) {
+                                for (j = 0; j < 8; j++) {
                                     s32 type = *(s32*)(light + 4);
                                     if (attn == type || (attn == 2 && type == 1)) {
                                         mask |= 1 << light[0x7c];
                                     }
                                 }
+                                lp++;
                             }
                             ch->lightMask = mask;
                         } else {
@@ -1067,7 +1047,12 @@ void GSgfxLayer::SetupGPUState() {
         }
         if (d->groups & 8) {
             if (d->tev & 1) {
-                GSgfx_GCSetNumTevStages(hw->nTevStages);
+                if (gsgfxState->c58c[0] != hw->nTevStages) {
+                    u8 n = hw->nTevStages;
+                    gsgfxState->genMode.nTev = n - 1;
+                    gsgfxState->dirty |= 1;
+                    gsgfxState->c58c[0] = n;
+                }
             }
             if (d->tevOrder != 0) {
                 for (int i = 0; i < hw->nTevStages; i++) {
@@ -1116,11 +1101,8 @@ void GSgfxLayer::SetupGPUState() {
             if (d->tevColor != 0) {
                 for (int i = 0; i < 4; i++) {
                     if (d->tevColor & (1 << i)) {
-                        if (hw->tevColor[i].type == 0) {
-                            GSgfx_GCSetTevColor(i, hw->tevColor[i].v.c);
-                        } else {
-                            GSgfx_GCSetTevColorS10(i, *(GSColorS10*)hw->tevColor[i].v.s10);
-                        }
+                        const GSgfxLayerTevColor* regColor = &hw->tevColor[i];
+                        UploadRegColor(regColor, (GSgfxTevReg)i);
                     }
                 }
                 d->tevColor = 0;
@@ -1135,15 +1117,13 @@ void GSgfxLayer::SetupGPUState() {
                             break;
                         case 1:
                             GSgfx_GCSetTevIndirect(i, ind->v.ind.indId, ind->v.ind.fmt, ind->v.ind.bias, ind->v.ind.mtx,
-                                                   ind->v.ind.ws, ind->v.ind.wt, ind->v.ind.addPrev, ind->v.ind.utc,
+                                                   ind->v.ind.ws, ind->v.ind.wt, (u8)ind->v.ind.addPrev, ind->v.ind.utc,
                                                    ind->v.ind.alpha);
                             break;
-                        case 2: {
-                            s32 rf_t = ind->v.warp.signMod;
-                            GSgfx_GCSetTevIndWarp(i, ind->v.warp.indId, rf_t, ind->v.warp.wrap,
-                                                  ind->v.warp.mtx);
+                        case 2:
+                            GSgfx_GCSetTevIndWarp(i, ind->v.warp.indId, (u8)ind->v.warp.signMod,
+                                                  (u8)ind->v.warp.wrap, ind->v.warp.mtx);
                             break;
-                        }
                         case 3:
                             GSgfx_GCWriteTevIndTile(i, ind->v.tile.indId, ind->v.tile.sizeS, ind->v.tile.sizeT,
                                                     ind->v.tile.spaceS, ind->v.tile.spaceT, ind->v.tile.fmt, ind->v.tile.mtx,
@@ -1199,7 +1179,16 @@ void GSgfxLayer::SetupGPUState() {
             if (d->kcsel != 0) {
                 for (int i = 0; i < hw->nTevStages; i++) {
                     if (d->kcsel & (1 << i)) {
-                        GSgfx_GCSetTevKColorSel(i, hw->kcsel[i]);
+                        s32 kColorSel = GetTunitKColorSel(hw, i);
+                        if (IsCachedKColorSel(*gsgfxState, i, kColorSel))
+                            continue;
+                        int pair = i >> 1;
+                        if ((i & 1) != 0)
+                            gsgfxState->ksel[pair].kcsel1 = kColorSel;
+                        else
+                            gsgfxState->ksel[pair].kcsel0 = kColorSel;
+                        gsgfxState->dKsel |= 1 << pair;
+                        SetCachedKColorSel(*gsgfxState, i, kColorSel);
                     }
                 }
                 d->kcsel = 0;
@@ -1207,7 +1196,16 @@ void GSgfxLayer::SetupGPUState() {
             if (d->kasel != 0) {
                 for (int i = 0; i < hw->nTevStages; i++) {
                     if (d->kasel & (1 << i)) {
-                        GSgfx_GCSetTevKAlphaSel(i, hw->kasel[i]);
+                        s32 kAlphaSel = hw->kasel[i];
+                        if (IsCachedKAlphaSel(*gsgfxState, i, kAlphaSel))
+                            continue;
+                        int pair = i >> 1;
+                        if ((i & 1) != 0)
+                            gsgfxState->ksel[pair].kasel1 = kAlphaSel;
+                        else
+                            gsgfxState->ksel[pair].kasel0 = kAlphaSel;
+                        gsgfxState->dKsel |= 1 << pair;
+                        SetCachedKAlphaSel(*gsgfxState, i, kAlphaSel);
                     }
                 }
                 d->kasel = 0;
@@ -1217,7 +1215,7 @@ void GSgfxLayer::SetupGPUState() {
             if (d->swapSel != 0) {
                 for (int i = 0; i < hw->nTevStages; i++) {
                     if (d->swapSel & (1 << i)) {
-                        GSgfx_GCSetTevSwapMode(i, hw->swapSel[i][0], hw->swapSel[i][1]);
+                        UploadSwapMode((GSgfxTevStage)i, hw->swapSel[i][0], hw->swapSel[i][1]);
                     }
                 }
                 d->swapSel = 0;
@@ -1233,32 +1231,66 @@ void GSgfxLayer::SetupGPUState() {
             }
         }
         if (d->groups & 0x40) {
-            bool zEnable = hw->zEnable != 0;
+            bool zEnable = hw->zEnable;
             s32 zFunc = hw->zFunc;
-            if (hw->zUpdate == 1 && zEnable == 0) {
-                zEnable = 1;
+            if (hw->zUpdate == 1 && !zEnable) {
+                zEnable = true;
                 zFunc = 7;
             }
             if (d->pe & 1) {
                 GSgfx_GCSetBlendMode(hw->blend[0], hw->blend[1], hw->blend[2], hw->blend[3]);
             }
             if (d->pe & 2) {
-                GSgfx_GCSetDstAlpha(hw->dstAlphaEnable, hw->dstAlpha);
+                u8 enable = hw->dstAlphaEnable;
+                u8 alpha = hw->dstAlpha;
+
+                if (gsgfxState->cBF1[1] != enable || gsgfxState->cBF1[2] != alpha) {
+                    gsgfxState->cmode1.en = enable;
+                    gsgfxState->cmode1.alpha = alpha;
+                    gsgfxState->dirty |= 8;
+                    gsgfxState->cBF1[1] = enable;
+                    gsgfxState->cBF1[2] = alpha;
+                }
             }
             if (d->pe & 4) {
-                GSgfx_GCSetColorUpdate(hw->colorUpdate);
-                GSgfx_GCSetAlphaUpdate(hw->alphaUpdate);
-                GSgfx_GCSetZMode(zEnable, zFunc, hw->zUpdate);
+                u8 colorUpdate = hw->colorUpdate;
+
+                if (gsgfxState->cBC4[0] != colorUpdate) {
+                    gsgfxState->cmode0.colorUpd = colorUpdate;
+                    gsgfxState->dirty |= 4;
+                    gsgfxState->cBC4[0] = colorUpdate;
+                }
+
+                u8 alphaUpdate = hw->alphaUpdate;
+
+                if (gsgfxState->cBC4[1] != alphaUpdate) {
+                    gsgfxState->cmode0.alphaUpd = alphaUpdate;
+                    gsgfxState->dirty |= 4;
+                    gsgfxState->cBC4[1] = alphaUpdate;
+                }
+
+                UploadZMode(hw, zFunc, zEnable);
             }
             if (d->pe & 8) {
-                GSgfx_GCSetZMode(zEnable, zFunc, hw->zUpdate);
+                UploadZMode(hw, zFunc, zEnable);
             }
             if (d->pe & 0x10) {
                 GSgfx_GCSetAlphaCompare(hw->alphaComp0, hw->alphaRef0, hw->alphaCmpOp, hw->alphaComp1, hw->alphaRef1);
-                GSgfx_GCSetZCompLoc(hw->zCompLoc);
+                u8 beforeTex = hw->zCompLoc;
+
+                if (gsgfxState->c_bf0 != beforeTex) {
+                    gsgfxState->peCtrl.zcomploc = beforeTex;
+                    gsgfxState->dirty |= 0x10;
+                    gsgfxState->c_bf0 = beforeTex;
+                }
             }
             if (d->pe & 0x20) {
-                GSgfx_GCSetDither(hw->dither);
+                u8 dither = hw->dither;
+                if (gsgfxState->cBF1[0] != dither) {
+                    gsgfxState->cmode0.dither = dither;
+                    gsgfxState->dirty |= 4;
+                    gsgfxState->cBF1[0] = dither;
+                }
             }
             if (d->pe & 0x40) {
                 s32 fogType;
@@ -1272,10 +1304,10 @@ void GSgfxLayer::SetupGPUState() {
                 }
                 GSgfx_GCSetFog(fogType, hw->fogStart, hw->fogEnd, hw->fogNear, hw->fogFar);
                 if (fogType != 0) {
-                    GSgfx_GCSetFogColor(hw->fogColor);
+                    UploadFogColor(hw->fogColor);
                 }
             } else if (d->pe & 0x80) {
-                GSgfx_GCSetFogColor(hw->fogColor);
+                UploadFogColor(hw->fogColor);
             }
             if (d->pe & 0x100) {
                 f32 m[4][4] = {0};
@@ -2012,23 +2044,13 @@ void GSgfxLayer::renderState_NL_NVC_T(u8 n) {
     }
 }
 
-static inline void _cunitColors(GSgfxLayer* l, GSgfxCol amb, GSgfxCol mat) {
-    *(GSgfxCol*)&l->hw.amb[0] = amb;
-    *(GSgfxCol*)&l->hw.mat[0] = mat;
-    l->dirty[0].amb |= 1;
-    l->dirty[0].mat |= 1;
-    l->dirty[0].groups |= 4;
-    l->dirty[1].amb |= 1;
-    l->dirty[1].mat |= 1;
-    l->dirty[1].groups |= 4;
-}
-
 void GSgfxLayer::renderState_NL_NVC_NT() {
-    GSgfxCol g = {0x80808080};
+    GSgfxCol g;
+    g = DefaultUntexturedColor();
     hw.nChans = 1;
     mark(4, 0x16bc, 1);
     markCommon(1, 0, 0);
-    _cunitColors(this, g, g);
+    cunitColor(0, g, g);
     cunitChannelGen(0, (GSgfxCunitAlpha)2, (GSgfxCunitSrc)0, (GSgfxCunitSrc)0, 0, 0, (GSgfxLightType)2, (GSgfxDiffuseFunc)0);
     hw.tevOrder[0][0] = 0xff;
     hw.tevOrder[0][1] = 0xff;
@@ -2040,4 +2062,3 @@ void GSgfxLayer::renderState_NL_NVC_NT() {
     mark(0x20, 0x1704, 1);
 }
 
-extern "C" { void* _emitTbl[] = {(void*)GSgfx_GCSetFogRangeAdj,(void*)GSgfx_GCSetAlphaCompare,(void*)GSgfx_GCSetBlendMode,(void*)GSgfx_GCSetTevSwapModeTable,(void*)GSgfx_GCSetTevKColor,(void*)GSgfx_GCSetIndTexCoordScale,(void*)GSgfx_GCSetIndTexOrder,(void*)GSgfx_GCSetTevIndRepeat,(void*)GSgfx_GCSetTevIndBumpXYZ,(void*)GSgfx_GCSetTevIndWarp,(void*)GSgfx_GCSetTevIndirect,(void*)GSgfx_GCSetTevDirect,(void*)GSgfx_GCSetTevAlphaOp,(void*)GSgfx_GCSetTevColorOp,(void*)GSgfx_GCSetTevAlphaIn,(void*)GSgfx_GCSetTevColorIn,(void*)GSgfx_GCSetTevOrder,(void*)GSgfx_GCSetMatColor,(void*)GSgfx_GCSetAmbColor,(void*)GSgfx_GCSetChanCtrl,(void*)GSgfx_GCSetScissor,(void*)GSgfx_GCSetProjection}; }

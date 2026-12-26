@@ -43,7 +43,7 @@ void* GSgfxLayerFindByID(GCsptr);
 u32 GSmsgGetRect(u32);
 s32 dbgMenuGetRootMenu(void);
 void menuClose(s32);
-s8 menuDataBiosGetDispMax(s32);
+u8 menuDataBiosGetDispMax(s32);
 u8 menuIsCheck(s32);
 #ifdef __MWERKS__
 s32 menuOpenCustom(s32, ...);
@@ -59,10 +59,6 @@ DbgKeyInfo* windowGetKeyInfo(void);
 tagWINDOW_WORK* windowSearchID(s32);
 
 extern s32 _menu_data_number;
-extern s32* _pCursor;
-#ifndef __MWERKS__
-s32* _pCursor;
-#endif
 extern u32 (*debugMenuDataGetNum)(void);
 extern DbgMenuData* (*debugMenuDataGetPtr)(s32);
 
@@ -70,7 +66,7 @@ extern DbgMenuData* (*debugMenuDataGetPtr)(s32);
 
 static s32 _dbgLayerID = -1;
 static u8 _dbgMenuEnable;
-static s32* _pCursorUnused;
+static s32* _pCursor;
 static u8 _dbgMenuMode;
 
 static s32 _dbgMenuSub(s32);
@@ -114,9 +110,7 @@ inline DbgMenuFunc dbgMenuGetFunc(s32 index) {
 
 static s32 _dbgMenuGetIndex(tagWINDOW_WORK* window) {
     s32 index = -1;
-    s32 base = _menu_data_number + 1;
-    s32 id = window->menuID;
-    index = id < base ? index : id - base;
+    index = window->menuID < (_menu_data_number + 1) ? index : window->menuID - (_menu_data_number + 1);
     return index;
 }
 
@@ -381,11 +375,11 @@ u8 dbgMenuGetEnable(void) {
 }
 
 extern "C" {
-static inline void moveCursor(tagWINDOW_WORK* w, s32 repeat, s32 count, s8 visible) {
+static inline void moveCursor(tagWINDOW_WORK* w, s32 repeat, s8 count, s8 visible) {
     s16 cursor;
     s16 top;
-    cursor = w->cursor;
     top = w->top;
+    cursor = w->cursor;
     if (repeat & 1) {
         cursor -= 1;
     } else if (repeat & 2) {
@@ -411,12 +405,9 @@ static inline void moveCursor(tagWINDOW_WORK* w, s32 repeat, s32 count, s8 visib
 }
 
 void dbgMenuCursor(tagWINDOW_WORK* window) {
-    s32 count;
     s32 repeat = windowGetKeyInfo()->repeat;
-    s8 num = _dbgMenuGetMenuNum(window, 0);
-    count = num;
-    s16 visible = menuDataBiosGetDispMax(window->menuID);
-
+    s8 count = _dbgMenuGetMenuNum(window, 0);
+    s8 visible = menuDataBiosGetDispMax(window->menuID);
     if (count < visible) {
         visible = count;
     }

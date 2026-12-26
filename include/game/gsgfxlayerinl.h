@@ -81,7 +81,7 @@ struct GSgfxLayerInline : public GSgfxLayerData {
 
     inline void cullMode(s32 mode)
     {
-        hw.cullMode = mode;
+        hw.cullMode = (GSgfxCullType)mode;
         dirty[0].raster |= 0x2;
         dirty[0].groups |= 0x2;
         dirty[1].raster |= 0x2;

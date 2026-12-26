@@ -74,19 +74,21 @@ static inline void _openRandomMsg() {
     winMsgOpenFieldWithSE(local[RAND16() % 5], 1, 0, 1);
 }
 
-static inline s32 mewAbs(s16 x) {
-    return x < 0 ? -x : x;
+#define ABS(x) ((x) < 0 ? -(x) : (x))
+
+static inline s32 mewScale(s32 v, s32 rate) {
+    return (rate * v) >> 8;
 }
 
-static inline void _scale(MEWPOINTS* mp, u8 sel, u32 rem, s32 base) {
-    if (sel == 0) {
-        mp->a = ((s32)(rem + base) * mp->a) >> 8;
-    } else if (mewAbs(mp->b) > mewAbs(mp->c) && mewAbs(mp->b) > mewAbs(mp->d)) {
-        mp->b = ((s32)(rem + base) * mp->b) >> 8;
-    } else if (mewAbs(mp->c) > mewAbs(mp->b) && mewAbs(mp->c) > mewAbs(mp->d)) {
-        mp->c = ((s32)(rem + base) * mp->c) >> 8;
+static inline void _q5sub(s32 sel, s32 rate, MEWPOINTS* mp) {
+    if ((u8)sel == 0) {
+        mp->a = mewScale(mp->a, rate);
+    } else if (ABS(mp->b) > ABS(mp->c) && ABS(mp->b) > ABS(mp->d)) {
+        mp->b = mewScale(mp->b, rate);
+    } else if (ABS(mp->c) > ABS(mp->b) && ABS(mp->c) > ABS(mp->d)) {
+        mp->c = mewScale(mp->c, rate);
     } else {
-        mp->d = ((s32)(rem + base) * mp->d) >> 8;
+        mp->d = mewScale(mp->d, rate);
     }
 }
 
@@ -99,13 +101,23 @@ static TemplateData* _getWazaFromTmpl(s32 idx, MEWPOINTS* mp);
 static s32 _fillTmplate(u16* tmpl, MEWPOINTS* mp);
 static s32 _searchwaza(MWAZA* tbl, s32 mode, u16* used, s32 usedCount, s32 nth);
 
+static inline u32 mewRand(u32 n) {
+    u16 r = HSD_Rand();
+    return r % n;
+}
+
 static s32 _mewSequence(MEWPOINTS* mp) {
+    TemplateData* t;
+    s32 mid;
+    int yn;
     s32 q1[2];
+    u32 x2;
     u32 x;
     s32 sel;
     s32 res;
     u32 y;
     s32 q2[2];
+    u16 id;
 
     heroMoveInitEvent();
     GSthreadSwitch();
@@ -146,18 +158,20 @@ static s32 _mewSequence(MEWPOINTS* mp) {
     }
     _openRandomMsg();
     winMsgOpenFieldWithSE(0xC6FF, 1, 0, 1);
-    x = HSD_Rand() & 3;
-    y = x;
-    while (x == y) {
+    x2 = HSD_Rand() & 3;
+    y = x2;
+    while (y == x2) {
         y = HSD_Rand() & 3;
     }
+    q2[0] = mewans2[x2];
     q2[1] = mewans2[y];
-    q2[0] = mewans2[x];
     do {
         res = menuSubOpenSelect3(0, q2, 2, 0x34, 0xd1, 0, 2, 1, 0);
     } while (res < 0);
     sel = y;
-    sel = res != 0 ? sel : x;
+    if (res == 0) {
+        sel = x2;
+    }
     winMsgClose(1);
     switch (sel) {
     case 0:
@@ -179,40 +193,31 @@ static s32 _mewSequence(MEWPOINTS* mp) {
     {
         s16 d = mp->d;
         if (d > 0) {
-            mp->a = mp->a + (RAND16() % (d * 2 + 1) - mp->d);
+            mp->a += mewRand(d * 2 + 1) - mp->d;
             if (mp->a < 0) {
                 mp->a = 0;
             }
         }
     }
-    {
-        TemplateData* t = _getWazaFromTmpl(_tmplSelect(mp), mp);
-        s32 mid;
-        int yn;
-        if (t == 0) {
-            return -1;
-        }
-        _wrktmplt.valid = t->valid;
-        _wrktmplt.kind = t->kind;
-        *(WrkWaza*)&_wrktmplt.waza = *(WrkWaza*)&t->waza;
-        if (_fillTmplate(_wrktmplt.waza.w, mp) != 0) {
-            return -1;
-        }
-        winMsgOpenFieldWithSE(0xC721, 1, 0, 1);
-        mid = menuMewWazaGetMenuDataID();
-        winMsgClose(1);
-        menuOpen((u16)mid, 0);
-        yn = menuSubOpenYesNo(1, 0x196, 0xc0, 0);
-        menuClose((u16)mid);
-        menuCloseSync((u16)mid, 1);
-        heroMoveTermEvent();
-        return yn;
+    t = _getWazaFromTmpl(_tmplSelect(mp), mp);
+    if (t == 0) {
+        return -1;
     }
-}
-
-static inline u32 mewRand(u32 n) {
-    u16 r = HSD_Rand();
-    return r % n;
+    _wrktmplt.valid = t->valid;
+    _wrktmplt.kind = t->kind;
+    *(WrkWaza*)&_wrktmplt.waza = *(WrkWaza*)&t->waza;
+    if (_fillTmplate(_wrktmplt.waza.w, mp) != 0) {
+        return -1;
+    }
+    winMsgOpenFieldWithSE(0xC721, 1, 0, 1);
+    mid = menuMewWazaGetMenuDataID();
+    winMsgClose(1);
+    menuOpen(id = mid, 0);
+    yn = menuSubOpenYesNo(1, 0x196, 0xc0, 0);
+    menuClose(id);
+    menuCloseSync(id, 1);
+    heroMoveTermEvent();
+    return yn;
 }
 
 static inline u32 mewRand4() {
@@ -310,6 +315,7 @@ static void _question_5(MEWPOINTS* mp) {
     s32 q[2];
     s32 res;
     u32 r;
+    s32 rnd;
 
     r = RAND16() % 5;
     winMsgOpenFieldWithSE(mewques5[r], 1, 0, 1);
@@ -321,7 +327,8 @@ static void _question_5(MEWPOINTS* mp) {
     winMsgClose(1);
     switch (r) {
     case 0:
-        _scale(mp, res, RAND16() % 487, 0x99);
+        rnd = mewRand(487);
+        _q5sub(res, rnd + 0x99, mp);
         if ((u8)res == 0) {
             mp->state = 1;
         } else {
@@ -329,16 +336,20 @@ static void _question_5(MEWPOINTS* mp) {
         }
         break;
     case 1:
-        _scale(mp, res, RAND16() % 384, 0xb3);
+        rnd = mewRand(384);
+        _q5sub(res, rnd + 0xb3, mp);
         break;
     case 2:
-        _scale(mp, res, RAND16() % 308, 0xcc);
+        rnd = mewRand(308);
+        _q5sub(res, rnd + 0xcc, mp);
         break;
     case 3:
-        _scale(mp, res, RAND16() % 204, 0x100);
+        rnd = mewRand(204);
+        _q5sub(res, rnd + 0x100, mp);
         break;
     case 4:
-        _scale(mp, res, RAND16() % 51, 0x133);
+        rnd = mewRand(51);
+        _q5sub(res, rnd + 0x133, mp);
         break;
     }
 }
@@ -505,14 +516,14 @@ static TemplateData* _getWazaFromTmpl(s32 idx, MEWPOINTS* mp) {
 }
 
 static s32 _fillTmplate(u16* tmpl, MEWPOINTS* mp) {
-    s32 start;
     s32 skip;
+    s32 i;
     MWAZA* base;
     MWAZA* cur;
     s32 tries;
-    s32 i;
-    s32 n;
     s32 v;
+    s32 n;
+    s32 start;
 
     if (mp->a > 12) {
         skip = mp->a - 12;
@@ -531,7 +542,7 @@ static s32 _fillTmplate(u16* tmpl, MEWPOINTS* mp) {
             for (;;) {
                 n = _searchwaza(cur, tmpl[i], tmpl, i, 0);
                 if (n != 0) {
-                    v = RAND16() % (n / 2 + (n / 8 + 1));
+                    v = mewRand(n / 2 + n / 8 + 1);
                     if (v >= n) {
                         v = 0;
                     }

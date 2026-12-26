@@ -1099,6 +1099,184 @@ static inline void rotateByE(Vec* dst, Vec* a, Quaternion* q) {
     mtxMultVecSRE(dst, m, a);
 }
 
+extern "C" void PSVECCrossProduct(const Vec* a, const Vec* b, Vec* axb);
+
+struct pdVec {
+    f32 x, y, z;
+    pdVec() {}
+    pdVec(const pdVec& o) : x(o.x), y(o.y), z(o.z) {}
+    pdVec& operator=(const pdVec& o) {
+        x = o.x;
+        y = o.y;
+        z = o.z;
+        return *this;
+    }
+    pdVec(f32 px, f32 py, f32 pz) : x(px), y(py), z(pz) {}
+};
+struct pdQuat {
+    f32 x, y, z, w;
+    pdQuat() {}
+    pdQuat(const pdQuat& o) {
+        x = o.x; y = o.y; z = o.z; w = o.w;
+    }
+    pdQuat& operator=(const pdQuat& o) {
+        x = o.x; y = o.y; z = o.z; w = o.w;
+        return *this;
+    }
+};
+#define PD_VEC(v) (*(pdVec*)&(v))
+static inline const Vec* pdSdk(const pdVec* v) { return reinterpret_cast<const Vec*>(v); }
+static inline Vec* pdSdk(pdVec* v) { return reinterpret_cast<Vec*>(v); }
+static inline const Quaternion* pdSdkQ(const f32* q) { return reinterpret_cast<const Quaternion*>(q); }
+static inline Quaternion* pdSdkQ(f32* q) { return reinterpret_cast<Quaternion*>(q); }
+static inline pdVec& operator+=(pdVec& a, const pdVec& b) {
+    PSVECAdd(pdSdk(&a), pdSdk(&b), pdSdk(&a));
+    return a;
+}
+static inline pdVec& operator-=(pdVec& a, const pdVec& b) {
+    PSVECSubtract(pdSdk(&a), pdSdk(&b), pdSdk(&a));
+    return a;
+}
+static inline pdVec operator+(const pdVec& a, const pdVec& b) {
+    pdVec r;
+    PSVECAdd(pdSdk(&a), pdSdk(&b), pdSdk(&r));
+    return r;
+}
+static inline pdVec operator-(const pdVec& a, const pdVec& b) {
+    pdVec r;
+    PSVECSubtract(pdSdk(&a), pdSdk(&b), pdSdk(&r));
+    return r;
+}
+static inline pdVec operator*(const pdVec& v, f32 k) {
+    pdVec r;
+    PSVECScale(pdSdk(&v), pdSdk(&r), k);
+    return r;
+}
+static inline pdVec& operator*=(pdVec& a, f32 k) {
+    PSVECScale(pdSdk(&a), pdSdk(&a), k);
+    return a;
+}
+static inline pdVec operator-(const pdVec& a) {
+    pdVec r(-a.x, -a.y, -a.z);
+    return r;
+}
+static inline pdVec pdCross(const pdVec& a, const pdVec& b) {
+    pdVec r;
+    PSVECCrossProduct(pdSdk(&a), pdSdk(&b), pdSdk(&r));
+    return r;
+}
+static inline pdQuat pdQuatInverse(const f32* q) {
+    pdQuat r;
+    PSQUATInverse(pdSdkQ(q), pdSdkQ(&r.x));
+    return r;
+}
+static inline pdQuat pdInverse(const f32* q) {
+    return pdQuatInverse(q);
+}
+static inline void pdRotate(pdVec& v, const f32* q) {
+    f32 m[3][4];
+    PSMTXQuat(m, pdSdkQ(q));
+    PSMTXMultVecSR(m, pdSdk(&v), pdSdk(&v));
+}
+static inline pdVec pdRotated(const pdVec& v, const f32* q) {
+    f32 m[3][4];
+    pdVec r;
+    PSMTXQuat(m, pdSdkQ(q));
+    PSMTXMultVecSR(m, pdSdk(&v), pdSdk(&r));
+    return r;
+}
+static inline void pdApplyScale(pdVec& v, const pdVec& k) {
+    v.x *= k.x;
+    v.y *= k.y;
+    v.z *= k.z;
+}
+static inline pdVec pdProduct(const pdVec& a, const pdVec& b) {
+    pdVec r;
+    r.x = a.x * b.x;
+    r.y = a.y * b.y;
+    r.z = a.z * b.z;
+    return r;
+}
+static inline f32 pdMagnitude(f32 v) { return v < 0.0f ? -v : v; }
+
+static inline pdVec pdLerp(const pdVec& from, const pdVec& to, f32 t) {
+    pdVec r = to - from;
+    r *= t;
+    r += from;
+    return r;
+}
+static inline pdQuat pdLerp(const f32* from, const f32* to, f32 t) {
+    pdQuat r;
+    C_QUATLerp(pdSdkQ(from), pdSdkQ(to), pdSdkQ(&r.x), t);
+    return r;
+}
+static inline void pdInverseRotate(pdVec& v, const f32* q) {
+    pdQuat inv = pdQuatInverse(q);
+    pdRotate(v, &inv.x);
+}
+static inline void pdRemoveScale(pdVec& v, const pdVec& k) {
+    if (0.0f != k.x) v.x /= k.x;
+    if (0.0f != k.y) v.y /= k.y;
+    if (0.0f != k.z) v.z /= k.z;
+}
+static inline void pdRotateVector(pdVec& out, const pdVec& v, const f32* q) {
+    f32 m[3][4];
+    PSMTXQuat(m, pdSdkQ(q));
+    PSMTXMultVecSR(m, pdSdk(&v), pdSdk(&out));
+}
+static inline void pdRotateBy(pdVec& v, const pdQuat& q) { pdRotateVector(v, v, &q.x); }
+static inline pdVec pdRotatedBy(const pdVec& v, const pdQuat& q) {
+    pdVec r;
+    pdRotateVector(r, v, &q.x);
+    return r;
+}
+struct peVelocityFnE {
+    gc_be16 flags;
+    u8 pad[2];
+    union {
+        gc_vec(Vec) direction;
+        struct {
+            gc_bef32 speed;
+            gc_bef32 speedRandom;
+        } radial;
+    };
+    gc_vec(Vec) axis;
+    gc_bef32 speed;
+    gc_bef32 speedRandom;
+    gc_bef32 angle;
+    gc_bef32 angleRandom;
+};
+static inline void pdGetVelocityParameter(pdVec* velocity, pdVec* direction, peVelocityFnE* fn, f32 time) {
+    pdQuat rotation;
+    f32 speed;
+    switch (fn->flags & 2) {
+    case 0: {
+        C_QUATRotAxisRad(pdSdkQ(&rotation.x), GC_VEC3P(Vec, &fn->axis), fn->angle + fn->angleRandom * HSD_Randf());
+        *velocity = pdRotatedBy(*(pdVec*)GC_VEC3P(Vec, &fn->direction), rotation);
+        f32 random = HSD_Randf();
+        C_QUATRotAxisRad(pdSdkQ(&rotation.x), GC_VEC3P(Vec, &fn->direction), 3.1415927f * (2.0f * random));
+        pdRotateBy(*velocity, rotation);
+        if (fn->flags & 0x20)
+            speed = fn->speed + time * fn->speedRandom;
+        else
+            speed = fn->speed + fn->speedRandom * HSD_Randf();
+        *velocity *= speed;
+        break;
+    }
+    case 2:
+        if (fn->flags & 0x20)
+            speed = fn->radial.speed + time * fn->radial.speedRandom;
+        else
+            speed = fn->radial.speed + fn->radial.speedRandom * HSD_Randf();
+        *velocity = *direction * speed;
+        break;
+    default:
+        velocity->x = 0.0f;
+        velocity->y = 0.0f;
+        velocity->z = 0.0f;
+        break;
+    }
+}
 static inline void GetVelocityParameterE(Vec* vel, Vec* dir, peEmitterDefE* def, f32 phase) {
     switch (def->velFlags & 2) {
     case 0: {
@@ -1136,65 +1314,60 @@ static inline void GetVelocityParameterE(Vec* vel, Vec* dir, peEmitterDefE* def,
 }
 
 void peEmitterNode::CreateParameters(unsigned short count, float dt) {
-    peEmitterDefE* def = this->def;
-    _EmitParamsE* ep;
-    u32 interp = (def->flags >> 6) & 1;
-    f32 rate = def->rate;
-    f32 phase = rate * u16tof32E(this->emitted + count);
-    f32 inv = 1.0f / u16tof32E(count);
-    _pePositionFunction* posFn;
-    posFn = (_pePositionFunction*)&def->posFlags;
-    f32 lerpT = 1.0f;
-    f32 timeOff = 0.0f;
-    ep = (_EmitParamsE*)g_emitParams;
-    f32 dtStep = dt * inv;
-    Vec dir;
+    peEmitterDefE* data = this->def;
+    _EmitParamsE* params;
+    bool localVelocity = (data->flags & 0x40) != 0;
+    _pePositionFunction* positionFunction;
+    f32 sequenceStep = data->rate;
+    f32 sequenceTime = sequenceStep * u16tof32E(this->emitted + count);
+    f32 interpolationStep = 1.0f / u16tof32E(count);
+    positionFunction = (_pePositionFunction*)&data->posFlags;
+    f32 interpolation = 1.0f;
+    f32 age = 0.0f;
+    params = (_EmitParamsE*)g_emitParams;
+    f32 ageStep = dt * interpolationStep;
+    peVelocityFnE* velocityFunction = (peVelocityFnE*)&data->velFlags;
+    pdVec direction;
+    f32 random;
 
-    while (count-- != 0) {
-        GetPositionParameter((GSvec*)&ep->pos, (GSvec*)&dir, posFn, phase);
-        GetVelocityParameterE((Vec*)&ep->vel, &dir, def, phase);
-        vecScaleE(&dir, &ep->vel, timeOff);
-        PSVECAdd(&ep->pos, &dir, &ep->pos);
-        f32 r = HSD_Randf();
-        ep->life = (this->def->lifeRange * r + this->def->lifeBase) - timeOff;
-        r = HSD_Randf();
-        ep->speed = this->def->speedRange * r + this->def->speedBase;
-        if (interp) {
-            Quaternion q;
-            lerpVecE(&ep->xf.pos, &this->cur.pos, &this->prev.pos, lerpT);
-            C_QUATLerp(&this->prev.rot, &this->cur.rot, &q, lerpT);
-            f32 x, y, z, w;
-            x = q.x;
-            y = q.y;
-            z = q.z;
-            w = q.w;
-            ep->xf.rot.x = x;
-            ep->xf.rot.y = y;
-            ep->xf.rot.z = z;
-            ep->xf.rot.w = w;
-            lerpVecE(&ep->xf.scale, &this->cur.scale, &this->prev.scale, lerpT);
-            if (posFn->flags & 0x100) {
-                PSVECSubtract(&ep->pos, &ep->xf.pos, &ep->pos);
-                rotateInverseE(&ep->pos, &ep->xf.rot);
-                divScaleE(&ep->pos, &ep->xf.scale);
+    while (count--) {
+        GetPositionParameter((GSvec*)&params->pos, (GSvec*)&direction, positionFunction, sequenceTime);
+        pdGetVelocityParameter(&PD_VEC(params->vel), &direction, velocityFunction, sequenceTime);
+
+        direction = PD_VEC(params->vel) * age;
+        PD_VEC(params->pos) += direction;
+        random = HSD_Randf();
+        params->life = this->def->lifeBase + this->def->lifeRange * random - age;
+        random = HSD_Randf();
+        params->speed = this->def->speedBase + this->def->speedRange * random;
+
+        if (localVelocity) {
+            PD_VEC(params->xf.pos) = pdLerp(PD_VEC(this->prev.pos), PD_VEC(this->cur.pos), interpolation);
+            *(pdQuat*)&params->xf.rot = pdLerp(&this->prev.rot.x, &this->cur.rot.x, interpolation);
+            PD_VEC(params->xf.scale) = pdLerp(PD_VEC(this->prev.scale), PD_VEC(this->cur.scale), interpolation);
+            if (positionFunction->flags & 0x100) {
+                PD_VEC(params->pos) -= PD_VEC(params->xf.pos);
+                pdInverseRotate(PD_VEC(params->pos), &params->xf.rot.x);
+                pdRemoveScale(PD_VEC(params->pos), PD_VEC(params->xf.scale));
             }
-            if (def->velFlags & 0x10) {
-                rotateInverseE(&ep->vel, &ep->xf.rot);
+            if (velocityFunction->flags & 0x10) {
+                pdInverseRotate(PD_VEC(params->vel), &params->xf.rot.x);
             }
         } else {
-            if (posFn->flags & 0x100) {
-                PSVECSubtract(&ep->pos, &this->cur.pos, &ep->pos);
-                rotateInverseE(&ep->pos, &this->cur.rot);
-                divScaleE(&ep->pos, &this->cur.scale);
+            if (positionFunction->flags & 0x100) {
+                PD_VEC(params->pos) -= PD_VEC(this->cur.pos);
+                pdInverseRotate(PD_VEC(params->pos), &this->cur.rot.x);
+                pdRemoveScale(PD_VEC(params->pos), PD_VEC(this->cur.scale));
             }
-            if (def->velFlags & 0x10) {
-                rotateInverseE(&ep->vel, &this->cur.rot);
+            if (velocityFunction->flags & 0x10) {
+                pdInverseRotate(PD_VEC(params->vel), &this->cur.rot.x);
             }
         }
-        phase -= rate;
-        ep++;
-        lerpT -= inv;
-        timeOff += dtStep;
+
+        sequenceTime -= sequenceStep;
+        params++;
+        interpolation -= interpolationStep;
+        age += ageStep;
     }
 }
 

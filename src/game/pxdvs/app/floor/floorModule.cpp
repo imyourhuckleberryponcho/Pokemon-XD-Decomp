@@ -256,1374 +256,8 @@ extern "C" {
 u8 FloorModuleInterface_exec(s32 *p0, s32 p1, s32 p2, s32 p3, bool p4);
 }
 
-#pragma push
-#pragma dont_inline on
-void FloorModuleList::dumpModule() {
-}
-#pragma pop
-
-extern "C++" {
-void FloorModuleList::waitFloorScript(FloorState p0) {
-    while (((FloorModuleList*)(this))->executeIsDone((FloorState)(p0)) == 0) {
-        GSthreadSwitch();
-    }
-}
-}
-
-u8 FloorModuleList::executeIsDone(FloorState state) {
-    FloorModuleEntry* entry;
-    for (entry = head; entry != NULL; entry = entry->getNext()) {
-        if (!entry->isBlock() && entry->isScriptRunning(state)) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-extern "C++" {
-void FloorModuleList::executeAll(unsigned int arg, FloorState state, FloorModuleType type, FloorEnterMode mode, u32 group) {
-    FloorModuleEntry* entry;
-    FloorModuleEntry* prev;
-    FloorModuleEntry* next;
-
-    if (state == 6 || state == 8) {
-        entry = getFMEEnd();
-        while (entry != 0) {
-            prev = entry->getPrev();
-            if ((group == entry->getGroupID() || entry->isBlock() == 0) && (type == 0xFF || type == entry->getType())) {
-                entry->exec(state, arg, mode);
-            }
-            if (entry->getPrev() != 0) {
-                entry = entry->getPrev();
-            } else {
-                entry = prev;
-            }
-        }
-        return;
-    }
-    entry = head;
-    while (entry != 0) {
-        next = entry->getNext();
-        if ((group == entry->getGroupID() || entry->isBlock() == 0) && (type == 0xFF || type == entry->getType())) {
-            entry->exec(state, arg, mode);
-        }
-        if (entry->getNext() != 0) {
-            entry = entry->getNext();
-        } else {
-            entry = next;
-        }
-    }
-}
-}
-extern "C++" {
-void FloorModuleList::restorePopState(void* state, FloorStateMode mode, bool free) {
-    if (state == 0) {
-        return;
-    }
-    dumpModule();
-    u32* hdr = (u32*)state;
-    u32 id;
-    u32 size;
-    u32 magic = *hdr++;
-    u8* end = (u8*)state + *hdr++;
-    u8* p = (u8*)hdr;
-    if (magic != 0x464C4F52) {
-        return;
-    }
-    while (p < end) {
-        hdr = (u32*)p;
-        id = *hdr++;
-        size = *hdr++;
-        p = (u8*)hdr;
-        for (FloorModuleEntry* entry = head; entry != 0; entry = entry->getNext()) {
-            FloorModuleInterface* iface = entry->getModuleInterface();
-            if (iface != 0 && iface->getPushSize != 0 && id == iface->getID()) {
-                iface->popState(mode, p, size - 8);
-                p += size - 8;
-                break;
-            }
-        }
-    }
-    if (free) {
-        GSmemFree(state);
-    }
-}
-}
-
-extern "C++" {
-void* FloorModuleList::makePushState(FloorStateMode mode) {
-    FloorModuleInterface* iface;
-    u32 size;
-    u8* p;
-    u8* data;
-    u32 total;
-    void* state;
-    FloorModuleEntry* entry;
-    u32* words;
-
-    dumpModule();
-    total = 0;
-    for (entry = head; entry != 0; entry = entry->getNext()) {
-        iface = entry->getModuleInterface();
-        if (iface != 0 && iface->getPushSize != 0) {
-            size = iface->getPushSize(mode);
-            if (size != 0) {
-                total += ((size + 3) & ~3) + 8;
-            }
-        }
-    }
-    u32* hdr = (u32*)GSmemAlloc(total + 8);
-    state = hdr;
-    if (hdr == 0) {
-        return 0;
-    }
-    pushSize = total + 8;
-    words = hdr;
-    *words++ = 0x464C4F52;
-    *words++ = total + 8;
-    p = (u8*)words;
-    for (entry = head; entry != 0; entry = entry->getNext()) {
-        iface = entry->getModuleInterface();
-        if (iface != 0 && iface->getPushSize != 0) {
-            size = iface->getPushSize(mode);
-            if (size == 0) {
-                if (mode == 3) {
-                    iface->pushState(mode, 0, 0);
-                }
-            } else {
-                size = (size + 3) & ~3;
-                if (iface->getID == 0) {
-                    return 0;
-                }
-                ((u32*)p)[0] = iface->getID();
-                data = p + 8;
-                ((u32*)p)[1] = size + 8;
-                iface->pushState(mode, data, size);
-                p = data + size;
-            }
-        }
-    }
-    return state;
-}
-}
-
-extern "C++" {
-#pragma push
-#pragma dont_inline on
-void FloorModuleList::killModuleGroup(u32 group) {
-    FloorModuleEntry* entry;
-    for (entry = head; entry != NULL; entry = entry->getNext()) {
-        if (group == entry->getGroupID()) {
-            killModule(entry->getHandle());
-        }
-    }
-    floorGetCommonScript()->deleteThreadGroup(group);
-    floorGetCurentScript()->deleteThreadGroup(group);
-}
-extern "C++" {
-#pragma push
-#pragma dont_inline on
-void FloorModuleList::unblockModuleGroup(u32 group) {
-    FloorModuleEntry* entry;
-    for (entry = head; entry != NULL; entry = entry->getNext()) {
-        if (group == entry->getGroupID()) {
-            unblockModule(entry->getHandle());
-        }
-    }
-    floorGetCommonScript()->unblockThreadGroup(group);
-    floorGetCurentScript()->unblockThreadGroup(group);
-}
-extern "C++" {
-#pragma push
-#pragma dont_inline on
-void FloorModuleList::blockModuleGroup(u32 group) {
-    FloorModuleEntry* entry;
-    for (entry = head; entry != NULL; entry = entry->getNext()) {
-        if (group == entry->getGroupID()) {
-            blockModule(entry->getHandle());
-        }
-    }
-    floorGetCommonScript()->blockThreadGroup(group);
-    floorGetCurentScript()->blockThreadGroup(group);
-}
-void FloorModuleList::unregisterModuleGroup(u32 group) {
-    FloorModuleEntry* entry;
-    for (entry = entries; entry != &entries[count]; entry++) {
-        if (group == entry->getGroupID()) {
-            unregisterModule(entry->getHandle());
-        }
-    }
-}
-#pragma pop
-}
-#pragma pop
-}
-#pragma pop
-}
-
-}
-
-extern "C++" {
-#pragma peephole off
-#pragma peephole reset
-}
-
-extern "C++" {
-
-extern "C++" {
-extern "C++" {
-extern "C++" {
-extern "C++" {
-extern "C++" {
-void FloorModuleList::killModule(u32 p0) {
-    FloorModuleEntry *temp_r3;
-
-    temp_r3 = (FloorModuleEntry *)(this->findHandle(p0));
-    if (temp_r3 != NULL) {
-        ((FloorModuleEntry*)(temp_r3))->kill();
-    }
-}
-extern "C++" {
-void FloorModuleList::unblockModule(u32 p0) {
-    u32 temp_r3;
-
-    temp_r3 = (u32)(this->findHandle(p0));
-    if (temp_r3 != 0) {
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->unblock();
-    }
-}
-}
-
-extern "C++" {
-void FloorModuleList::blockModule(u32 p0) {
-    u32 temp_r3;
-
-    temp_r3 = (u32)(this->findHandle(p0));
-    if (temp_r3 != 0) {
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->block();
-    }
-}
-}
-
-extern "C++" {
-void FloorModuleList::unregisterModule(u32 p0) {
-    u32 temp_r3;
-
-    temp_r3 = (u32)(this->findHandle(p0));
-    if (temp_r3 != 0) {
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->terminate();
-        this->removeFuncFromList((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)));
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->init();
-    }
-}
-}
-
-u32 FloorModuleList::registerScriptModule(unsigned char p0, u32 p1, u32 p2, u32 p3, u32 p4) {
-    FloorModuleEntry *temp_r3;
-
-    temp_r3 = (FloorModuleEntry *)(((FloorModuleList*)(this))->findFree());
-    if (temp_r3 == NULL) {
-        return 0U;
-    }
-    ((FloorModuleEntry*)(temp_r3))->init();
-    ((FloorModuleEntry*)(temp_r3))->setScriptModule(p0, p1, p2, p3, p4);
-    ((FloorModuleList*)(this))->insertFuncIntoList((FloorModuleEntry*)(temp_r3));
-    ((FloorModuleEntry*)(temp_r3))->setHandle(((FloorModuleList*)(this))->getNewHandle());
-    return ((FloorModuleEntry*)(temp_r3))->getHandle();
-}
-
-u32 FloorModuleList::registerModule(unsigned char p0, u32 p1, FloorModuleInterface* p2) {
-    FloorModuleEntry *temp_r3;
-
-    if (p2 == NULL) {
-        return 0U;
-    }
-    temp_r3 = (FloorModuleEntry *)(((FloorModuleList*)(this))->findFree());
-    if (temp_r3 == NULL) {
-        return 0U;
-    }
-    ((FloorModuleEntry*)(temp_r3))->init();
-    ((FloorModuleEntry*)(temp_r3))->setModule(p0, p1, (FloorModuleInterface*)(p2));
-    ((FloorModuleList*)(this))->insertFuncIntoList((FloorModuleEntry*)(temp_r3));
-    ((FloorModuleEntry*)(temp_r3))->setHandle(((FloorModuleList*)(this))->getNewHandle());
-    return ((FloorModuleEntry*)(temp_r3))->getHandle();
-}
-
-extern "C++" {
-void FloorModuleList::removeFuncFromList(FloorModuleEntry* p0) {
-    u32 temp_r31;
-    u32 temp_r31_2;
-
-    if (((FloorModuleEntry*)(p0))->getPrev() != 0) {
-        temp_r31 = (u32)(((FloorModuleEntry*)(p0))->getPrev());
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r31)))->setNext((FloorModuleEntry*)(((FloorModuleEntry*)(p0))->getNext()));
-    }
-    if (((FloorModuleEntry*)(p0))->getNext() != 0) {
-        temp_r31_2 = (u32)(((FloorModuleEntry*)(p0))->getNext());
-        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r31_2)))->setPrev((FloorModuleEntry*)(((FloorModuleEntry*)(p0))->getPrev()));
-    }
-    if (head == p0) {
-        head = ((FloorModuleEntry*)(p0))->getNext();
-    }
-    ((FloorModuleEntry*)(p0))->setPrev((FloorModuleEntry*)(NULL));
-    ((FloorModuleEntry*)(p0))->setNext((FloorModuleEntry*)(NULL));
-}
-}
-
-extern "C++" {
-void FloorModuleList::insertFuncIntoList(FloorModuleEntry* entry) {
-    if (head == NULL) {
-        head = entry;
-        return;
-    }
-    FloorModuleEntry* cur = head;
-    while (cur->getNext() != NULL) {
-        if (!(cur->getPriority() < entry->getPriority())) {
-            break;
-        }
-        cur = cur->getNext();
-    }
-    if (cur->getNext() == NULL && cur->getPriority() < entry->getPriority()) {
-        entry->setPrev(cur);
-        entry->setNext(NULL);
-        cur->setNext(entry);
-        return;
-    }
-    if (cur->getPrev() != NULL) {
-        cur->getPrev()->setNext(entry);
-    }
-    entry->setPrev(cur->getPrev());
-    entry->setNext(cur);
-    cur->setPrev(entry);
-    if (head == cur) {
-        head = entry;
-    }
-}
-}
-
-extern "C++" {
-FloorModuleEntry* FloorModuleList::findHandle(u32 handle) {
-    FloorModuleEntry* entry;
-    for (entry = entries; entry != &entries[count]; entry++) {
-        if (!entry->isEmpty() && handle == entry->getHandle()) {
-            return entry;
-        }
-    }
-    return NULL;
-}
-}
-
-extern "C++" {
-FloorModuleEntry* FloorModuleList::findFree() {
-    FloorModuleEntry* entry;
-    if (entries == NULL) {
-        return NULL;
-    }
-    for (entry = entries; entry != &entries[count]; entry++) {
-        if (entry->isEmpty()) {
-            return entry;
-        }
-    }
-    return NULL;
-}
-}
-
-extern "C++" {
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-#pragma push
-#pragma dont_inline on
-}
-
-}
-
-extern "C++" {
-extern "C++" {
-extern "C++" {
-extern "C++" {
-#pragma push
-#pragma peephole off
-#pragma pop
-}
-
-extern "C++" {
-#pragma push
-#pragma peephole off
-#pragma pop
-}
-
-extern "C++" {
-
-extern "C++" {
-extern "C++" {
-extern "C++" {
-FloorModuleEntry* FloorModuleList::getFMEEnd() {
-    FloorModuleEntry *var_r31;
-    FloorModuleEntry *var_r3;
-
-    var_r3 = head;
-    var_r31 = NULL;
-    while (var_r3 != NULL) {
-        var_r31 = var_r3;
-        var_r3 = ((FloorModuleEntry*)(var_r3))->getNext();
-    }
-    return var_r31;
-}
-}
-
-extern "C++" {
-#pragma push
-#pragma peephole off
-FloorModuleList::~FloorModuleList() {
-    delete[] entries;
-}
-#pragma pop
-}
-
-extern "C++" {
-FloorModuleList::FloorModuleList(u32 p0) {
-    count = p0;
-    head = 0;
-    entries = (GC_NEW_NOTE(sizeof(FloorModuleEntry) * (p0), 72 * (p0) + 16) new FloorModuleEntry[p0]);
-    if (entries == 0) {
-        return;
-    }
-    nextHandle = 1;
-}
-}
-
-extern "C++" {
-u8 FloorModuleEntry::isScriptRunning(FloorState state) {
-    switch (type) {
-    case 2:
-        return ((FloorScriptModule*)module)->isRunning(state);
-    case 4:
-        if (state == (s32)unkC) {
-            return ((ScriptTpcNode*)module)->isRunning();
-        }
-        return 0;
-    }
-    return 0;
-}
-void FloorModuleEntry::exec(FloorState state, unsigned int floorId, FloorEnterMode mode) {
-    FloorData* floor = floorDataBiosGetPtr(floorId);
-    if (floor != NULL) {
-        u32 group = floorDataBiosGetGroupID(floor);
-        switch (type) {
-        case 0:
-            if (FloorModuleInterface_exec((s32*)module, state, floorId, mode, started == 0)) {
-                started = 1;
-            }
-            break;
-        case 2:
-            ((FloorScriptModule*)module)->exec(state, priority, group, mode);
-            break;
-        case 4:
-            if (state == (s32)unkC) {
-                ((ScriptTpcNode*)module)->exec(priority, group, mode);
-            }
-            break;
-        }
-    }
-}
-
-}
-
-extern "C++" {
-extern "C++" {
-void FloorModuleEntry::terminate() {
-    s32 temp_r0;
-
-    temp_r0 = type;
-    switch (temp_r0) {
-    case 2:
-        ((FloorScriptModule*)(module))->terminate();
-        return;
-    case 4:
-        ((ScriptTpcNode*)(module))->terminate();
-    case 3:
-        return;
-    }
-}
-}
-
-extern "C++" {
-void FloorModuleEntry::kill() {
-    if (((FloorModuleEntry*)(this))->isTpcScript() != 0) {
-        ((FloorScriptModule*)(module))->kill();
-    }
-}
-}
-
-extern "C++" {
-void FloorModuleEntry::unblock() {
-    s32 temp_r0;
-
-    blocked = 0;
-    temp_r0 = type;
-    switch (temp_r0) {
-    case 2:
-        ((FloorScriptModule*)(module))->unblock();
-        return;
-    case 4:
-        ((ScriptTpcNode*)(module))->unblock();
-    case 3:
-        return;
-    }
-}
-}
-
-extern "C++" {
-void FloorModuleEntry::block() {
-    s32 temp_r0;
-
-    blocked = 1;
-    temp_r0 = type;
-    switch (temp_r0) {
-    case 2:
-        ((FloorScriptModule*)(module))->block();
-        return;
-    case 4:
-        ((ScriptTpcNode*)(module))->block();
-    case 3:
-        return;
-    }
-}
-extern "C++" {
-void FloorModuleEntry::setScriptModule(unsigned char p0, u32 p1, u32 p2, u32 p3, u32 p4) {
-    ((FloorModuleEntry*)(this))->init();
-    type = (FloorModuleType)2;
-    groupID = p1;
-    priority = p0;
-    ((FloorScriptModule*)(module))->setIDs(p2, p3, p4);
-}
-}
-
-void FloorModuleEntry::setModule(unsigned char priority, u32 group, FloorModuleInterface* iface) {
-    init();
-    type = FloorTypeFunc;
-    groupID = group;
-    this->priority = priority;
-    *(FloorModuleInterface*)module = *iface;
-}
-
-}
-
-extern "C++" {
-extern "C++" {
-extern "C++" {
-void FloorModuleEntry::init() {
-    prev = 0;
-    next = 0;
-    blocked = 0;
-    started = 0;
-    handle = 0;
-    groupID = 0;
-    priority = 0;
-}
-}
-
-extern "C++" {
-
-FloorModuleEntry::FloorModuleEntry() {
-    ((FloorModuleEntry*)(this))->init();
-    return;
-}
-
-u8 FloorScriptModule::isRunning(FloorState state) {
-    ScriptTpcNode* node = stateToNode(state);
-    if (node != NULL) {
-        return node->isRunning();
-    }
-    return 0;
-}
-
-extern "C++" {
-void FloorScriptModule::kill() {
-    ((ScriptTpcNode*)((ScriptTpcNode *) this))->terminate();
-    ((ScriptTpcNode*)((u8*)this + 8))->terminate();
-    ((ScriptTpcNode*)((u8*)this + 0x10))->terminate();
-}
-}
-
-extern "C++" {
-void FloorScriptModule::terminate() {
-    ((ScriptTpcNode*)((ScriptTpcNode *) this))->terminate();
-    ((ScriptTpcNode*)((u8*)this + 8))->terminate();
-    ((ScriptTpcNode*)((u8*)this + 0x10))->terminate();
-}
-}
-
-extern "C++" {
-void FloorScriptModule::unblock() {
-    ((ScriptTpcNode*)((ScriptTpcNode *) this))->unblock();
-    ((ScriptTpcNode*)((u8*)this + 8))->unblock();
-    ((ScriptTpcNode*)((u8*)this + 0x10))->unblock();
-}
-}
-
-extern "C++" {
-void FloorScriptModule::block() {
-    ((ScriptTpcNode*)((ScriptTpcNode *) this))->block();
-    ((ScriptTpcNode*)((u8*)this + 8))->block();
-    ((ScriptTpcNode*)((u8*)this + 0x10))->block();
-}
-}
-
-void FloorScriptModule::exec(FloorState state, unsigned char type, u32 group, FloorEnterMode mode) {
-    ScriptTpcNode* node = stateToNode(state);
-    if (node != NULL) {
-        node->exec(type, group, mode);
-    }
-}
-
-ScriptTpcNode* FloorScriptModule::stateToNode(FloorState state) {
-    switch (state) {
-    case 2:
-        return &init;
-    case 4:
-        return &enter;
-    case 6:
-        return &exit;
-    }
-    return NULL;
-}
-
-u8 ScriptTpcNode::isRunning() {
-    if (!getScript()->isRunningThread(script)) {
-        script = 0;
-        return 0;
-    }
-    return 1;
-}
-
-void ScriptTpcNode::exec(unsigned char, u32, FloorEnterMode mode) {
-    GSscript::tigaVariant args[4];
-    args[0].setInteger(mode);
-    args[1].setInteger(0);
-    args[2].setInteger(0);
-    args[3].setInteger(0);
-    script = getScript()->runParams(id, args, 4, true);
-}
-
-#pragma push
-#pragma dont_inline on
-void ScriptTpcNode::terminate() {
-    getScript()->deleteThread(script);
-}
-
-#pragma push
-#pragma dont_inline on
-void ScriptTpcNode::unblock() {
-    getScript()->unblockThread(script);
-}
-
-void ScriptTpcNode::block() {
-    getScript()->blockThread(script);
-}
-
-extern "C++" {
-GSscript::Tiga* ScriptTpcNode::getScript() {
-    if ((id & 0xFFFF0000) == 0x05960000) {
-        return floorGetCommonScript();
-    }
-    return floorGetCurentScript();
-}
-
-void ScriptTpcNode::setID(u32 newID) {
-    id = newID;
-    script = 0;
-}
-}
-}
-}
-}
-}
-}
-}
-}
-}
-}
-}
-}
-}
-}
-}
-}
-
-#pragma defer_codegen on
-#ifndef __MWERKS__
-PC_KEEP_INLINE inline
-#endif
-void GSscript::tigaVariant::setInteger(s32 value) {
-    type = 1;
-    this->value = value;
-}
-
-#pragma push
-#pragma peephole off
-void FloorScriptModule::setIDs(u32 initID, u32 enterID, u32 exitID) {
-    init.setID(initID);
-    enter.setID(enterID);
-    exit.setID(exitID);
-}
-#pragma pop
-
-bool FloorModuleEntry::isTpcScript() const {
-    return type == 2;
-}
-
-bool FloorModuleEntry::isEmpty() const {
-    return handle == 0;
-}
-
-u8 FloorModuleEntry::getPriority() const {
-    return priority;
-}
-
-void FloorModuleEntry::setNext(FloorModuleEntry* entry) {
-    next = entry;
-}
-
-void FloorModuleEntry::setPrev(FloorModuleEntry* entry) {
-    prev = entry;
-}
-
-u32 FloorModuleList::getNewHandle() {
-    u32 temp_r4;
-
-    nextHandle = nextHandle + 1;
-    temp_r4 = nextHandle;
-    if (temp_r4 == 0) {
-        nextHandle = temp_r4 + 1;
-    }
-    return nextHandle;
-}
-
-void FloorModuleEntry::setHandle(u32 newHandle) {
-    handle = newHandle;
-}
-
-u32 FloorModuleEntry::getHandle() const {
-    return handle;
-}
-
-FloorModuleInterface* FloorModuleEntry::getModuleInterface() {
-    if ((s32) type == 0) {
-        return (FloorModuleInterface*)module;
-    }
-    return NULL;
-}
-
-FloorModuleEntry* FloorModuleEntry::getPrev() const {
-    return prev;
-}
-
-u32 FloorModuleEntry::getGroupID() const {
-    return groupID;
-}
-
-FloorModuleType FloorModuleEntry::getType() const {
-    return type;
-}
-
-bool FloorModuleEntry::isBlock() const {
-    return blocked;
-}
-
-FloorModuleEntry* FloorModuleEntry::getNext() const {
-    return next;
-}
+#include <game/pxdvs/app/floor/floorModuleEntryInline.hpp>
+#include <game/pxdvs/app/floor/floorModuleTigaInline.hpp>
 
 static const char* _floorStateToStr(FloorState state) {
     switch (state) {
@@ -1736,5 +370,582 @@ sw0_c5:;
 sw0_c7:;
 block_16:
     return 0U;
+}
+}
+
+void ScriptTpcNode::setID(u32 newID) {
+    id = newID;
+    script = 0;
+}
+
+GSscript::Tiga* ScriptTpcNode::getScript() {
+    if ((id & 0xFFFF0000) == 0x05960000) {
+        return floorGetCommonScript();
+    }
+    return floorGetCurentScript();
+}
+
+void ScriptTpcNode::block() {
+    getScript()->blockThread(script);
+}
+
+void ScriptTpcNode::unblock() {
+    getScript()->unblockThread(script);
+}
+
+void ScriptTpcNode::terminate() {
+    getScript()->deleteThread(script);
+}
+
+void ScriptTpcNode::exec(unsigned char, u32, FloorEnterMode mode) {
+    GSscript::tigaVariant args[4];
+    args[0].setInteger(mode);
+    args[1].setInteger(0);
+    args[2].setInteger(0);
+    args[3].setInteger(0);
+    script = getScript()->runParams(id, args, 4, true);
+}
+
+u8 ScriptTpcNode::isRunning() {
+    if (!getScript()->isRunningThread(script)) {
+        script = 0;
+        return 0;
+    }
+    return 1;
+}
+
+ScriptTpcNode* FloorScriptModule::stateToNode(FloorState state) {
+    switch (state) {
+    case 2:
+        return &init;
+    case 4:
+        return &enter;
+    case 6:
+        return &exit;
+    }
+    return NULL;
+}
+
+void FloorScriptModule::exec(FloorState state, unsigned char type, u32 group, FloorEnterMode mode) {
+    ScriptTpcNode* node = stateToNode(state);
+    if (node != NULL) {
+        node->exec(type, group, mode);
+    }
+}
+
+void FloorScriptModule::block() {
+    ((ScriptTpcNode*)((ScriptTpcNode *) this))->block();
+    ((ScriptTpcNode*)((u8*)this + 8))->block();
+    ((ScriptTpcNode*)((u8*)this + 0x10))->block();
+}
+
+void FloorScriptModule::unblock() {
+    ((ScriptTpcNode*)((ScriptTpcNode *) this))->unblock();
+    ((ScriptTpcNode*)((u8*)this + 8))->unblock();
+    ((ScriptTpcNode*)((u8*)this + 0x10))->unblock();
+}
+
+void FloorScriptModule::terminate() {
+    ((ScriptTpcNode*)((ScriptTpcNode *) this))->terminate();
+    ((ScriptTpcNode*)((u8*)this + 8))->terminate();
+    ((ScriptTpcNode*)((u8*)this + 0x10))->terminate();
+}
+
+void FloorScriptModule::kill() {
+    ((ScriptTpcNode*)((ScriptTpcNode *) this))->terminate();
+    ((ScriptTpcNode*)((u8*)this + 8))->terminate();
+    ((ScriptTpcNode*)((u8*)this + 0x10))->terminate();
+}
+
+u8 FloorScriptModule::isRunning(FloorState state) {
+    ScriptTpcNode* node = stateToNode(state);
+    if (node != NULL) {
+        return node->isRunning();
+    }
+    return 0;
+}
+
+FloorModuleEntry::FloorModuleEntry() {
+    ((FloorModuleEntry*)(this))->init();
+    return;
+}
+
+void FloorModuleEntry::init() {
+    prev = 0;
+    next = 0;
+    blocked = 0;
+    started = 0;
+    handle = 0;
+    groupID = 0;
+    priority = 0;
+}
+
+void FloorModuleEntry::setModule(unsigned char priority, u32 group, FloorModuleInterface* iface) {
+    init();
+    type = FloorTypeFunc;
+    groupID = group;
+    this->priority = priority;
+    *(FloorModuleInterface*)module = *iface;
+}
+
+void FloorModuleEntry::setScriptModule(unsigned char p0, u32 p1, u32 p2, u32 p3, u32 p4) {
+    ((FloorModuleEntry*)(this))->init();
+    type = (FloorModuleType)2;
+    groupID = p1;
+    priority = p0;
+    ((FloorScriptModule*)(module))->setIDs(p2, p3, p4);
+}
+
+void FloorModuleEntry::block() {
+    s32 temp_r0;
+
+    blocked = 1;
+    temp_r0 = type;
+    switch (temp_r0) {
+    case 2:
+        ((FloorScriptModule*)(module))->block();
+        return;
+    case 4:
+        ((ScriptTpcNode*)(module))->block();
+    case 3:
+        return;
+    }
+}
+
+void FloorModuleEntry::unblock() {
+    s32 temp_r0;
+
+    blocked = 0;
+    temp_r0 = type;
+    switch (temp_r0) {
+    case 2:
+        ((FloorScriptModule*)(module))->unblock();
+        return;
+    case 4:
+        ((ScriptTpcNode*)(module))->unblock();
+    case 3:
+        return;
+    }
+}
+
+void FloorModuleEntry::kill() {
+    if (((FloorModuleEntry*)(this))->isTpcScript() != 0) {
+        ((FloorScriptModule*)(module))->kill();
+    }
+}
+
+void FloorModuleEntry::terminate() {
+    s32 temp_r0;
+
+    temp_r0 = type;
+    switch (temp_r0) {
+    case 2:
+        ((FloorScriptModule*)(module))->terminate();
+        return;
+    case 4:
+        ((ScriptTpcNode*)(module))->terminate();
+    case 3:
+        return;
+    }
+}
+
+void FloorModuleEntry::exec(FloorState state, unsigned int floorId, FloorEnterMode mode) {
+    FloorData* floor = floorDataBiosGetPtr(floorId);
+    if (floor != NULL) {
+        u32 group = floorDataBiosGetGroupID(floor);
+        switch (type) {
+        case 0:
+            if (FloorModuleInterface_exec((s32*)module, state, floorId, mode, started == 0)) {
+                started = 1;
+            }
+            break;
+        case 2:
+            ((FloorScriptModule*)module)->exec(state, priority, group, mode);
+            break;
+        case 4:
+            if (state == (s32)unkC) {
+                ((ScriptTpcNode*)module)->exec(priority, group, mode);
+            }
+            break;
+        }
+    }
+}
+
+u8 FloorModuleEntry::isScriptRunning(FloorState state) {
+    switch (type) {
+    case 2:
+        return ((FloorScriptModule*)module)->isRunning(state);
+    case 4:
+        if (state == (s32)unkC) {
+            return ((ScriptTpcNode*)module)->isRunning();
+        }
+        return 0;
+    }
+    return 0;
+}
+
+FloorModuleList::FloorModuleList(u32 p0) {
+    count = p0;
+    head = 0;
+    entries = (GC_NEW_NOTE(sizeof(FloorModuleEntry) * (p0), 72 * (p0) + 16) new FloorModuleEntry[p0]);
+    if (entries == 0) {
+        return;
+    }
+    nextHandle = 1;
+}
+
+FloorModuleList::~FloorModuleList() {
+    delete[] entries;
+}
+
+FloorModuleEntry* FloorModuleList::getFMEEnd() {
+    FloorModuleEntry *var_r31;
+    FloorModuleEntry *var_r3;
+
+    var_r3 = head;
+    var_r31 = NULL;
+    while (var_r3 != NULL) {
+        var_r31 = var_r3;
+        var_r3 = ((FloorModuleEntry*)(var_r3))->getNext();
+    }
+    return var_r31;
+}
+
+FloorModuleEntry* FloorModuleList::findFree() {
+    FloorModuleEntry* entry;
+    if (entries == NULL) {
+        return NULL;
+    }
+    for (entry = entries; entry != &entries[count]; entry++) {
+        if (entry->isEmpty()) {
+            return entry;
+        }
+    }
+    return NULL;
+}
+
+FloorModuleEntry* FloorModuleList::findHandle(u32 handle) {
+    FloorModuleEntry* entry;
+    for (entry = entries; entry != &entries[count]; entry++) {
+        if (!entry->isEmpty() && handle == entry->getHandle()) {
+            return entry;
+        }
+    }
+    return NULL;
+}
+
+void FloorModuleList::insertFuncIntoList(FloorModuleEntry* entry) {
+    if (head == NULL) {
+        head = entry;
+        return;
+    }
+    FloorModuleEntry* cur = head;
+    while (cur->getNext() != NULL) {
+        if (!(cur->getPriority() < entry->getPriority())) {
+            break;
+        }
+        cur = cur->getNext();
+    }
+    if (cur->getNext() == NULL && cur->getPriority() < entry->getPriority()) {
+        entry->setPrev(cur);
+        entry->setNext(NULL);
+        cur->setNext(entry);
+        return;
+    }
+    if (cur->getPrev() != NULL) {
+        cur->getPrev()->setNext(entry);
+    }
+    entry->setPrev(cur->getPrev());
+    entry->setNext(cur);
+    cur->setPrev(entry);
+    if (head == cur) {
+        head = entry;
+    }
+}
+
+void FloorModuleList::removeFuncFromList(FloorModuleEntry* p0) {
+    u32 temp_r31;
+    u32 temp_r31_2;
+
+    if (((FloorModuleEntry*)(p0))->getPrev() != 0) {
+        temp_r31 = (u32)(((FloorModuleEntry*)(p0))->getPrev());
+        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r31)))->setNext((FloorModuleEntry*)(((FloorModuleEntry*)(p0))->getNext()));
+    }
+    if (((FloorModuleEntry*)(p0))->getNext() != 0) {
+        temp_r31_2 = (u32)(((FloorModuleEntry*)(p0))->getNext());
+        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r31_2)))->setPrev((FloorModuleEntry*)(((FloorModuleEntry*)(p0))->getPrev()));
+    }
+    if (head == p0) {
+        head = ((FloorModuleEntry*)(p0))->getNext();
+    }
+    ((FloorModuleEntry*)(p0))->setPrev((FloorModuleEntry*)(NULL));
+    ((FloorModuleEntry*)(p0))->setNext((FloorModuleEntry*)(NULL));
+}
+
+u32 FloorModuleList::registerModule(unsigned char p0, u32 p1, FloorModuleInterface* p2) {
+    FloorModuleEntry *temp_r3;
+
+    if (p2 == NULL) {
+        return 0U;
+    }
+    temp_r3 = (FloorModuleEntry *)(((FloorModuleList*)(this))->findFree());
+    if (temp_r3 == NULL) {
+        return 0U;
+    }
+    ((FloorModuleEntry*)(temp_r3))->init();
+    ((FloorModuleEntry*)(temp_r3))->setModule(p0, p1, (FloorModuleInterface*)(p2));
+    ((FloorModuleList*)(this))->insertFuncIntoList((FloorModuleEntry*)(temp_r3));
+    ((FloorModuleEntry*)(temp_r3))->setHandle(((FloorModuleList*)(this))->getNewHandle());
+    return ((FloorModuleEntry*)(temp_r3))->getHandle();
+}
+
+u32 FloorModuleList::registerScriptModule(unsigned char p0, u32 p1, u32 p2, u32 p3, u32 p4) {
+    FloorModuleEntry *temp_r3;
+
+    temp_r3 = (FloorModuleEntry *)(((FloorModuleList*)(this))->findFree());
+    if (temp_r3 == NULL) {
+        return 0U;
+    }
+    ((FloorModuleEntry*)(temp_r3))->init();
+    ((FloorModuleEntry*)(temp_r3))->setScriptModule(p0, p1, p2, p3, p4);
+    ((FloorModuleList*)(this))->insertFuncIntoList((FloorModuleEntry*)(temp_r3));
+    ((FloorModuleEntry*)(temp_r3))->setHandle(((FloorModuleList*)(this))->getNewHandle());
+    return ((FloorModuleEntry*)(temp_r3))->getHandle();
+}
+
+void FloorModuleList::unregisterModule(u32 p0) {
+    u32 temp_r3;
+
+    temp_r3 = (u32)(this->findHandle(p0));
+    if (temp_r3 != 0) {
+        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->terminate();
+        this->removeFuncFromList((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)));
+        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->init();
+    }
+}
+
+void FloorModuleList::blockModule(u32 p0) {
+    u32 temp_r3;
+
+    temp_r3 = (u32)(this->findHandle(p0));
+    if (temp_r3 != 0) {
+        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->block();
+    }
+}
+
+void FloorModuleList::unblockModule(u32 p0) {
+    u32 temp_r3;
+
+    temp_r3 = (u32)(this->findHandle(p0));
+    if (temp_r3 != 0) {
+        ((FloorModuleEntry*)(PC_PTR(FloorModuleEntry *, temp_r3)))->unblock();
+    }
+}
+
+void FloorModuleList::killModule(u32 p0) {
+    FloorModuleEntry *temp_r3;
+
+    temp_r3 = (FloorModuleEntry *)(this->findHandle(p0));
+    if (temp_r3 != NULL) {
+        ((FloorModuleEntry*)(temp_r3))->kill();
+    }
+}
+
+void FloorModuleList::unregisterModuleGroup(u32 group) {
+    FloorModuleEntry* entry;
+    for (entry = entries; entry != &entries[count]; entry++) {
+        if (group == entry->getGroupID()) {
+            unregisterModule(entry->getHandle());
+        }
+    }
+}
+
+void FloorModuleList::blockModuleGroup(u32 group) {
+    FloorModuleEntry* entry;
+    for (entry = head; entry != NULL; entry = entry->getNext()) {
+        if (group == entry->getGroupID()) {
+            blockModule(entry->getHandle());
+        }
+    }
+    floorGetCommonScript()->blockThreadGroup(group);
+    floorGetCurentScript()->blockThreadGroup(group);
+}
+
+void FloorModuleList::unblockModuleGroup(u32 group) {
+    FloorModuleEntry* entry;
+    for (entry = head; entry != NULL; entry = entry->getNext()) {
+        if (group == entry->getGroupID()) {
+            unblockModule(entry->getHandle());
+        }
+    }
+    floorGetCommonScript()->unblockThreadGroup(group);
+    floorGetCurentScript()->unblockThreadGroup(group);
+}
+
+void FloorModuleList::killModuleGroup(u32 group) {
+    FloorModuleEntry* entry;
+    for (entry = head; entry != NULL; entry = entry->getNext()) {
+        if (group == entry->getGroupID()) {
+            killModule(entry->getHandle());
+        }
+    }
+    floorGetCommonScript()->deleteThreadGroup(group);
+    floorGetCurentScript()->deleteThreadGroup(group);
+}
+
+void* FloorModuleList::makePushState(FloorStateMode mode) {
+    FloorModuleInterface* iface;
+    u32 size;
+    u8* p;
+    u8* data;
+    u32 total;
+    void* state;
+    FloorModuleEntry* entry;
+    u32* words;
+
+    dumpModule();
+    total = 0;
+    for (entry = head; entry != 0; entry = entry->getNext()) {
+        iface = entry->getModuleInterface();
+        if (iface != 0 && iface->getPushSize != 0) {
+            size = iface->getPushSize(mode);
+            if (size != 0) {
+                total += ((size + 3) & ~3) + 8;
+            }
+        }
+    }
+    u32* hdr = (u32*)GSmemAlloc(total + 8);
+    state = hdr;
+    if (hdr == 0) {
+        return 0;
+    }
+    pushSize = total + 8;
+    words = hdr;
+    *words++ = 0x464C4F52;
+    *words++ = total + 8;
+    p = (u8*)words;
+    for (entry = head; entry != 0; entry = entry->getNext()) {
+        iface = entry->getModuleInterface();
+        if (iface != 0 && iface->getPushSize != 0) {
+            size = iface->getPushSize(mode);
+            if (size == 0) {
+                if (mode == 3) {
+                    iface->pushState(mode, 0, 0);
+                }
+            } else {
+                size = (size + 3) & ~3;
+                if (iface->getID == 0) {
+                    return 0;
+                }
+                ((u32*)p)[0] = iface->getID();
+                data = p + 8;
+                ((u32*)p)[1] = size + 8;
+                iface->pushState(mode, data, size);
+                p = data + size;
+            }
+        }
+    }
+    return state;
+}
+
+void FloorModuleList::restorePopState(void* state, FloorStateMode mode, bool free) {
+    u8* top;
+    u8* p;
+    u32* hdr;
+    u32 magic;
+    FloorModuleEntry* entry;
+    FloorModuleInterface* iface;
+    u8* end;
+    u32 id;
+    u32 total;
+    u32 size;
+
+    p = (u8*)state;
+    if (p == NULL) {
+        return;
+    }
+    dumpModule();
+    top = p;
+    hdr = (u32*)top;
+    magic = *hdr++;
+    total = *hdr++;
+    end = top + total;
+    p = (u8*)hdr;
+    if (magic != 0x464C4F52) {
+        return;
+    }
+    while (p < end) {
+        hdr = (u32*)p;
+        id = *hdr++;
+        size = *hdr++;
+        p = (u8*)hdr;
+        entry = head;
+        while (entry != NULL) {
+            iface = entry->getModuleInterface();
+            if (iface != NULL && iface->getPushSize != NULL && id == iface->getID()) {
+                iface->popState(mode, p, size - 8);
+                p += size - 8;
+                break;
+            }
+            FloorModuleEntry* next = entry->getNext();
+            entry = next;
+        }
+    }
+    if (free) {
+        GSmemFree(top);
+    }
+}
+
+void FloorModuleList::executeAll(unsigned int arg, FloorState state, FloorModuleType type, FloorEnterMode mode, u32 group) {
+    FloorModuleEntry* entry;
+    FloorModuleEntry* prev;
+    FloorModuleEntry* next;
+
+    if (state == 6 || state == 8) {
+        entry = getFMEEnd();
+        while (entry != 0) {
+            prev = entry->getPrev();
+            if ((group == entry->getGroupID() || entry->isBlock() == 0) && (type == 0xFF || type == entry->getType())) {
+                entry->exec(state, arg, mode);
+            }
+            if (entry->getPrev() != 0) {
+                entry = entry->getPrev();
+            } else {
+                entry = prev;
+            }
+        }
+        return;
+    }
+    entry = head;
+    while (entry != 0) {
+        next = entry->getNext();
+        if ((group == entry->getGroupID() || entry->isBlock() == 0) && (type == 0xFF || type == entry->getType())) {
+            entry->exec(state, arg, mode);
+        }
+        if (entry->getNext() != 0) {
+            entry = entry->getNext();
+        } else {
+            entry = next;
+        }
+    }
+}
+
+u8 FloorModuleList::executeIsDone(FloorState state) {
+    FloorModuleEntry* entry;
+    for (entry = head; entry != NULL; entry = entry->getNext()) {
+        if (!entry->isBlock() && entry->isScriptRunning(state)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void FloorModuleList::waitFloorScript(FloorState p0) {
+    while (((FloorModuleList*)(this))->executeIsDone((FloorState)(p0)) == 0) {
+        GSthreadSwitch();
+    }
+}
+
+void FloorModuleList::dumpModule() {
 }
 }

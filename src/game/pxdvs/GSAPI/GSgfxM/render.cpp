@@ -159,7 +159,7 @@ void GSgfxLayerBuildRenderList();
 void GSgfxLayerPrepareNextFrame();
 void GSgfxLayerUpdateActiveFifoStats();
 
-static u8 _renderXFBCommandBuf[0x60];
+static u8 ATTRIBUTE_ALIGN(32) _renderXFBCommandBuf[0x60];
 static u8 _renderXFBCommandFifo[0x80];
 static volatile GSgfxRenderFifoItem _renderFifoList[64];
 static GXFifoObj* _renderPrepareFrameStart;

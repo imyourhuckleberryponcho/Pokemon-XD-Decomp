@@ -18,16 +18,97 @@ struct tagSPRITE_WORK {
 };
 
 struct _DEFINETEXT;
-struct _DEFINESHAPE;
-struct _DEFINESPRITE;
+struct _DEFINESPRITE {
+    gc_be16 characterID;
+    gc_be16 frameCount;
+};
 struct _DEFINEFONT2;
-struct _DEFINEMORPHSHAPE;
 struct _PLACEOBJECT2;
 struct _SHAPERECORD;
-struct FLASHMATRIX;
-struct FLASHMATRIXF;
-struct FLASHCXFORM;
+struct FLASHMATRIXF {
+    f32 a, b, c, d, tx, ty;
+};
 
+struct FLASHMATRIX {
+    gc_bes32 a, b, c, d, tx, ty;
+};
+struct FLASHCXFORM {
+    gc_bes16 ra, rb, ga, gb, ba, bb, aa, ab;
+};
+struct _GRADIENTRECORD {
+    u8 ratio;
+    gc_be32 color;
+};
+struct _FILLGRADIENT {
+    u8 recordCount;
+    _GRADIENTRECORD records[8];
+};
+struct _FILLSTYLE {
+    u8 flags;
+    gc_be32 color;
+    FLASHMATRIX gradientMatrix;
+    _FILLGRADIENT gradient;
+    gc_be32 bitmapID;
+    FLASHMATRIX bitmapMatrix;
+};
+struct _MORPHGRADIENTRECORD {
+    u8 firstRatio;
+    u8 secondRatio;
+    gc_be32 firstColor;
+    gc_be32 secondColor;
+};
+struct _MORPHGRADIENT {
+    u8 recordCount;
+    _MORPHGRADIENTRECORD records[12];
+    gc_be32 reserved;
+};
+struct _MORPHFILLSTYLE {
+    u8 flags;
+    gc_be32 firstColor;
+    gc_be32 secondColor;
+    FLASHMATRIX startGradientMatrix;
+    FLASHMATRIX endGradientMatrix;
+    _MORPHGRADIENT gradient;
+};
+struct _LINESTYLE;
+struct _FILLSTYLEARRAY {
+    gc_bes32 count;
+    gc_ptr32(_FILLSTYLE) styles;
+};
+struct _LINESTYLEARRAY {
+    gc_bes32 count;
+    gc_ptr32(_LINESTYLE) styles;
+};
+struct _DEFINESHAPE {
+    gc_be32 characterID;
+    _FILLSTYLEARRAY fills;
+    _LINESTYLEARRAY lines;
+    gc_be32 reserved;
+    gc_ptr32(_SHAPERECORD) records;
+};
+struct _DEFINEMORPHSHAPE {
+    gc_be32 characterID;
+    gc_be32 reserved;
+    gc_bes32 morphFillCount;
+    gc_ptr32(_MORPHFILLSTYLE) morphFillStyles;
+    gc_bes32 morphLineCount;
+    gc_ptr32(void) morphLineStyles;
+    _FILLSTYLEARRAY fills;
+    _LINESTYLEARRAY lines;
+    gc_ptr32(_DEFINESHAPE) startShape;
+    gc_ptr32(_DEFINESHAPE) endShape;
+    gc_ptr32(_DEFINESHAPE) blendedShape;
+};
+struct _DEFINEEDITTEXT {
+    u8 reserved0[4];
+    gc_be32 color;
+    gc_be16 characterID;
+    gc_be16 flags;
+    u8 reserved1[2];
+    gc_be16 textHeight;
+    u8 reserved2[12];
+    gc_ptr32(u16) initialText;
+};
 extern "C" {
 void* memcpy(void*, const void*, u32);
 void* memset(void*, int, u32);
@@ -46,7 +127,13 @@ void GSgfxLayerSetActive(int id);
 u8 GSgfxVideoGetVsyncRate();
 void* GSmemAlloc(u32 size);
 void GSmemFree(void* p);
+#ifdef __MWERKS__
+s32 GSmsgPrint2(s32 layer, s32 x, s32 y, u32 color, u32 messageID);
+#define FL_MSGCOLOR(x) (x)
+#else
 void GSmsgPrint2(int layer, s32 x, s32 y, void* text, s32 msgId);
+#define FL_MSGCOLOR(x) FL_TEXTPTR(x)
+#endif
 void GSprimSetBlendMode(s32 mode);
 #ifdef __MWERKS__
 GCuptr GStextureLoad(void* tex);
@@ -203,7 +290,12 @@ struct FlashMenu {
     inline void ParseMovie(u8* p);
     void SetSpriteFrameCount(u32 sprite, u16 count) { sprites[sprite].frames = count; }
 
-    inline void runTags(u32 frameNo);
+    inline void ReplayCurrentFrame();
+    inline void AdvanceSpriteFrame(u16 characterId, u16 d);
+    inline DepthEntry* GetRootDisplay(u32 d) { return &depth[d]; }
+    inline CharEntry* GetDisplayDefinition(const DepthEntry& display) { return &dict[display.charId]; }
+    inline void DrawMorphShape(const CharEntry* definition, f32 ratio, FLASHMATRIXF* parentMatrix, FLASHMATRIXF& objectMatrix,
+                               FLASHCXFORM& localTransform, u8 flags);
     inline u8* fixup(u8*& p, u8* base) {
         if (AT(u32, data, 0x14) == 0 && relocate != 0) {
             u8* value = base + (u32)p;
@@ -298,16 +390,19 @@ FlashMenu::FlashMenu() {
     drawCount = 0;
 }
 
-inline void FlashMenu::runTags(u32 frameNo) {
-    if (AT(u16, data, 6) > frameNo) {
-        pos = startPos;
-        frame = frameNo;
-        u8* p = data + pos;
-        inSprite = 0;
-        for (;;) {
-            if (ParseTag(AT(u32, p, 0), AT(u32, p, 4), false, false, false) != 0) break;
-            p = data + pos;
-        }
+inline void FlashMenu::ReplayCurrentFrame() {
+    const u32 currentFrame = curTime;
+    if (AT(u16, data, 6) <= currentFrame)
+        return;
+
+    pos = startPos;
+    frame = currentFrame;
+    u8* tag = data + pos;
+    inSprite = 0;
+    while (true) {
+        if (ParseTag(AT(u32, tag, 0), AT(u32, tag, 4), false, false, false))
+            break;
+        tag = data + pos;
     }
 }
 
@@ -697,270 +792,230 @@ void FlashMenu::DrawText(_DEFINETEXT* t, FLASHMATRIXF* parent, FLASHMATRIXF* m, 
     }
 }
 
-static inline void advanceSprite(FlashMenu* self, _DEFINESPRITE* sp, u16 depthIdx) {
-    u16 id = *(fl_u16*)sp;
-    u16 limit = self->sprites[id].frames;
-    if (self->stopFlag == 0 && limit != 0) {
-        u16 cur = self->depth[depthIdx].names[id];
-        u16 dt = timeGetLastFrameTime();
+static inline void ResetSpritePlacements(SpriteTab* spriteState, FlashHeader* header) {
+    for (u32 depthIndex = 0; depthIndex < header->numDepth; depthIndex++) {
+        spriteState->depth[depthIndex].ratio = 0.0f;
+        spriteState->depth[depthIndex].clipDepth = 0;
+        spriteState->depth[depthIndex].place = NULL;
+        flcalcUnitCxform(spriteState->depth[depthIndex].cxform);
+    }
+}
+
+inline void FlashMenu::AdvanceSpriteFrame(u16 characterId, u16 d) {
+    u16 frameCount = sprites[characterId].frames;
+
+    if (!stopFlag && frameCount != 0) {
+        u16 elapsed;
+        u16 spriteFrame = depth[d].names[characterId];
+        elapsed = (u16)timeGetLastFrameTime();
         GSgfxVideoGetVsyncRate();
-        u16 next = cur + dt;
-        if (next >= limit) {
-            next = 0;
-            SpriteTab* stp = &self->sprites[id];
-            s32 o = 0;
-            u8* hd = self->data;
-            for (u32 i = 0; i < AT(u16, hd, 0x1A); o += FL_DEPTH_SIZE, i++) {
-                ((DepthEntry*)((u8*)stp->depth + o))->ratio = 0.0f;
-                ((DepthEntry*)((u8*)stp->depth + o))->clipDepth = 0;
-                ((DepthEntry*)((u8*)stp->depth + o))->place = 0;
-                flcalcUnitCxform(((DepthEntry*)((u8*)stp->depth + o))->cxform);
-            }
+        spriteFrame += elapsed;
+        if (spriteFrame >= frameCount) {
+            spriteFrame = 0;
+            ResetSpritePlacements(&sprites[characterId], GetHeader());
         }
-        self->depth[depthIdx].names[id] = next;
+        depth[d].names[characterId] = spriteFrame;
     }
 }
 
-static inline void blendRecs(u8* ms, u8* hdrBlend, f32 ratio) {
-    s32 ro = 0;
-                AT(u32, hdrBlend, 8) = AT(u32, ms, 0x1C);
-                s32 so = 0;
-                AT(u32, hdrBlend, 0xC) = AT(u32, ms, 0x20);
-                AT(u32, hdrBlend, 0x10) = AT(u32, ms, 0x24);
-                for (int k = 0; k < AT(s32, ms, 8); ro += 0xD4, so += 0x80, k++) {
-                    u8* r = AT(u8*, ms, 0xC) + ro;
-                    if (r[0] == 0) {
-                        AT(s32, AT(u8*, hdrBlend, 8) + so, 4) = flcalcBlendColor(AT(s32, r, 4), AT(s32, r, 8), ratio);
-                    } else if ((r[0] & 0x10) != 0) {
-                        u8* dst = AT(u8*, hdrBlend, 8) + so + 0x20;
-                        u8* cnt = r + 0x3C;
-                        u8* src = cnt;
-                        for (int g = 0; g < *cnt; src += 0xC, dst += 8, g++) {
-                            dst[4] = flcalcBlend(src[4], src[5], ratio);
-                            AT(s32, dst, 8) = flcalcBlendColor(AT(s32, src, 8), AT(s32, src, 0xC), ratio);
-                        }
-                        fl_s32* d6 = (fl_s32*)(AT(u8*, hdrBlend, 8) + so + 8);
-                        d6[0] = flcalcBlend(AT(s32, r, 0xC), AT(s32, r, 0x24), ratio);
-                        d6[1] = flcalcBlend(AT(s32, r, 0x10), AT(s32, r, 0x28), ratio);
-                        d6[2] = flcalcBlend(AT(s32, r, 0x14), AT(s32, r, 0x2C), ratio);
-                        d6[3] = flcalcBlend(AT(s32, r, 0x18), AT(s32, r, 0x30), ratio);
-                        d6[4] = flcalcBlend(AT(s32, r, 0x1C), AT(s32, r, 0x34), ratio);
-                        d6[5] = flcalcBlend(AT(s32, r, 0x20), AT(s32, r, 0x38), ratio);
-                    }
-                }
+static inline FLASHCXFORM* GetPlacementColorTransform(DepthEntry& display) {
+    return (FLASHCXFORM*)display.cxform;
 }
 
-void FlashMenu::DrawSprite(_DEFINESPRITE* sp, FLASHMATRIXF* parent, FLASHCXFORM* cx, u16 depthIdx, u8 flags) {
-    enum TsE { TsE0 };
-    u8* ms;
-    u8 mat2[0x18];
-    u8 mat[0x18];
-    u8 hdrBlend[0x1C];
-    u8 cxf[0x10];
-    u8* hdr = data;
-    u32 di = 0;
-    s32 off = 0;
-    while (di < AT(u16, hdr, 0x1A)) {
-        DepthEntry* e = (DepthEntry*)((u8*)sprites[*(fl_u16*)sp].depth + off);
-        if (e->place != 0) {
-            CharEntry* ch = &dict[e->charId];
-            flcalcConvFlashMatrix((FLASHMATRIXF*)mat, (FLASHMATRIX*)e->matrix);
-            curDepth = di;
-            f32 ratio = ((DepthEntry*)((u8*)sprites[*(fl_u16*)sp].depth + off))->ratio;
-            flcalcMulMatrixf((FLASHMATRIXF*)mat2, (FLASHMATRIXF*)mat, parent);
-            flcalcMulCxform((FLASHCXFORM*)cxf, (FLASHCXFORM*)e->cxform, cx);
-            e->flags = flags | (e->flags | *e->place);
-            if ((ch->type & 1) != 0) {
-                u8 fl = e->flags;
-                ms = (u8*)ch->data;
-                memset(hdrBlend, 0, 0x1C);
-                AT(u32, hdrBlend, 4) = AT(u32, ms, 0x18);
-                blendRecs(ms, hdrBlend, ratio);
-                BlendShapeRecord(AT(_SHAPERECORD*, AT(u8*, ms, 0x30), 0x18), AT(_SHAPERECORD*, AT(u8*, ms, 0x28), 0x18),
-                                 AT(_SHAPERECORD*, AT(u8*, ms, 0x2C), 0x18), ratio);
-                vectorGraph(userArg, hdrBlend + 4, hdrBlend + 0xC, AT(_SHAPERECORD*, AT(u8*, ms, 0x30), 0x18), parent, (FLASHMATRIXF*)mat, (FLASHCXFORM*)cxf, fl);
-            }
-            if ((ch->type & 4) != 0) {
-                u16* child = (u16*)ch->data;
-                if (child != (u16*)sp) {
-                    runTags(curTime);
-                    DepthEntry* e2 = (DepthEntry*)((u8*)sprites[*(fl_u16*)sp].depth + off);
-                    flcalcConvFlashMatrix((FLASHMATRIXF*)mat, (FLASHMATRIX*)e2->matrix);
-                    flcalcMulMatrixf((FLASHMATRIXF*)mat2, (FLASHMATRIXF*)mat, parent);
-                    flcalcMulCxform((FLASHCXFORM*)cxf, (FLASHCXFORM*)e2->cxform, cx);
-                    DrawSprite((_DEFINESPRITE*)child, (FLASHMATRIXF*)mat2, (FLASHCXFORM*)cxf, di, e->flags);
-                }
-            }
-            if ((ch->type & 2) != 0) {
-                u8 placementFlags = e->flags;
-                u8* shape = (u8*)ch->data;
-                if (_drawflag != 0) {
-                    vectorGraph(userArg, shape + 4, shape + 0xC, AT(_SHAPERECORD*, shape, 0x18), parent, (FLASHMATRIXF*)mat, (FLASHCXFORM*)cxf, placementFlags);
-                }
-                drawCount++;
-            }
-            if ((ch->type & 0x10) != 0) {
-                u8* et = (u8*)ch->data;
-                u32 cmpv = AT(u32, et, 0x1C);
-                if (cmpv != 0) {
-                    f32 tmp[6];
-                    s32 text = AT(s32, et, 4);
-                    u16 kind = AT(u16, et, 0xE) / 20;
-                    if (parent != 0) flcalcMulMatrixf((FLASHMATRIXF*)tmp, (FLASHMATRIXF*)mat, parent);
-                    else {
-                        f32* mf = (f32*)mat;
-                        tmp[0] = mf[0];
-                        tmp[1] = mf[1];
-                        tmp[2] = mf[2];
-                        tmp[3] = mf[3];
-                        tmp[4] = mf[4];
-                        tmp[5] = mf[5];
-                    }
-                    msgctrlSetValue(0x37, AT(u32, et, 0x1C));
-                    f32* tf = (f32*)tmp;
-                    switch (kind) {
-                    case 13:
-                        GSmsgPrint2(7, (s32)tf[4], (s32)tf[5], FL_TEXTPTR(text), 0x4278);
-                        break;
-                    case 22:
-                        GSmsgPrint2(7, (s32)tf[4], (s32)tf[5], FL_TEXTPTR(text), 0x4275);
-                        break;
-                    default:
-                    case 18:
-                        GSmsgPrint2(7, (s32)tf[4], (s32)tf[5], FL_TEXTPTR(text), 0x4276);
-                        break;
-                    }
-                }
-            }
-            if ((ch->type & 0x20) != 0) {
-                DrawText((_DEFINETEXT*)ch->data, parent, (FLASHMATRIXF*)mat, cx, e->flags);
-            }
-        }
-        off += FL_DEPTH_SIZE;
-        di++;
+static inline void BlendMorphGradientFill(_FILLSTYLEARRAY& fills, s32 fillIndex, const _MORPHFILLSTYLE& entry, f32 ratio) {
+    const _MORPHGRADIENT* morphGradient = &entry.gradient;
+    _FILLGRADIENT* fillGradient = &fills.styles[fillIndex].gradient;
+
+    for (s32 recordIndex = 0; recordIndex < morphGradient->recordCount; ++recordIndex) {
+        fillGradient->records[recordIndex].ratio = (u8)flcalcBlend(morphGradient->records[recordIndex].firstRatio,
+                                                                  morphGradient->records[recordIndex].secondRatio, ratio);
+        fillGradient->records[recordIndex].color = flcalcBlendColor(morphGradient->records[recordIndex].firstColor,
+                                                                    morphGradient->records[recordIndex].secondColor, ratio);
     }
-    advanceSprite(this, sp, depthIdx);
+
+    FLASHMATRIX& matrix = fills.styles[fillIndex].gradientMatrix;
+
+    matrix.a = flcalcBlend(entry.startGradientMatrix.a, entry.endGradientMatrix.a, ratio);
+    matrix.b = flcalcBlend(entry.startGradientMatrix.b, entry.endGradientMatrix.b, ratio);
+    matrix.c = flcalcBlend(entry.startGradientMatrix.c, entry.endGradientMatrix.c, ratio);
+    matrix.d = flcalcBlend(entry.startGradientMatrix.d, entry.endGradientMatrix.d, ratio);
+    matrix.tx = flcalcBlend(entry.startGradientMatrix.tx, entry.endGradientMatrix.tx, ratio);
+    matrix.ty = flcalcBlend(entry.startGradientMatrix.ty, entry.endGradientMatrix.ty, ratio);
 }
 
-static inline void blendRecs2(u8* ms, u8* hdrBlend, f32 ratio) {
-    AT(u32, hdrBlend, 4) = AT(u32, ms, 0x18);
-    AT(u32, hdrBlend, 8) = AT(u32, ms, 0x1C);
-    AT(u32, hdrBlend, 0xC) = AT(u32, ms, 0x20);
-    AT(u32, hdrBlend, 0x10) = AT(u32, ms, 0x24);
-    for (int k = 0; k < AT(s32, ms, 8); k++) {
-        u8* r = AT(u8*, ms, 0xC) + k * 0xD4;
-        if (r[0] == 0) {
-            AT(s32, AT(u8*, hdrBlend, 8) + k * 0x80, 4) = flcalcBlendColor(AT(s32, r, 4), AT(s32, r, 8), ratio);
-        } else if ((r[0] & 0x10) != 0) {
-            u8* cnt = r + 0x3C;
-            u8* src = cnt;
-            u8* dst = AT(u8*, hdrBlend, 8) + k * 0x80 + 0x20;
-            for (int g = 0; g < *cnt; src += 0xC, dst += 8, g++) {
-                dst[4] = flcalcBlend(src[4], src[5], ratio);
-                AT(s32, dst, 8) = flcalcBlendColor(AT(s32, src, 8), AT(s32, src, 0xC), ratio);
-            }
-            fl_s32* d6 = (fl_s32*)(AT(u8*, hdrBlend, 8) + k * 0x80 + 8);
-            d6[0] = flcalcBlend(AT(s32, r, 0xC), AT(s32, r, 0x24), ratio);
-            d6[1] = flcalcBlend(AT(s32, r, 0x10), AT(s32, r, 0x28), ratio);
-            d6[2] = flcalcBlend(AT(s32, r, 0x14), AT(s32, r, 0x2C), ratio);
-            d6[3] = flcalcBlend(AT(s32, r, 0x18), AT(s32, r, 0x30), ratio);
-            d6[4] = flcalcBlend(AT(s32, r, 0x1C), AT(s32, r, 0x34), ratio);
-            d6[5] = flcalcBlend(AT(s32, r, 0x20), AT(s32, r, 0x38), ratio);
+inline void FlashMenu::DrawMorphShape(const CharEntry* definition, f32 ratio, FLASHMATRIXF* parentMatrix,
+                                      FLASHMATRIXF& objectMatrix, FLASHCXFORM& localTransform, u8 flags) {
+    _DEFINESHAPE blendedShape;
+    const _DEFINEMORPHSHAPE* morphShape = static_cast<const _DEFINEMORPHSHAPE*>(definition->data);
+    memset(&blendedShape, 0, sizeof(blendedShape));
+
+    blendedShape.fills.count = morphShape->fills.count;
+    blendedShape.fills.styles = morphShape->fills.styles;
+    blendedShape.lines.count = morphShape->lines.count;
+    blendedShape.lines.styles = morphShape->lines.styles;
+
+    const _MORPHFILLSTYLE* entry;
+
+    for (s32 fillIndex = 0; fillIndex < morphShape->morphFillCount; fillIndex++) {
+        entry = &morphShape->morphFillStyles[fillIndex];
+
+        if (entry->flags == 0) {
+            blendedShape.fills.styles[fillIndex].color = flcalcBlendColor(entry->firstColor, entry->secondColor, ratio);
+        } else if (entry->flags & 0x10) {
+            BlendMorphGradientFill(blendedShape.fills, fillIndex, *entry, ratio);
+        }
+    }
+
+    BlendShapeRecord(morphShape->blendedShape->records, morphShape->startShape->records, morphShape->endShape->records, ratio);
+    vectorGraph(userArg, &blendedShape.fills, &blendedShape.lines, morphShape->blendedShape->records, parentMatrix, &objectMatrix,
+                &localTransform, flags);
+}
+
+static inline void DrawEditText(FLASHMATRIXF* parentMatrix, const _DEFINEEDITTEXT* editText, FLASHMATRIXF* objectMatrix) {
+    FLASHMATRIXF messageMatrix;
+    u32 color;
+    u16 heightPixels;
+
+    if (editText->initialText != NULL) {
+        heightPixels = editText->textHeight / 20;
+        color = editText->color;
+        if (parentMatrix != NULL)
+            flcalcMulMatrixf(&messageMatrix, objectMatrix, parentMatrix);
+        else
+            messageMatrix = *objectMatrix;
+
+        msgctrlSetValue(0x37, (u32)editText->initialText);
+        switch (heightPixels) {
+        case 13:
+            GSmsgPrint2(7, (s32)messageMatrix.tx, (s32)messageMatrix.ty, FL_MSGCOLOR(color), 0x4278);
+            break;
+        case 22:
+            GSmsgPrint2(7, (s32)messageMatrix.tx, (s32)messageMatrix.ty, FL_MSGCOLOR(color), 0x4275);
+            break;
+        case 18:
+        default:
+            GSmsgPrint2(7, (s32)messageMatrix.tx, (s32)messageMatrix.ty, FL_MSGCOLOR(color), 0x4276);
+            break;
         }
     }
 }
 
-void FlashMenu::DrawSub(GSgfxLayerID id, tagWINDOW_WORK* w, tagSPRITE_WORK* s) {
-    u8 cxf[0x10];
-    CharEntry* ch;
-    FLASHCXFORM* ecx;
-    u32 cmpv;
-    u16 kind;
-    s32 text;
-    u8 fl;
-    u8* ms;
-    u8* et;
-    f32 ratio;
-    f32* mf;
-    DepthEntry* e;
-    u8* r;
-    u8* shape;
-    u8* hdr = data;
-    u8 mat[0x18];
-    u8 hdrBlend[0x1C];
-    f32* tf;
-    u16* child;
+void FlashMenu::DrawSprite(_DEFINESPRITE* sprite, FLASHMATRIXF* parentMatrix, FLASHCXFORM* parentColorTransform, u16 d,
+                           u8 parentFlags) {
+    FlashHeader* header = (FlashHeader*)data;
+    const u32 flags = parentFlags;
+    CharEntry* definition;
+    DepthEntry* display;
+    FLASHMATRIXF multipliedMatrix;
+    FLASHMATRIXF objectMatrix;
+    FLASHCXFORM localTransform;
+    _DEFINESPRITE* childSprite;
+    DepthEntry* childDisplay;
+    u8 placementFlags;
+    _DEFINESHAPE* shape;
+
+    for (u32 depthIndex = 0; depthIndex < header->numDepth; depthIndex++) {
+        display = &sprites[sprite->characterID].depth[depthIndex];
+
+        if (display->place == NULL)
+            continue;
+
+        definition = GetDisplayDefinition(*display);
+        flcalcConvFlashMatrix(&objectMatrix, (FLASHMATRIX*)display->matrix);
+        curDepth = (u16)depthIndex;
+        f32 ratio = sprites[sprite->characterID].depth[depthIndex].ratio;
+        flcalcMulMatrixf(&multipliedMatrix, &objectMatrix, parentMatrix);
+        flcalcMulCxform(&localTransform, GetPlacementColorTransform(*display), parentColorTransform);
+        display->flags = display->flags | *display->place | flags;
+
+        if (definition->type & 1) {
+            DrawMorphShape(definition, ratio, parentMatrix, objectMatrix, localTransform, display->flags);
+        }
+
+        if (4 & definition->type) {
+            if ((_DEFINESPRITE*)definition->data != sprite) {
+                childSprite = (_DEFINESPRITE*)definition->data;
+                ReplayCurrentFrame();
+
+                childDisplay = &sprites[sprite->characterID].depth[depthIndex];
+
+                flcalcConvFlashMatrix(&objectMatrix, (FLASHMATRIX*)childDisplay->matrix);
+                flcalcMulMatrixf(&multipliedMatrix, &objectMatrix, parentMatrix);
+                flcalcMulCxform(&localTransform, GetPlacementColorTransform(*childDisplay), parentColorTransform);
+                DrawSprite(childSprite, &multipliedMatrix, &localTransform, (u16)depthIndex, display->flags);
+            }
+        }
+
+        if (definition->type & 2) {
+            placementFlags = display->flags;
+            shape = (_DEFINESHAPE*)definition->data;
+
+            if (_drawflag)
+                vectorGraph(userArg, &shape->fills, &shape->lines, shape->records, parentMatrix, &objectMatrix, &localTransform,
+                            placementFlags);
+            drawCount++;
+        }
+
+        if (definition->type & 0x10)
+            DrawEditText(parentMatrix, (_DEFINEEDITTEXT*)definition->data, &objectMatrix);
+
+        if (definition->type & 0x20)
+            DrawText((_DEFINETEXT*)definition->data, parentMatrix, &objectMatrix, parentColorTransform, display->flags);
+    }
+
+    AdvanceSpriteFrame(sprite->characterID, d);
+}
+
+void FlashMenu::DrawSub(GSgfxLayerID layer, tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
+    u8* header = data;
+
     vectroGraphSetBlendMode(4, 5);
-    for (u32 di = 0; di < AT(u16, hdr, 0x1A); di++) {
-        e = &depth[di];
-        if (e->place != 0) {
-            curDepth = di;
-            ch = &dict[depth[di].charId];
-            ecx = (FLASHCXFORM*)depth[di].cxform;
-            flcalcConvFlashMatrix((FLASHMATRIXF*)mat, (FLASHMATRIX*)depth[di].matrix);
-            e->flags = e->flags | *e->place;
-            NAT(f32, mat, 0x10) += (f32)s->x;
-            NAT(f32, mat, 0x14) += (f32)s->y;
-            if ((e->flags & 0x40) != 0) vectroGraphSetBlendMode(2, 5);
-            if ((ch->type & 1) != 0) {
-                fl = e->flags;
-                ratio = depth[di].ratio;
-                ms = (u8*)ch->data;
-                memset(hdrBlend, 0, 0x1C);
-                blendRecs2(ms, hdrBlend, ratio);
-                BlendShapeRecord(AT(_SHAPERECORD*, AT(u8*, ms, 0x30), 0x18), AT(_SHAPERECORD*, AT(u8*, ms, 0x28), 0x18),
-                                 AT(_SHAPERECORD*, AT(u8*, ms, 0x2C), 0x18), ratio);
-                vectorGraph(userArg, hdrBlend + 4, hdrBlend + 0xC, AT(_SHAPERECORD*, AT(u8*, ms, 0x30), 0x18), 0, (FLASHMATRIXF*)mat, ecx, fl);
-            }
-            if ((ch->type & 4) != 0) {
-                child = (u16*)ch->data;
-                runTags(curTime);
-                DrawSprite((_DEFINESPRITE*)child, (FLASHMATRIXF*)mat, ecx, di, e->flags);
-            }
-            if ((ch->type & 2) != 0) {
-                u8 placementFlags = e->flags;
-                shape = (u8*)ch->data;
-                if (_drawflag != 0) {
-                    vectorGraph(userArg, shape + 4, shape + 0xC, AT(_SHAPERECORD*, shape, 0x18), 0, (FLASHMATRIXF*)mat, ecx, placementFlags);
-                }
-                drawCount++;
-            }
-            if ((ch->type & 0x10) != 0) {
-                et = (u8*)ch->data;
-                cmpv = AT(u32, et, 0x1C);
-                if (cmpv != 0) {
-                    f32 tmp[6];
-                    text = AT(s32, et, 4);
-                    kind = AT(u16, et, 0xE) / 20;
-                    {
-                        mf = (f32*)mat;
-                        tmp[0] = mf[0];
-                        tmp[1] = mf[1];
-                        tmp[2] = mf[2];
-                        tmp[3] = mf[3];
-                        tmp[4] = mf[4];
-                        tmp[5] = mf[5];
-                    }
-                    msgctrlSetValue(0x37, AT(u32, et, 0x1C));
-                    tf = tmp;
-                    switch (kind) {
-                    case 13:
-                        GSmsgPrint2(7, (s32)tf[4], (s32)tf[5], FL_TEXTPTR(text), 0x4278);
-                        break;
-                    case 22:
-                        GSmsgPrint2(7, (s32)tf[4], (s32)tf[5], FL_TEXTPTR(text), 0x4275);
-                        break;
-                    default:
-                    case 18:
-                        GSmsgPrint2(7, (s32)tf[4], (s32)tf[5], FL_TEXTPTR(text), 0x4276);
-                        break;
-                    }
-                }
-            }
-            if ((ch->type & 0x20) != 0) {
-                DrawText((_DEFINETEXT*)ch->data, 0, (FLASHMATRIXF*)mat, ecx, e->flags);
-            }
+
+    for (u32 depthIndex = 0; depthIndex < AT(u16, header, 0x1A); ++depthIndex) {
+        DepthEntry* display = GetRootDisplay(depthIndex);
+        FLASHMATRIXF objectMatrix;
+
+        if (display->place == NULL)
+            continue;
+
+        curDepth = (u16)depthIndex;
+        CharEntry* definition = GetDisplayDefinition(*GetRootDisplay(depthIndex));
+        FLASHCXFORM* colorTransform = GetPlacementColorTransform(*GetRootDisplay(depthIndex));
+        flcalcConvFlashMatrix(&objectMatrix, (FLASHMATRIX*)GetRootDisplay(depthIndex)->matrix);
+        display->flags = display->flags | *display->place;
+        objectMatrix.tx += sprite->x;
+        objectMatrix.ty += sprite->y;
+        if (display->flags & 0x40)
+            vectroGraphSetBlendMode(2, 5);
+
+        if (definition->type & 1) {
+            f32 ratio = GetRootDisplay(depthIndex)->ratio;
+
+            DrawMorphShape(definition, ratio, NULL, objectMatrix, *colorTransform, display->flags);
         }
+
+        if (definition->type & 4) {
+            _DEFINESPRITE* childSprite = (_DEFINESPRITE*)definition->data;
+
+            ReplayCurrentFrame();
+
+            DrawSprite(childSprite, &objectMatrix, colorTransform, (u16)depthIndex, display->flags);
+        }
+
+        if (definition->type & 2) {
+            u8 placementFlags = display->flags;
+            _DEFINESHAPE* shape = (_DEFINESHAPE*)definition->data;
+
+            if (_drawflag)
+                vectorGraph(userArg, &shape->fills, &shape->lines, shape->records, NULL, &objectMatrix, colorTransform, placementFlags);
+            drawCount++;
+        }
+
+        if (definition->type & 0x10)
+            DrawEditText(NULL, (_DEFINEEDITTEXT*)definition->data, &objectMatrix);
+
+        if (definition->type & 0x20)
+            DrawText((_DEFINETEXT*)definition->data, NULL, &objectMatrix, colorTransform, display->flags);
     }
 }
 

@@ -1457,15 +1457,38 @@ void ModelEntry::SetRenderCamera(_GScamera* camera) {
 }
 
 extern "C++" {
+static inline GSpart* findAttachPart(ModelEntry* self) {
+    if (M2C_NAMED(self, u16 *, 0xA, unk0A) & 1) {
+        u8 id = M2C_NAMED(self, u8 *, 5, unk05);
+        if (id != 0 && id != 0xFF) {
+            ModelEntry* e = (ModelEntry*)self->seq->GetEntryFromID(id);
+            if (M2C_NAMED(e, s32 *, 0xC, type) == 2) {
+                _GSmodel* model = M2C_NAMED(e, _GSmodel **, 0x4C, model);
+                if (M2C_NAMED(e, f32 *, 0x1C, m_start) > M2C_NAMED(self, f32 *, 0x1C, m_start)) {
+                    return 0;
+                }
+                if (model != 0) {
+                    return GSmodelGetPart((_GSmodel*)model, M2C_NAMED(self, s16 *, 0x12, unk12));
+                }
+            }
+        }
+    } else {
+        ModelSequence* ms = self->seq->m_owner;
+        ms = (s32)M2C_NAMED(((ModelSequenceLayout*)ms), s32 *, 0x8, m_kind) == 1 ? ms : 0;
+        if (ms != 0) {
+            return ms->GetPart((enumNullJointName)M2C_NAMED(self, u8 *, 0x10, unk10));
+        }
+    }
+    return 0;
+}
+
 s32 ModelEntry::Start() {
     s32 sp8;
     s32 var_r31;
     GSpart *var_r30_2;
     ModelSequence *var_r30;
-    ModelSequence *var_r3;
     s32 temp_r28;
     _GSmodel *temp_r27_2;
-    _GSmodel *temp_r3_6;
     _GSmodel *var_r28;
     f32 temp_f1;
     WazaSequence *temp_r3;
@@ -1479,9 +1502,7 @@ s32 ModelEntry::Start() {
     u16 temp_r3_3;
     u8 temp_r0;
     u8 temp_r4;
-    u8 temp_r4_2;
     u8 *temp_r3_2;
-    u8 *temp_r3_5;
     f32 *temp_r3_4;
 
     if ((_GSmodel *) THIS_F(_GSmodel * *, 0x4C, model) == NULL) {
@@ -1617,30 +1638,7 @@ s32 ModelEntry::Start() {
                         }
                 }
             } else {
-                if (temp_r3_3 & 1) {
-                    temp_r4_2 = THIS_F(u8 *, 5, unk05);
-                    if ((temp_r4_2 != 0) && (temp_r4_2 != 0xFF) && (temp_r3_5 = (unsigned char *)(((WazaSequence*)(THIS_F(WazaSequence * *, 0x2C, seq)))->GetEntryFromID(temp_r4_2)), (((s32) M2C_NAMED(((ModelEntry*)(temp_r3_5)), s32 *, 0xC, type) == 2) != 0))) {
-                        temp_r3_6 = M2C_NAMED(((ModelEntry*)(temp_r3_5)), _GSmodel **, 0x4C, model);
-                        if (M2C_NAMED(((ModelEntry*)(temp_r3_5)), f32 *, 0x1C, m_start) > THIS_F(f32 *, 0x1C, m_start)) {
-                            var_r30_2 = NULL;
-                        } else if (temp_r3_6 != NULL) {
-                            var_r30_2 = GSmodelGetPart((_GSmodel*)(temp_r3_6), (s32) THIS_F(s16 *, 0x12, unk12));
-                        } else {
-                            goto block_68;
-                        }
-                    } else {
-                        goto block_68;
-                    }
-                } else {
-                    var_r3 = seq->m_owner;
-                    var_r3 = (s32) M2C_NAMED(((ModelSequenceLayout*)(var_r3)), s32 *, 0x8, m_kind) == 1 ? var_r3 : NULL;
-                    if (var_r3 != NULL) {
-                        var_r30_2 = ((ModelSequence*)(var_r3))->GetPart((enumNullJointName)((s32) THIS_F(u8 *, 0x10, unk10)));
-                    } else {
-block_68:
-                        var_r30_2 = NULL;
-                    }
-                }
+                var_r30_2 = findAttachPart(this);
                 if (var_r30_2 != NULL) {
                     GSmodelAttachToGSpart((_GSmodel*)(THIS_F(_GSmodel * *, 0x4C, model)), (GSpart*)(var_r30_2), var_r31, ((u16) THIS_F(u16 *, 0xA, unk0A) >> 1U) & 1, 1U);
                     THIS_F(s8 *, 0x4B, unk4B) = 1;
@@ -2071,13 +2069,13 @@ bool ParticleEntry::Update(float dt) {
     SeqCameraTarget* target = (SeqCameraTarget*)seq->m_owner;
     if (((ModelSequenceLayout*)target)->m_kind != 1 && !(THIS_F(u16 *, 0xA, unk0A) & 4) && THIS_F(s32 *, 0x40, unk40) == 0) {
         target->GetPosition((f32*)&pos);
-        u32 flags = THIS_F(u32 *, 0x34, unk34);
-        u16 local = (flags >> 5) & 1;
         target->GetRotation((f32*)&rot);
         target->GetScale((f32*)&scale);
+        u32 flags = THIS_F(u32 *, 0x34, unk34);
+        s32 a = (flags & 0x20) ? 1 : 0;
         GSparticleSetGeneratorPosition(generator, (Vec*)&pos);
         GSparticleSetGeneratorRotation((PCARG(u32, void*))generator, (f32*)&rot);
-        GSparticleSetGeneratorScale((PCARG(u32, void*))generator, (f32*)&scale, local, (flags >> 9) & 1);
+        GSparticleSetGeneratorScale((PCARG(u32, void*))generator, (f32*)&scale, a, (flags & 0x200) ? 1 : 0);
     }
     return true;
 }
@@ -2282,11 +2280,13 @@ s32 EffectEntry::Start() {
     }
     case 7: {
         blurEffect* e = (blurEffect*)m_effect;
-        if (e->m_useFB == 0 && owner == 0) {
-            return 0;
-        }
         if (e->m_useFB == 0) {
-            e->m_tex = (GStexture*)val;
+            if (owner == 0) {
+                return 0;
+            }
+            if (e->m_useFB == 0) {
+                e->m_tex = (GStexture*)val;
+            }
         }
         e->m_strength = m_keys[m_curKey].value.from;
         break;
@@ -2358,7 +2358,18 @@ extern "C++" {
 inline u8 EffectLerp(f32 t, f32 from, f32 to) {
     return t * (to - from) + from;
 }
-
+static inline bool UsesAlpha(filterEffect* fx) {
+    return fx->m_modulate == 0 || fx->m_resetPE != 0;
+}
+static inline f32 clamp01(f32 t) {
+    if (t < 0.0f) {
+        t = 0.0f;
+    }
+    if (t > 1.0f) {
+        t = 1.0f;
+    }
+    return t;
+}
 bool EffectEntry::Update(f32 dt) {
     f32 t;
 
@@ -2409,30 +2420,17 @@ bool EffectEntry::Update(f32 dt) {
     }
     switch (m_type) {
     case 0: {
-        bool useAlpha;
         EffectKey* key = &m_keys[m_curKey];
         filterEffect* fx = (filterEffect*)m_effect;
-        f32 a = t;
-        u8 r, g, b, alpha;
-
-        if (t < 0.0f) {
-            a = 0.0f;
+        f32 a = clamp01(t);
+        u8 c[4];
+        for (s32 i = 0; i < 4; i++) {
+            c[i] = EffectLerp(a, key->color.from[i], key->color.to[i]);
         }
-        if (a > 1.0f) {
-            a = 1.0f;
-        }
-        r = EffectLerp(a, key->color.from[0], key->color.to[0]);
-        g = EffectLerp(a, key->color.from[1], key->color.to[1]);
-        b = EffectLerp(a, key->color.from[2], key->color.to[2]);
-        alpha = EffectLerp(a, key->color.from[3], key->color.to[3]);
-        fx->m_color[0] = r;
-        fx->m_color[1] = g;
-        fx->m_color[2] = b;
-        useAlpha = false;
-        if (fx->m_modulate == 0 || fx->m_resetPE != 0) {
-            useAlpha = true;
-        }
-        fx->m_color[3] = useAlpha ? alpha : 0xFF;
+        fx->m_color[0] = c[0];
+        fx->m_color[1] = c[1];
+        fx->m_color[2] = c[2];
+        fx->m_color[3] = UsesAlpha(fx) ? c[3] : 0xFF;
         break;
     }
     case 6: {

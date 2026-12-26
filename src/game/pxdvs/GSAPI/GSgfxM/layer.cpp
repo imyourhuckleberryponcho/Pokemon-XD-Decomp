@@ -148,6 +148,78 @@ void GSgfxRenderModuleDoRenderFast();
 #include "game/gcdata.h"
 extern "C" GSgfxState* gsgfxState;
 
+#ifdef __MWERKS__
+struct GSgfxGCRegs {
+    u32 dirty;
+    u32 dTref;
+    u32 pad8;
+    u32 d0c;
+    u8 pad10[0x20];
+    struct {
+        u32 id : 8, pad23 : 4, b19 : 1, nInd : 3, cull : 2, nTev : 4, pad6 : 4, nChan : 2, nTex : 4;
+    } genMode;
+    u8 pad34[0x24];
+    struct {
+        u32 id : 8, pad2 : 2, col1 : 3, en1 : 1, c1 : 3, m1 : 3, pad1 : 2, col0 : 3, en0 : 1, c0 : 3, m0 : 3;
+    } tref[8];
+    u8 pad78[0x43c - 0x78];
+    s32 cullMode;
+    u8 pad0x440[0x4cc - 0x440];
+    struct { s32 coord, map, color; } tevOrder[16];
+};
+#endif
+
+#ifdef __MWERKS__
+extern "C" {
+extern u8 _gcGlobalRegState[5];
+
+inline void GSgfx_GCWriteCullMode(s32 mode) {
+    static u8 cm2hw[4] = {0, 2, 1, 3};
+    GSgfxGCRegs* regs = (GSgfxGCRegs*)gsgfxState->settings;
+    regs->genMode.cull = cm2hw[mode];
+    regs->dirty |= 1;
+    regs->cullMode = mode;
+}
+
+inline void GSgfx_GCWritePixelFmt(int fmt) {
+    static u8 pxf2hw[8] = {0, 1, 2, 3, 4, 4, 4, 5};
+    static u8 yuvmap[4] = {0, 1, 2, 2};
+    _gcGlobalRegState[2] = pxf2hw[fmt];
+    _gcGlobalRegState[3] = 0;
+    if (fmt < 4) {
+        _gcGlobalRegState[4] = 0;
+    } else {
+        _gcGlobalRegState[4] = yuvmap[fmt - 4];
+    }
+    *(u32*)gsgfxState |= 0x18;
+}
+
+inline void GSgfx_GCWriteTevOrder(s32 stage, s32 coord, s32 map, s32 color) {
+    static u8 c2r[16] = {0, 1, 0, 1, 0, 1, 7, 5, 6, 0, 0, 0, 0, 0, 0, 7};
+    GSgfxGCRegs* regs = (GSgfxGCRegs*)gsgfxState->settings;
+    int pair = stage >> 1;
+    if (stage & 1) {
+        regs->tref[pair].m1 = map & 7;
+        regs->tref[pair].c1 = coord & 7;
+        regs->tref[pair].en1 = (map != 0xff) && !(map & 0x100);
+        regs->tref[pair].col1 = c2r[color & 0xf];
+    } else {
+        regs->tref[pair].m0 = map & 7;
+        regs->tref[pair].c0 = coord & 7;
+        regs->tref[pair].en0 = (map != 0xff) && !(map & 0x100);
+        regs->tref[pair].col0 = c2r[color & 0xf];
+    }
+    regs->dTref |= 1 << pair;
+    if (coord != 0xff) {
+        regs->d0c |= 1 << coord;
+    }
+    regs->tevOrder[stage].coord = coord;
+    regs->tevOrder[stage].map = map;
+    regs->tevOrder[stage].color = color;
+}
+}
+#endif
+
 extern "C" u8 gsgfx_layer_inPrimitive;
 extern "C" void* gsgfx_layer_activeFifo;
 void* gsgfx_layer_activeFifo;
@@ -426,7 +498,12 @@ struct RedirectLegend {
     s32 offset;
 };
 
-static inline StatCol perfColor(u32 color) {
+#ifdef __MWERKS__
+extern "C" inline
+#else
+static inline
+#endif
+StatCol GSgfxPerfColorToGSgfxCol(u32 color) {
     static StatCol c;
     c.b = color & 0xFF;
     c.g = (color >> 8) & 0xFF;
@@ -605,7 +682,7 @@ void GSgfxLayerRenderStats(GSgfxLayer* p0) {
         next = statsNextLayer(cur);
         id = cur->id;
         y = 12.0f * (f32)i + 47.0f;
-        StatCol color = perfColor(id < 8 ? _layerPerfColor[id] : _layerPerfUserColor[0]);
+        StatCol color = GSgfxPerfColorToGSgfxCol(id < 8 ? _layerPerfColor[id] : _layerPerfUserColor[0]);
         GSprimDraw2DQuadWH(color, 20.0f, y - 1.0f, 50.0f, 12.0f);
         GSprimSetTextColor(colText);
         GSprimWriteStr(25.0f, y, "%d", i);
@@ -763,8 +840,6 @@ u8 GSgfxLayerGetStatsRenderMode() {
 void GSgfxLayerSetStatsRenderMode(u8 mode) {
     _layerRenderStats = mode;
 }
-extern "C++" {
-}
 
 }
 
@@ -795,243 +870,22 @@ void GSgfxLayerBuildRenderList() {
     }
 }
 
-extern "C" {
-
-int GSgfxLayerGetActive() {
-    for (int i = 0; i < 16; i++) {
-        if ((GSgfxLayer*)_layerIDTable[i] == gsgfxState->layer) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-}
-
-void GSgfxLayer::GetFifoSize(u32* width, u32* height) {
-    if (width != 0) {
-        *width = passes[0].size;
-    }
-    if (height != 0) {
-        *height = passes[1].size;
-    }
-}
-
-GStexture* GSgfxLayer::GetTextureCopy() {
-    if (flags & 0x200) {
-        return texCopy;
-    }
-    return 0;
-}
-
-void GSgfxLayer::SetTextureCopy(GStexture* tex, bool a, u8* data) {
-    if (tex == 0) {
-        flags &= ~0x200;
-        if (fbTexPtr != 0 && texCopy == fbTexPtr) {
-            fbTexRefCount--;
-            if (fbTexRefCount == 0) {
-                GStextureFree(fbTexPtr);
-                fbTexPtr = 0;
-            }
-        }
-        texCopy = 0;
-    } else {
-        if (tex == (GStexture*)0xFEFEFEFE) {
-            fbTexRefCount++;
-            if (fbTexRefCount == 1) {
-                fbTexPtr = GStextureCreate(0, 0, 0x45, 0, 0);
-                if (fbTexPtr == 0) {
-                    fbTexRefCount = 0;
-                    return;
-                }
-            }
-            tex = fbTexPtr;
-        }
-        flags |= 0x200;
-        texCopy = tex;
-    }
-    if (!a) {
-        texCopyMode = 0;
-    } else if (data == 0) {
-        texCopyMode = 1;
-    } else {
-        texCopyMode = 2;
-        memcpy(texCopyData, data, 7);
-    }
-}
-
-void GSgfxLayer::SetWantClearFlags(bool color, bool alpha, bool depth) {
-    flags &= ~0x1c0;
-    if (color) {
-        flags |= 0x40;
-    }
-    if (alpha) {
-        flags |= 0x80;
-    }
-    if (depth) {
-        flags |= 0x100;
-    }
-}
-
-void GSgfxLayer::SetClearFlags(bool color, bool alpha, bool depth) {
-    flags &= ~0x38;
-    if (color) {
-        flags |= 0x8;
-    }
-    if (alpha) {
-        flags |= 0x10;
-    }
-    if (depth) {
-        flags |= 0x20;
-    }
-}
-
-void GSgfxLayer::SetPassVisibility(bool a, bool b) {
-    if (a == 1) {
-        flags |= 2;
-    } else {
-        flags &= ~2;
-    }
-    if (b == 1) {
-        flags |= 4;
-    } else {
-        flags &= ~4;
-    }
-}
-
-bool GSgfxLayer::IsLayerVisible() {
-    return flags & 1;
-}
-
-void GSgfxLayer::SetLayerVisibility(bool visible) {
-    if (visible == 1) {
-        visCount++;
-    } else if (visCount != 0) {
-        visCount--;
-    }
-}
-
-GStexture* GSgfxLayer::GetFBTexture() {
-    return fbTexPtr;
-}
-
-GSgfxLayer* GSgfxLayer::GetLayerList() {
-    return _layerBottom;
-}
-
-extern "C" {
-GSgfxLayer* GSgfxLayerGetLayerList() {
-    return _layerBottom;
-}
-}
-
-extern "C" {
-
-GSgfxLayer* GSgfxLayerFindByID(GCsint id) {
-    if (id == -1) {
-        return 0;
-    }
-    if (id >= 16) {
-        return (GSgfxLayer*)id;
-    }
-    return (GSgfxLayer*)_layerIDTable[id];
-}
-
-void GSgfxLayerSetActive(int id) {
-    if (id >= 16) {
-        return;
-    }
-    gsgfxState->layer = _layerIDTable[id];
-}
-
-}
-
-static inline GSgfxLayer* findByName(const char* name) {
+GSgfxLayer* GSgfxLayerPrerender() {
     GSgfxLayer* l;
+    GSgfxLayer* last;
+    GSgfxRenderModuleDoRenderFast();
     for (l = _layerBottom; l != 0; l = l->next) {
-        char buf[0x20];
-        if ((u8)strlen(l->name) + 1 <= 0x20) {
-            memcpy(buf, l->name, (u8)strlen(l->name) + 1);
+        if (l->visCount != 0) {
+            l->flags |= 1;
         } else {
-            memcpy(buf, l->name, 0x1f);
-            buf[0x1f] = 0;
-        }
-        if (stricmp(buf, name) == 0) {
-            return l;
+            l->flags &= ~1;
         }
     }
-    return 0;
-}
-
-#ifndef __MWERKS__
-extern "C" {
-u32 (*PortXD_LayerFifoSize)(s32 layerId, s32 pass, u32 gcSize) = 0;
-u32 pcLayerFifoSize(s32 layerId, s32 pass, u32 gcSize) {
-    if (PortXD_LayerFifoSize == 0 || gcSize == 0) {
-        return gcSize;
+    for (l = _layerBottom; l != 0; l = l->next) {
+        l->Prerender();
+        last = l;
     }
-    u32 size = PortXD_LayerFifoSize(layerId, pass, gcSize);
-    return size != 0 ? size : gcSize;
-}
-}
-#endif
-GSgfxLayer::GSgfxLayer(GSgfxLayerID id, char* name, u32 w, u32 h, u32 depth, GSgfxLayerType type) {
-    if (w == 0 && h == 0) {
-        return;
-    }
-    if (name == 0 || findByName(name) != 0) {
-        return;
-    }
-    if (depth == 0) {
-        return;
-    }
-    this->id = id;
-    flags = 7;
-    visCount = 1;
-    this->type = (GSgfxLayerType)0;
-    SetLayerType(type);
-    curPass = 2;
-    u32 len = strlen(name) + 1;
-    if (len > 0x20) {
-        len = 0x20;
-    }
-    memcpy(this->name, name, len);
-    this->name[len - 1] = 0;
-    CreateFifo((GSgfxLayerPass)0, PC_LAYER_FIFO_SIZE(id, 0, w));
-    CreateFifo((GSgfxLayerPass)1, PC_LAYER_FIFO_SIZE(id, 1, h));
-    LoadHWState();
-    GSgfx_GCInitState();
-    memset(hwState, 0, (u32)((u8*)((GSgfxLayerData*)0)->dirty - (u8*)((GSgfxLayerData*)0)->hwState));
-    matrixStack = (GC_NEW_NOTE(sizeof(GSgfxMatrixStack), 12) new GSgfxMatrixStack(depth));
-    if (_layerBottom == 0) {
-        _layerBottom = this;
-        next = 0;
-    } else {
-        GSgfxLayer* l = _layerBottom;
-        while (l->next != 0) {
-            l = l->next;
-        }
-        next = l->next;
-        l->next = this;
-    }
-    curVF = 0;
-    unk1998 = 0x98;
-    texCopy = 0;
-    texCopyMode = 0;
-    memset(pad19b4, 0, 0x20);
-    PrepareNextFrame();
-    if (passes[0].data != 0) {
-        if (curPass != 0) {
-            curPass = 0;
-            curFifo = &passes[curPass];
-        }
-    } else {
-        if (curPass != 1) {
-            curPass = 1;
-            curFifo = &passes[curPass];
-        }
-    }
-    _layerIDTable[this->id] = this;
+    return last;
 }
 
 void GSgfxLayer::PrepareNextFrame() {
@@ -1056,7 +910,20 @@ void GSgfxLayer::BuildRenderList() {
     BuildRenderListPass((GSgfxLayerPass)0);
     BuildRenderListPass((GSgfxLayerPass)1);
 }
-extern "C++" {
+
+void GSgfxLayer::BuildRenderListPass(GSgfxLayerPass pass) {
+    PassFifo* p = &passes[pass];
+    if (p->pre != 0) {
+        SendFifoToRenderer(p->pre);
+    }
+    if (passes[pass].data != 0 && p->flag == 0) {
+        SendFifoToRenderer((_gsgfxLayerFifo*)p);
+    }
+    if (p->post != 0) {
+        SendFifoToRenderer(p->post);
+    }
+}
+
 void GSgfxLayer::SendFifoToRenderer(_gsgfxLayerFifo* fifo) {
     int i;
     RenderHook* hook;
@@ -1135,9 +1002,7 @@ void GSgfxLayer::SendFifoToRenderer(_gsgfxLayerFifo* fifo) {
     }
     GSgfxRenderAddToFifoList(FIFO_OBJ(fifo), start, PC_PTR(void*, fifo->unk8c), fifo->color, NULL, NULL);
 }
-}
 
-extern "C++" {
 static inline u8 layerGetClearFlag(u32 renderFlags, u32 mask, bool* wantClear) {
     return ((renderFlags & mask) != 0) || *wantClear;
 }
@@ -1226,9 +1091,7 @@ void GSgfxLayer::Prerender() {
         EffectScreenClear(clearColor, clearAlpha, clearDepth);
     }
 }
-}
 
-extern "C++" {
 void GSgfxLayer::PrerenderPass(GSgfxLayerPass pass) {
     PassFifo* active;
     PassFifo* f;
@@ -1259,67 +1122,39 @@ void GSgfxLayer::PrerenderPass(GSgfxLayerPass pass) {
         InvalidateState();
     }
 }
-}
 
-extern "C++" {
-GSgfxLayer::~GSgfxLayer() {
-    PassFifo* fifo;
-    GSgfxLayer* l;
-
-    GSgfxRenderWaitForDrawComplete();
-    if (passes[0].data != NULL && passes[0].flag != 0) {
-        layerClearRedirect(&passes[0]);
-    }
-    if (passes[1].data != NULL && passes[1].flag != 0) {
-        layerClearRedirect(&passes[1]);
-    }
-    SetLayerType((GSgfxLayerType)0);
-    flags &= ~0x200;
-    if (fbTexPtr__10GSgfxLayer != NULL && texCopy == fbTexPtr__10GSgfxLayer) {
-        fbTexRefCount__10GSgfxLayer--;
-        if (fbTexRefCount__10GSgfxLayer == 0) {
-            GStextureFree(fbTexPtr__10GSgfxLayer);
-            fbTexPtr__10GSgfxLayer = NULL;
+void GSgfxLayer::SetPassRedirect(GSgfxLayerPass pass, bool enable, GSgfxLayer* target, GSgfxLayerPass tpass,
+                                 GSgfxLayerOffset off) {
+    if (enable == 1) {
+        PassFifo* src = &passes[pass];
+        PassFifo* dst = &target->passes[tpass];
+        _gsgfxLayerFifo** slot;
+        if (off == LAYER_OFFSET_ABOVE) {
+            slot = &dst->pre;
+        } else {
+            slot = &dst->post;
         }
-    }
-    texCopy = NULL;
-    texCopyMode = 0;
-    if (_layerBottom == this) {
-        _layerBottom = next;
+        src->flag = 1;
+        src->redirectId = target->id;
+        src->redirectPass = tpass;
+        src->redirectOffset = off;
+        *slot = (_gsgfxLayerFifo*)src;
     } else {
-        for (l = _layerBottom; l != NULL && l->next != this; l = l->next) {
+        if (passes[pass].data == 0) {
+            return;
         }
-        l->next = next;
+        PassFifo* src = &passes[pass];
+        if (src->flag == 0) {
+            return;
+        }
+        layerClearRedirect(src);
     }
-    fifo = (PassFifo*)gsgfx_layer_activeFifo;
-    if (fifo != NULL && (fifo == &passes[0] || fifo == &passes[1])) {
-        layerFlushFifo(fifo);
-        GXSetCPUFifo(GSgfxGPUGetImmediateFifo());
-        gsgfx_layer_activeFifo = NULL;
-    }
-    if ((GCuptr)_layerStateLastHWState == (GCuptr)hwState) {
-        _layerStateLastHWState = 0;
-    }
-    delete matrixStack;
-    _layerIDTable[id] = 0;
-    if (passes[0].data != NULL) {
-        GSmemFree(passes[0].data);
-        passes[0].data = NULL;
-    }
-    if (passes[1].data != NULL) {
-        GSmemFree(passes[1].data);
-        passes[1].data = NULL;
-    }
-}
 }
 
-extern "C++" {
 void GSgfxLayer::SetupFifo() {
     layerSetupFifo(this);
 }
-}
 
-extern "C++" {
 static inline void layerMarkFlushFifo(GSgfxLayer::PassFifo* f) {
     u32 wrapped = layerSaveCPUFifoAndClearWrap(FIFO_OBJ(f));
     if (wrapped == 1) {
@@ -1441,45 +1276,52 @@ void GSgfxLayer::MarkAndInvalidate() {
     dirty[0].groups = (s32) (dirty[0].groups | 0x40);
     dirty[1].groups = (s32) (dirty[1].groups | 0x40);
 }
-}
 
-void GSgfxLayer::BuildRenderListPass(GSgfxLayerPass pass) {
-    PassFifo* p = &passes[pass];
-    if (p->pre != 0) {
-        SendFifoToRenderer(p->pre);
-    }
-    if (passes[pass].data != 0 && p->flag == 0) {
-        SendFifoToRenderer((_gsgfxLayerFifo*)p);
-    }
-    if (p->post != 0) {
-        SendFifoToRenderer(p->post);
-    }
-}
+extern "C" {
 
-GSgfxLayer* GSgfxLayerPrerender() {
-    GSgfxLayer* l;
-    GSgfxLayer* last;
-    GSgfxRenderModuleDoRenderFast();
-    for (l = _layerBottom; l != 0; l = l->next) {
-        if (l->visCount != 0) {
-            l->flags |= 1;
-        } else {
-            l->flags &= ~1;
+int GSgfxLayerGetActive() {
+    for (int i = 0; i < 16; i++) {
+        if ((GSgfxLayer*)_layerIDTable[i] == gsgfxState->layer) {
+            return i;
         }
     }
-    for (l = _layerBottom; l != 0; l = l->next) {
-        l->Prerender();
-        last = l;
-    }
-    return last;
+    return -1;
 }
 
-void GSgfxLayerInit() {
-    for (int i = 0; i < 16; i++) {
-        _layerIDTable[i] = 0;
+void GSgfxLayerSetActive(int id) {
+    if (id >= 16) {
+        return;
     }
-    _layerBottom = 0;
-    gsgfx_layer_inPrimitive = 0;
+    gsgfxState->layer = _layerIDTable[id];
+}
+
+GSgfxLayer* GSgfxLayerFindByID(GCsint id) {
+    if (id == -1) {
+        return 0;
+    }
+    if (id >= 16) {
+        return (GSgfxLayer*)id;
+    }
+    return (GSgfxLayer*)_layerIDTable[id];
+}
+
+}
+
+static inline GSgfxLayer* findByName(const char* name) {
+    GSgfxLayer* l;
+    for (l = _layerBottom; l != 0; l = l->next) {
+        char buf[0x20];
+        if ((u8)strlen(l->name) + 1 <= 0x20) {
+            memcpy(buf, l->name, (u8)strlen(l->name) + 1);
+        } else {
+            memcpy(buf, l->name, 0x1f);
+            buf[0x1f] = 0;
+        }
+        if (stricmp(buf, name) == 0) {
+            return l;
+        }
+    }
+    return 0;
 }
 
 extern "C" {
@@ -1511,67 +1353,114 @@ GSgfxLayer* GSgfxLayerFindByName(const char* name) {
 
 }
 
-void GSgfxLayer::SetPassRedirect(GSgfxLayerPass pass, bool enable, GSgfxLayer* target, GSgfxLayerPass tpass,
-                                 GSgfxLayerOffset off) {
-    if (enable == 1) {
-        PassFifo* src = &passes[pass];
-        PassFifo* dst = &target->passes[tpass];
-        _gsgfxLayerFifo** slot;
-        if (off == LAYER_OFFSET_ABOVE) {
-            slot = &dst->pre;
-        } else {
-            slot = &dst->post;
-        }
-        src->flag = 1;
-        src->redirectId = target->id;
-        src->redirectPass = tpass;
-        src->redirectOffset = off;
-        *slot = (_gsgfxLayerFifo*)src;
-    } else {
-        if (passes[pass].data == 0) {
-            return;
-        }
-        PassFifo* src = &passes[pass];
-        if (src->flag == 0) {
-            return;
-        }
-        layerClearRedirect(src);
+void GSgfxLayerInit() {
+    for (int i = 0; i < 16; i++) {
+        _layerIDTable[i] = 0;
+    }
+    _layerBottom = 0;
+    gsgfx_layer_inPrimitive = 0;
+}
+
+void GSgfxLayer::GetFifoSize(u32* width, u32* height) {
+    if (width != 0) {
+        *width = passes[0].size;
+    }
+    if (height != 0) {
+        *height = passes[1].size;
     }
 }
 
-void GSgfxLayer::CreateFifo(GSgfxLayerPass pass, u32 size) {
-    PassFifo* f = &passes[pass];
-    f->data = 0;
-    f->size = 0;
-    memset(f->gxFifo, 0, 0x80);
-    if ((int)id < 8) {
-        f->color = _layerPerfColor[id];
-    } else {
-        f->color = _layerPerfUserColor[0];
+GStexture* GSgfxLayer::GetTextureCopy() {
+    if (flags & 0x200) {
+        return texCopy;
     }
-    f->unkAC = 0;
-    f->unkAE = 0;
-    f->unkB0 = 0;
-    f->unkB4 = 0;
-    f->unkB8 = 0;
-    f->unk88 = 0;
-    f->unk8c = 0;
-    f->flag = 0;
-    f->redirectId = -1;
-    f->redirectPass = 2;
-    f->redirectOffset = 0;
-    f->pre = 0;
-    f->post = 0;
-    if (size != 0) {
-        f->size = (size + 0x1f) & ~0x1f;
-        f->data = GSmemAlloc(f->size);
-        DCFlushRange(f->data, f->size);
-        GSgfxGPUInitFifoBase((GSgfx_GCFifoObj*)f->gxFifo, f->data, f->size);
-        GXInitFifoPtrs((GSgfx_GCFifoObj*)f->gxFifo, f->data, f->data);
-        if (gsgfx_gpu_mode == 0) {
-            gsgfx_layer_activeFifo = f;
-            GSgfxGPUEnterBufferedMode((GSgfx_GCFifoObj*)f->gxFifo);
+    return 0;
+}
+
+void GSgfxLayer::SetTextureCopy(GStexture* tex, bool a, u8* data) {
+    if (tex == 0) {
+        flags &= ~0x200;
+        if (fbTexPtr != 0 && texCopy == fbTexPtr) {
+            fbTexRefCount--;
+            if (fbTexRefCount == 0) {
+                GStextureFree(fbTexPtr);
+                fbTexPtr = 0;
+            }
         }
+        texCopy = 0;
+    } else {
+        if (tex == (GStexture*)0xFEFEFEFE) {
+            fbTexRefCount++;
+            if (fbTexRefCount == 1) {
+                fbTexPtr = GStextureCreate(0, 0, 0x45, 0, 0);
+                if (fbTexPtr == 0) {
+                    fbTexRefCount = 0;
+                    return;
+                }
+            }
+            tex = fbTexPtr;
+        }
+        flags |= 0x200;
+        texCopy = tex;
+    }
+    if (!a) {
+        texCopyMode = 0;
+    } else if (data == 0) {
+        texCopyMode = 1;
+    } else {
+        texCopyMode = 2;
+        memcpy(texCopyData, data, 7);
+    }
+}
+
+void GSgfxLayer::SetWantClearFlags(bool color, bool alpha, bool depth) {
+    flags &= ~0x1c0;
+    if (color) {
+        flags |= 0x40;
+    }
+    if (alpha) {
+        flags |= 0x80;
+    }
+    if (depth) {
+        flags |= 0x100;
+    }
+}
+
+void GSgfxLayer::SetClearFlags(bool color, bool alpha, bool depth) {
+    flags &= ~0x38;
+    if (color) {
+        flags |= 0x8;
+    }
+    if (alpha) {
+        flags |= 0x10;
+    }
+    if (depth) {
+        flags |= 0x20;
+    }
+}
+
+void GSgfxLayer::SetPassVisibility(bool a, bool b) {
+    if (a == 1) {
+        flags |= 2;
+    } else {
+        flags &= ~2;
+    }
+    if (b == 1) {
+        flags |= 4;
+    } else {
+        flags &= ~4;
+    }
+}
+
+bool GSgfxLayer::IsLayerVisible() {
+    return flags & 1;
+}
+
+void GSgfxLayer::SetLayerVisibility(bool visible) {
+    if (visible == 1) {
+        visCount++;
+    } else if (visCount != 0) {
+        visCount--;
     }
 }
 
@@ -1631,6 +1520,10 @@ void GSgfxLayer::SetPriority(GSgfxLayerOffset offset, GSgfxLayer* relative) {
         l->next = this;
         return;
     }
+}
+
+GStexture* GSgfxLayer::GetFBTexture() {
+    return fbTexPtr;
 }
 
 void GSgfxLayer::SetLayerType(GSgfxLayerType newType) {
@@ -1706,6 +1599,152 @@ void GSgfxLayer::SetLayerType(GSgfxLayerType newType) {
         type = newType;
     }
 }
+
+void GSgfxLayer::CreateFifo(GSgfxLayerPass pass, u32 size) {
+    PassFifo* f = &passes[pass];
+    f->data = 0;
+    f->size = 0;
+    memset(f->gxFifo, 0, 0x80);
+    if ((int)id < 8) {
+        f->color = _layerPerfColor[id];
+    } else {
+        f->color = _layerPerfUserColor[0];
+    }
+    f->unkAC = 0;
+    f->unkAE = 0;
+    f->unkB0 = 0;
+    f->unkB4 = 0;
+    f->unkB8 = 0;
+    f->unk88 = 0;
+    f->unk8c = 0;
+    f->flag = 0;
+    f->redirectId = -1;
+    f->redirectPass = 2;
+    f->redirectOffset = 0;
+    f->pre = 0;
+    f->post = 0;
+    if (size != 0) {
+        f->size = (size + 0x1f) & ~0x1f;
+        f->data = GSmemAlloc(f->size);
+        DCFlushRange(f->data, f->size);
+        GSgfxGPUInitFifoBase((GSgfx_GCFifoObj*)f->gxFifo, f->data, f->size);
+        GXInitFifoPtrs((GSgfx_GCFifoObj*)f->gxFifo, f->data, f->data);
+        if (gsgfx_gpu_mode == 0) {
+            gsgfx_layer_activeFifo = f;
+            GSgfxGPUEnterBufferedMode((GSgfx_GCFifoObj*)f->gxFifo);
+        }
+    }
+}
+
+GSgfxLayer::~GSgfxLayer() {
+    PassFifo* fifo;
+    GSgfxLayer* l;
+
+    GSgfxRenderWaitForDrawComplete();
+    if (passes[0].data != NULL && passes[0].flag != 0) {
+        layerClearRedirect(&passes[0]);
+    }
+    if (passes[1].data != NULL && passes[1].flag != 0) {
+        layerClearRedirect(&passes[1]);
+    }
+    SetLayerType((GSgfxLayerType)0);
+    flags &= ~0x200;
+    if (fbTexPtr__10GSgfxLayer != NULL && texCopy == fbTexPtr__10GSgfxLayer) {
+        fbTexRefCount__10GSgfxLayer--;
+        if (fbTexRefCount__10GSgfxLayer == 0) {
+            GStextureFree(fbTexPtr__10GSgfxLayer);
+            fbTexPtr__10GSgfxLayer = NULL;
+        }
+    }
+    texCopy = NULL;
+    texCopyMode = 0;
+    if (_layerBottom == this) {
+        _layerBottom = next;
+    } else {
+        for (l = _layerBottom; l != NULL && l->next != this; l = l->next) {
+        }
+        l->next = next;
+    }
+    fifo = (PassFifo*)gsgfx_layer_activeFifo;
+    if (fifo != NULL && (fifo == &passes[0] || fifo == &passes[1])) {
+        layerFlushFifo(fifo);
+        GXSetCPUFifo(GSgfxGPUGetImmediateFifo());
+        gsgfx_layer_activeFifo = NULL;
+    }
+    if ((GCuptr)_layerStateLastHWState == (GCuptr)hwState) {
+        _layerStateLastHWState = 0;
+    }
+    delete matrixStack;
+    _layerIDTable[id] = 0;
+    if (passes[0].data != NULL) {
+        GSmemFree(passes[0].data);
+        passes[0].data = NULL;
+    }
+    if (passes[1].data != NULL) {
+        GSmemFree(passes[1].data);
+        passes[1].data = NULL;
+    }
+}
+
+GSgfxLayer::GSgfxLayer(GSgfxLayerID id, char* name, u32 w, u32 h, u32 depth, GSgfxLayerType type) {
+    if (w == 0 && h == 0) {
+        return;
+    }
+    if (name == 0 || findByName(name) != 0) {
+        return;
+    }
+    if (depth == 0) {
+        return;
+    }
+    this->id = id;
+    flags = 7;
+    visCount = 1;
+    this->type = (GSgfxLayerType)0;
+    SetLayerType(type);
+    curPass = 2;
+    u32 len = strlen(name) + 1;
+    if (len > 0x20) {
+        len = 0x20;
+    }
+    memcpy(this->name, name, len);
+    this->name[len - 1] = 0;
+    CreateFifo((GSgfxLayerPass)0, PC_LAYER_FIFO_SIZE(id, 0, w));
+    CreateFifo((GSgfxLayerPass)1, PC_LAYER_FIFO_SIZE(id, 1, h));
+    LoadHWState();
+    GSgfx_GCInitState();
+    memset(hwState, 0, (u32)((u8*)((GSgfxLayerData*)0)->dirty - (u8*)((GSgfxLayerData*)0)->hwState));
+    matrixStack = (GC_NEW_NOTE(sizeof(GSgfxMatrixStack), 12) new GSgfxMatrixStack(depth));
+    if (_layerBottom == 0) {
+        _layerBottom = this;
+        next = 0;
+    } else {
+        GSgfxLayer* l = _layerBottom;
+        while (l->next != 0) {
+            l = l->next;
+        }
+        next = l->next;
+        l->next = this;
+    }
+    curVF = 0;
+    unk1998 = 0x98;
+    texCopy = 0;
+    texCopyMode = 0;
+    memset(pad19b4, 0, 0x20);
+    PrepareNextFrame();
+    if (passes[0].data != 0) {
+        if (curPass != 0) {
+            curPass = 0;
+            curFifo = &passes[curPass];
+        }
+    } else {
+        if (curPass != 1) {
+            curPass = 1;
+            curFifo = &passes[curPass];
+        }
+    }
+    _layerIDTable[this->id] = this;
+}
+
 void GSgfxLayerUpdateActiveFifoStats() {
     GSgfxLayer::PassFifo* f;
 
@@ -1714,3 +1753,28 @@ void GSgfxLayerUpdateActiveFifoStats() {
     }
     layerFlushFifo(f);
 }
+
+GSgfxLayer* GSgfxLayer::GetLayerList() {
+    return _layerBottom;
+}
+
+extern "C" {
+
+GSgfxLayer* GSgfxLayerGetLayerList() {
+    return _layerBottom;
+}
+
+}
+
+#ifndef __MWERKS__
+extern "C" {
+u32 (*PortXD_LayerFifoSize)(s32 layerId, s32 pass, u32 gcSize) = 0;
+u32 pcLayerFifoSize(s32 layerId, s32 pass, u32 gcSize) {
+    if (PortXD_LayerFifoSize == 0 || gcSize == 0) {
+        return gcSize;
+    }
+    u32 size = PortXD_LayerFifoSize(layerId, pass, gcSize);
+    return size != 0 ? size : gcSize;
+}
+}
+#endif

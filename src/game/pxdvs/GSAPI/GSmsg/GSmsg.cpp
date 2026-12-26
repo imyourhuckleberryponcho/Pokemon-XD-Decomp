@@ -178,17 +178,10 @@ public:
 
     inline void markWord(u32 sum, u32 word, u32 bit)
     {
-#ifdef __MWERKS__
-        *(u32*)((u8*)this + 0x16a8 + word * 4) |= bit;
-        (*(u32*)&this->dirty[0].groups) |= sum;
-        *(u32*)((u8*)this + 0x1760 + word * 4) |= bit;
-        (*(u32*)&this->dirty[1].groups) |= sum;
-#else
         (&dirty[0].groups)[word] |= bit;
         dirty[0].groups |= sum;
         (&dirty[1].groups)[word] |= bit;
         dirty[1].groups |= sum;
-#endif
     }
 
 };
@@ -1703,43 +1696,19 @@ static u32 _msgGetLength(const u16* s);
 static u32 _msgGetSize(const u16* s);
 static FontEntry* _msgGetCodeInfo(MSG_TASK_WORK* t, u16 code, tagFONT_INFO** out);
 
-static inline u8* msgFindNC(u32 key, MsgBank** outBank)
+static inline void _msgInitTask(MSG_TASK_WORK* t, u8* msg)
 {
-    MsgBank* bank;
-    u32 sub;
-    u32 group;
-    bank = _pMw->banks;
-    group = key >> 20;
-    sub = key & 0xFFFFF;
-    for (; bank != 0; bank = bank->next) {
-        if (key < 60000 && fn_8010B208(bank) != pokecoloGetLanguage()) {
-            continue;
-        }
-        if (bank->id == group) {
-            MsgEntry* entries = bank->entries;
-            u32 lo = 0;
-            u32 hi = bank->count;
-            while (lo < hi) {
-                u32 mid = (lo + hi) >> 1;
-                u32 k = entries[mid].key;
-                if (k == sub) {
-                    if (outBank) {
-                        *outBank = bank;
-                    }
-                    return (u8*)bank + entries[mid].offset;
-                }
-                if (k < sub) {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
-            }
-        }
-    }
-    return 0;
+    memset(t, 0, sizeof(MSG_TASK_WORK));
+    t->active = 1;
+    t->scaleX = 1.0f;
+    t->scaleY = 1.0f;
+    t->color = 0xF0F0F0FF;
+    t->base = msg;
+    t->saved = msg;
+    t->ip = msg;
 }
 
-static inline u8* msgFind(u32 key, MsgBank** outBank)
+static inline u8* _msgGetMsgAddr(u32 key, MsgBank** outBank)
 {
     MsgBank* bank;
     MsgEntry* entries;
@@ -1752,9 +1721,9 @@ static inline u8* msgFind(u32 key, MsgBank** outBank)
     if (key == 0) {
         return 0;
     }
-    bank = _pMw->banks;
-    group = key >> 20;
+    group = (u16)(key >> 20);
     sub = key & 0xFFFFF;
+    bank = _pMw->banks;
     for (; bank != 0; bank = bank->next) {
         if (key < 60000 && fn_8010B208(bank) != pokecoloGetLanguage()) {
             continue;
@@ -1783,46 +1752,7 @@ static inline u8* msgFind(u32 key, MsgBank** outBank)
     return 0;
 }
 
-static inline u8* msgFindB(u32 key)
-{
-    MsgBank* bank;
-    MsgEntry* entries;
-    u32 val;
-    u32 lo;
-    u32 hi;
-    u32 mid;
-    u32 sub;
-    u32 group;
-
-    if (key == 0) return 0;
-
-    bank = _pMw->banks;
-    group = key >> 20;
-    sub = key & 0xFFFFF;
-
-    for (; bank != 0; bank = bank->next) {
-        if (key < 60000 && fn_8010B208(bank) != pokecoloGetLanguage()) {
-            continue;
-        }
-        if (bank->id == group) {
-            hi = bank->count;
-            entries = bank->entries;
-            lo = 0;
-            while (lo < hi) {
-                mid = (lo + hi) / 2;
-                val = entries[mid].key;
-                if (val == sub) {
-                    return (u8*)bank + entries[mid].offset;
-                }
-                if (val < sub) lo = mid + 1;
-                else hi = mid;
-            }
-        }
-    }
-    return 0;
-}
-
-static inline u16 msgReadCode(MSG_TASK_WORK* t)
+static inline u16 _msgGetNextCode(MSG_TASK_WORK* t)
 {
     u16* cursor;
     u16 code;
@@ -1840,15 +1770,9 @@ static inline u16 msgReadCode(MSG_TASK_WORK* t)
     }
 }
 
-static inline CtrlEntry* msgCtrlEntry(CtrlEntry* table, u32 code)
-{
-    return &table[code];
-}
-
-static inline u8 _msgCallCtrlFunc(MSG_TASK_WORK* t, u32 code)
+static inline u8 _msgCallCtrlFunc(MSG_TASK_WORK* t, u8 code)
 {
     CtrlEntry* table;
-    CtrlEntry* e;
     u8* next;
     u32 flag;
     GCuptr result;
@@ -1862,17 +1786,16 @@ static inline u8 _msgCallCtrlFunc(MSG_TASK_WORK* t, u32 code)
         flag = table[code].flagA;
     }
     if (flag == 0) return 0;
-    e = msgCtrlEntry(table, code);
-    if (e->func != 0) {
-        result = e->func(t);
-        mode = e->mode;
+    if (table[code].func != 0) {
+        result = table[code].func(t);
+        mode = table[code].mode;
         if (mode != 0 && result != 0) {
             switch (mode) {
             case 1:
                 next = (u8*)result;
                 break;
             case 2:
-                next = msgFindB(result);
+                next = _msgGetMsgAddr(result, 0);
                 break;
             }
             if (t->depth >= 3) {
@@ -1883,7 +1806,7 @@ static inline u8 _msgCallCtrlFunc(MSG_TASK_WORK* t, u32 code)
             }
         }
     }
-    return e->stop;
+    return table[code].stop;
 }
 
 static inline MSG_TASK_WORK* msgFindTask(u32 key)
@@ -1992,18 +1915,11 @@ static u32 _msgGetSize(const u16* s)
         return 0;
     }
     t = &Task;
-    memset(t, 0, sizeof(MSG_TASK_WORK));
-    t->active = 1;
-    t->scaleX = 1.0f;
-    t->scaleY = 1.0f;
-    t->color = 0xF0F0F0FF;
-    t->base = (u8*)s;
-    t->saved = (u8*)s;
-    t->ip = (u8*)s;
+    _msgInitTask(t, (u8*)s);
     t->mode = 1;
     GSmsgSetFontInfo(t);
     while (1) {
-        u16 code = msgReadCode(t);
+        u16 code = _msgGetNextCode(t);
         if (code == 0) {
             break;
         }
@@ -2063,40 +1979,51 @@ static FontEntry* _msgGetCodeInfo(MSG_TASK_WORK* t, u16 code, tagFONT_INFO** out
     return 0;
 }
 
+#ifdef __MWERKS__
+#define MSG_FIFO (*(PPCWGPipe*)GXFIFO_ADDR)
+#else
+#define MSG_FIFO GXWGFifo
+#endif
+static inline void msgVertexPosition(s16 x, s16 y)
+{
+    MSG_FIFO.s16 = x;
+    MSG_FIFO.s16 = y;
+}
+
 static inline void msgShadowQuad(s16 x0, s16 y0, s16 x1, s16 y1, u8 alpha, f32 u0, f32 v0, f32 u1, f32 v1)
 {
-    GXWGFifo.s16 = x0;
-    GXWGFifo.s16 = y0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = alpha;
-    GXWGFifo.f32 = u0;
-    GXWGFifo.f32 = v0;
-    GXWGFifo.s16 = x1;
-    GXWGFifo.s16 = y0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = alpha;
-    GXWGFifo.f32 = u1;
-    GXWGFifo.f32 = v0;
-    GXWGFifo.s16 = x0;
-    GXWGFifo.s16 = y1;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = alpha;
-    GXWGFifo.f32 = u0;
-    GXWGFifo.f32 = v1;
-    GXWGFifo.s16 = x1;
-    GXWGFifo.s16 = y1;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = 0;
-    GXWGFifo.u8 = alpha;
-    GXWGFifo.f32 = u1;
-    GXWGFifo.f32 = v1;
+    MSG_FIFO.s16 = x0;
+    MSG_FIFO.s16 = y0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = alpha;
+    MSG_FIFO.f32 = u0;
+    MSG_FIFO.f32 = v0;
+    MSG_FIFO.s16 = x1;
+    MSG_FIFO.s16 = y0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = alpha;
+    MSG_FIFO.f32 = u1;
+    MSG_FIFO.f32 = v0;
+    MSG_FIFO.s16 = x0;
+    MSG_FIFO.s16 = y1;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = alpha;
+    MSG_FIFO.f32 = u0;
+    MSG_FIFO.f32 = v1;
+    MSG_FIFO.s16 = x1;
+    MSG_FIFO.s16 = y1;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = 0;
+    MSG_FIFO.u8 = alpha;
+    MSG_FIFO.f32 = u1;
+    MSG_FIFO.f32 = v1;
 }
 
 static void _msgMakeTexture(MSG_TASK_WORK* t, u8* p, s16 w, s16 h, s16 yofs)
@@ -2197,26 +2124,26 @@ static void _msgMakeTexture(MSG_TASK_WORK* t, u8* p, s16 w, s16 h, s16 yofs)
         break;
     }
 
-    GXWGFifo.s16 = drawX0;
-    GXWGFifo.s16 = drawY0 - 2;
-    GXWGFifo.u32 = t->color;
-    GXWGFifo.f32 = u0;
-    GXWGFifo.f32 = v0;
-    GXWGFifo.s16 = drawX1;
-    GXWGFifo.s16 = drawY0 - 2;
-    GXWGFifo.u32 = t->color;
-    GXWGFifo.f32 = u1;
-    GXWGFifo.f32 = v0;
-    GXWGFifo.s16 = drawX0;
-    GXWGFifo.s16 = drawY1 - 2;
-    GXWGFifo.u32 = t->color;
-    GXWGFifo.f32 = u0;
-    GXWGFifo.f32 = v1;
-    GXWGFifo.s16 = drawX1;
-    GXWGFifo.s16 = drawY1 - 2;
-    GXWGFifo.u32 = t->color;
-    GXWGFifo.f32 = u1;
-    GXWGFifo.f32 = v1;
+    MSG_FIFO.s16 = drawX0;
+    MSG_FIFO.s16 = drawY0 - 2;
+    MSG_FIFO.u32 = t->color;
+    MSG_FIFO.f32 = u0;
+    MSG_FIFO.f32 = v0;
+    MSG_FIFO.s16 = drawX1;
+    MSG_FIFO.s16 = drawY0 - 2;
+    MSG_FIFO.u32 = t->color;
+    MSG_FIFO.f32 = u1;
+    MSG_FIFO.f32 = v0;
+    MSG_FIFO.s16 = drawX0;
+    MSG_FIFO.s16 = drawY1 - 2;
+    MSG_FIFO.u32 = t->color;
+    MSG_FIFO.f32 = u0;
+    MSG_FIFO.f32 = v1;
+    MSG_FIFO.s16 = drawX1;
+    MSG_FIFO.s16 = drawY1 - 2;
+    MSG_FIFO.u32 = t->color;
+    MSG_FIFO.f32 = u1;
+    MSG_FIFO.f32 = v1;
     _TargetLayer->endSurface();
 
     _pMw->count14 += widthRounded * 2 + 2;
@@ -2232,20 +2159,20 @@ static void _msgSetChar(MSG_TASK_WORK* t, u16 code)
     }
     e = _msgGetCodeInfo(t, code, &info);
     if (e == 0) {
-        u16 x = t->curX;
+        s16 x = t->curX;
         s16 y = (s32)t->curY + 2;
-        s32 x2 = (s32)((f32)t->fontW * t->scaleX + (f32)(s16)x);
-        s32 y2 = (s32)((f32)t->fontH * t->scaleY + (f32)y);
+        s16 x2 = ((f32)t->fontW * t->scaleX + (f32)x);
+        s16 y2 = ((f32)t->fontH * t->scaleY + (f32)y);
         _TargetLayer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 0, 0, 0));
         (*(s32*)&_TargetLayer->unk1998) = 0x98;
         _TargetLayer->beginSurface(4);
-        GXPosition2s16(x, y);
+        msgVertexPosition(x, y);
         GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
-        GXPosition2s16(x2, y);
+        msgVertexPosition(x2, y);
         GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
-        GXPosition2s16(x, y2);
+        msgVertexPosition(x, y2);
         GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
-        GXPosition2s16(x2, y2);
+        msgVertexPosition(x2, y2);
         GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
         _TargetLayer->endSurface();
         _TargetLayer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 1, 1, 4));
@@ -2325,6 +2252,32 @@ static inline u32 msgGetTalkSE(MSG_TASK_WORK* t)
         }
     }
     return se;
+}
+
+static inline void _msgDispCsrA(MSG_TASK_WORK* t)
+{
+    static s32 cnt = 0;
+    s32 x = (s32)(2.0f + t->curX);
+    s32 y = (s32)(8.0f + t->curY);
+    f32 c = (f32)cos(3.1415927f * (f32)cnt / 25.0f);
+    y += (s32)(4.0f * c);
+    cnt += timeGetLastFrameTime();
+    cnt %= 50;
+    s32 id = (*(s32*)&_TargetLayer->id);
+    windowDrawSprite(x, y, 0, menuSubGetKaiwaCsrID(), 0, id);
+}
+
+static inline void _msgDispCsrB(MSG_TASK_WORK* t)
+{
+    static s32 cnt = 0;
+    s32 x = (s32)(2.0f + t->curX);
+    s32 y = (s32)t->curY;
+    f32 c = (f32)cos(3.1415927f * (f32)cnt / 25.0f);
+    y += (s32)(4.0f * c);
+    cnt += timeGetLastFrameTime();
+    cnt %= 50;
+    s32 id = (*(s32*)&_TargetLayer->id);
+    windowDrawSprite(x, y, 0, menuSubGetKaiwaCloseWindowID(), 0, id);
 }
 
 static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
@@ -2439,10 +2392,9 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
     }
 
     if (b == 0) {
-        s32 n = frames * (s8)speed;
-        for (i = 0; i < n; i++) {
+        for (s32 i = 0; i < frames * (s8)speed; i++) {
             for (;;) {
-                code = msgReadCode(t);
+                code = _msgGetNextCode(t);
                 if (code == 0) {
                     t->active = 2;
                     break;
@@ -2493,7 +2445,7 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
                 break;
             }
         }
-        code = msgReadCode(t);
+        code = _msgGetNextCode(t);
         if (code == 0) {
             break;
         }
@@ -2538,26 +2490,10 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
     }
 
     if (t->csrA != 0) {
-        static s32 cnt = 0;
-        s32 x = (s32)(2.0f + t->curX);
-        s32 y = (s32)(8.0f + t->curY);
-        f32 c = (f32)cos(3.1415927f * (f32)cnt / 25.0f);
-        y += (s32)(4.0f * c);
-        cnt += timeGetLastFrameTime();
-        cnt %= 50;
-        s32 id = (*(s32*)&_TargetLayer->id);
-        windowDrawSprite(x, y, 0, menuSubGetKaiwaCsrID(), 0, id);
+        _msgDispCsrA(t);
     }
     if (t->csrB != 0) {
-        static s32 cnt = 0;
-        s32 x = (s32)(2.0f + t->curX);
-        s32 y = (s32)t->curY;
-        f32 c = (f32)cos(3.1415927f * (f32)cnt / 25.0f);
-        y += (s32)(4.0f * c);
-        cnt += timeGetLastFrameTime();
-        cnt %= 50;
-        s32 id = (*(s32*)&_TargetLayer->id);
-        windowDrawSprite(x, y, 0, menuSubGetKaiwaCloseWindowID(), 0, id);
+        _msgDispCsrB(t);
     }
 
     t->ip = savedIp;
@@ -2893,19 +2829,12 @@ s32 GSmsgExec(u32 key, u8 layer, u8 talkSE)
         GSlogWrite("GSmsgExec(%08x) 失敗（ワーク不足）\n", key);
         return -1;
     }
-    text = msgFind(key, &bank);
+    text = _msgGetMsgAddr(key, &bank);
     if (text == 0) {
         GSlogWrite("GSmsgExec(%08x) 失敗（データが無い）\n", key);
         return -1;
     }
-    memset(t, 0, sizeof(MSG_TASK_WORK));
-    t->active = 1;
-    t->scaleX = 1.0f;
-    t->scaleY = 1.0f;
-    t->color = 0xF0F0F0FF;
-    t->base = text;
-    t->saved = text;
-    t->ip = text;
+    _msgInitTask(t, text);
     t->font = bank->font;
     t->key = key;
     t->layer = layer;
@@ -2972,18 +2901,11 @@ s32 GSmsgPrintRect(s32 layer, s32 x, s32 y, s16 w, s16 h, u32 color, u32 msg)
         return -1;
     }
     t = &Task;
-    text = msgFind(msg, &bank);
+    text = _msgGetMsgAddr(msg, &bank);
     if (text == 0) {
         return -1;
     }
-    memset(t, 0, sizeof(MSG_TASK_WORK));
-    t->active = 1;
-    t->scaleX = 1.0f;
-    t->scaleY = 1.0f;
-    t->color = 0xF0F0F0FF;
-    t->base = text;
-    t->saved = text;
-    t->ip = text;
+    _msgInitTask(t, text);
     t->font = bank->font;
     t->key = msg;
     t->x = (f32)x;
@@ -3031,14 +2953,7 @@ s32 GSprint(s32 layer, s32 x, s32 y, u32 color, const char* fmt, ...)
     buff[0xff] = 0;
     SJIStoGSchar(gcstr, buff);
     t = &Task;
-    memset(t, 0, sizeof(MSG_TASK_WORK));
-    t->active = 1;
-    t->scaleX = 1.0f;
-    t->scaleY = 1.0f;
-    t->color = 0xF0F0F0FF;
-    t->base = (u8*)gcstr;
-    t->saved = (u8*)gcstr;
-    t->ip = (u8*)gcstr;
+    _msgInitTask(t, (u8*)gcstr);
     t->x = (f32)x;
     t->y = (f32)y;
     t->color = color;
@@ -3061,7 +2976,7 @@ s32 GSprint(s32 layer, s32 x, s32 y, u32 color, const char* fmt, ...)
     t->curX = t->x;
     t->curY = t->y;
     while (1) {
-        u16 c = msgReadCode(t);
+        u16 c = _msgGetNextCode(t);
         if (c == 0) {
             break;
         }
@@ -3118,7 +3033,7 @@ void GSmsgInitRuby(MSG_TASK_WORK* t)
 
     for (pass = 0; pass < 2; pass++) {
         for (;;) {
-            code = msgReadCode(t);
+            code = _msgGetNextCode(t);
             if (code == 0) break;
             if (code == 0xFFFF) {
                 control = *t->ip++;
@@ -3182,25 +3097,18 @@ u32 GSmsgGetRect(u32 key)
     if (key == 0) {
         return 0;
     }
-    text = msgFind(key, &bank);
+    text = _msgGetMsgAddr(key, &bank);
     if (text == 0) {
         return 0;
     }
     t = &Task;
-    memset(t, 0, sizeof(MSG_TASK_WORK));
-    t->active = 1;
-    t->scaleX = 1.0f;
-    t->scaleY = 1.0f;
-    t->color = 0xF0F0F0FF;
-    t->base = text;
-    t->saved = text;
-    t->ip = text;
+    _msgInitTask(t, text);
     t->font = bank->font;
     t->key = key;
     t->mode = 1;
     GSmsgSetFontInfo(t);
     while (1) {
-        u16 code = msgReadCode(t);
+        u16 code = _msgGetNextCode(t);
         if (code == 0) {
             break;
         }
@@ -3247,7 +3155,7 @@ u32 GSmsgGetRect(u32 key)
             maxH = t->curY;
         }
     }
-    maxH = ((f32)maxH + ((f32)t->fontH * t->scaleY + 1.0f));
+    maxH += (f32)t->fontH * t->scaleY + 1.0f;
     return ((maxW - 1) << 16) | maxH;
 }
 }
@@ -3270,7 +3178,7 @@ u32 GSmsgGetLength(u32 key)
     if (key == 0) {
         return 0;
     }
-    text = msgFind(key, 0);
+    text = _msgGetMsgAddr(key, 0);
     return _msgGetLength((const u16*)text);
 }
 }
@@ -3285,10 +3193,7 @@ u32 GSmsgGetCharLength(const u16* s)
 extern "C" {
 u16* GSmsgGetGSchar(u32 key)
 {
-    if (key == 0) {
-        return 0;
-    }
-    return (u16*)msgFindNC(key, 0);
+    return (u16*)_msgGetMsgAddr(key, 0);
 }
 }
 
@@ -3453,7 +3358,7 @@ s32 GScharMakeFromSJIS(u16* dst, char* src)
 }
 }
 
-static inline s32 gbaLoad(u16* dst, const u8* src, s32 len, const u16* tbl)
+static inline s32 GBAtoGSchar(u16* dst, const u8* src, s32 len)
 {
     s32 n = 0;
     if (src == 0) {
@@ -3461,7 +3366,7 @@ static inline s32 gbaLoad(u16* dst, const u8* src, s32 len, const u16* tbl)
     }
     while (len != 0 && *src != 0xff) {
         if (dst != 0) {
-            *dst++ = tbl[*src++];
+            *dst++ = gba_code[*src++];
         }
         n++;
         len--;
@@ -3472,7 +3377,26 @@ static inline s32 gbaLoad(u16* dst, const u8* src, s32 len, const u16* tbl)
     return n;
 }
 
-static inline s32 gbaLoadQuote(u16* dst, const u8* src, s32 len, u16 q1, u16 q2)
+static inline s32 GBAtoGScharEnglish(u16* dst, const u8* src, s32 len)
+{
+    s32 n = 0;
+    if (src == 0) {
+        return 0;
+    }
+    while (len != 0 && *src != 0xff) {
+        if (dst != 0) {
+            *dst++ = lbl_802F2B88[*src++];
+        }
+        n++;
+        len--;
+    }
+    if (dst != 0) {
+        *dst = 0;
+    }
+    return n;
+}
+
+static inline s32 GBAtoGScharGerman(u16* dst, const u8* src, s32 len)
 {
     s32 n = 0;
     if (src == 0) {
@@ -3483,10 +3407,10 @@ static inline s32 gbaLoadQuote(u16* dst, const u8* src, s32 len, u16 q1, u16 q2)
             int c = *src;
             switch (c) {
             case 0xb1:
-                *dst++ = q1;
+                *dst++ = 0x201e;
                 break;
             case 0xb2:
-                *dst++ = q2;
+                *dst++ = 0x201c;
                 break;
             default:
                 *dst++ = lbl_802F2B88[c];
@@ -3503,41 +3427,38 @@ static inline s32 gbaLoadQuote(u16* dst, const u8* src, s32 len, u16 q1, u16 q2)
     return n;
 }
 
-extern "C" {
-s32 GScharMakeFromGBA(u16* dst, u8* src, s32 len, s32 lang)
+static inline s32 GBAtoGScharFrench(u16* dst, const u8* src, s32 len)
 {
-    switch (pokecoloGetCountryCode()) {
-    case 0:
-    default:
-        return gbaLoad(dst, src, len, gba_code);
-    case 1:
-        switch (lang) {
-        case 1:
-            return gbaLoad(dst, src, len, gba_code);
-        case 7:
-        case 9:
-        default:
-            return gbaLoad(dst, src, len, lbl_802F2B88);
-        }
-        break;
-    case 2:
-        switch (lang) {
-        case 1:
-            return gbaLoad(dst, src, len, gba_code);
-        case 3:
-            return gbaLoadQuote(dst, src, len, 0x201e, 0x201c);
-        case 4:
-            return gbaLoadQuote(dst, src, len, 0xab, 0xbb);
-        case 0:
-        case 8:
-        default:
-            return gbaLoad(dst, src, len, lbl_802F2B88);
-        }
+    s32 n = 0;
+    if (src == 0) {
+        return 0;
     }
-}
+    while (len != 0 && *src != 0xff) {
+        if (dst != 0) {
+            int c = *src;
+            switch (c) {
+            case 0xb1:
+                *dst++ = 0xab;
+                break;
+            case 0xb2:
+                *dst++ = 0xbb;
+                break;
+            default:
+                *dst++ = lbl_802F2B88[c];
+                break;
+            }
+            src++;
+        }
+        n++;
+        len--;
+    }
+    if (dst != 0) {
+        *dst = 0;
+    }
+    return n;
 }
 
-static inline s32 gbaStore(u8* dst, const u16* src, const u16* tbl)
+static inline s32 GSchartoGBA(u8* dst, const u16* src)
 {
     s32 n = 0;
     if (src == 0) {
@@ -3545,11 +3466,9 @@ static inline s32 gbaStore(u8* dst, const u16* src, const u16* tbl)
     }
     while (*src != 0) {
         u32 c = *src;
-        const u16* p = tbl;
         s32 i = 0;
-        while (c != *p) {
+        while (c != gba_code[i]) {
             i++;
-            p++;
             if (i >= 256) {
                 i = 0xb7;
                 break;
@@ -3564,41 +3483,61 @@ static inline s32 gbaStore(u8* dst, const u16* src, const u16* tbl)
     return n;
 }
 
-static inline s32 gbaStoreQuote(u8* dst, const u16* src, s32 lang)
+static inline s32 GSchartoGBAEnglish(u8* dst, const u16* src)
 {
     s32 n = 0;
-    u32 c;
     if (src == 0) {
         return 0;
     }
-    while ((c = *src) != 0) {
-        int idx;
+    while (*src != 0) {
+        u32 c = *src;
+        s32 i = 0;
+        while (c != lbl_802F2B88[i]) {
+            i++;
+            if (i >= 256) {
+                i = 0xb7;
+                break;
+            }
+        }
+        if (dst != 0) {
+            *dst++ = i;
+        }
+        n++;
+        src++;
+    }
+    return n;
+}
+
+static inline s32 GSchartoGBAGerman(u8* dst, const u16* src)
+{
+    s32 n = 0;
+    if (src == 0) {
+        return 0;
+    }
+    while (*src != 0) {
+        u32 c = *src;
+        s32 i = 0;
         switch (c) {
         case 0xab:
         case 0x201e:
-            idx = 0xb1;
+            i = 0xb1;
             break;
         case 0xbb:
         case 0x201c:
-            idx = 0xb2;
+            i = 0xb2;
             break;
-        default: {
-            s32 i = 0;
-            const u16* p = lbl_802F2B88;
-            while (c != *p) {
+        default:
+            while (c != lbl_802F2B88[i]) {
                 i++;
-                p++;
                 if (i >= 256) {
                     i = 0xb7;
                     break;
                 }
             }
-            idx = i;
             break;
         }
-        }
         if (dst != 0) {
-            *dst++ = idx;
+            *dst++ = i;
         }
         n++;
         src++;
@@ -3607,34 +3546,79 @@ static inline s32 gbaStoreQuote(u8* dst, const u16* src, s32 lang)
 }
 
 extern "C" {
-s32 GBAMakeFromGSchar(u8* dst, const u16* src, s32 lang)
+s32 GScharMakeFromGBA(u16* dst, u8* src, s32 len, s32 lang)
 {
     switch (pokecoloGetCountryCode()) {
     case 0:
     default:
-        return gbaStore(dst, src, gba_code);
+        return GBAtoGSchar(dst, src, len);
     case 1:
         switch (lang) {
         case 1:
-            return gbaStore(dst, src, gba_code);
-        case 7:
-        case 9:
+            return GBAtoGSchar(dst, src, len);
+        case 2:
+        case 3:
+        case 4:
+        case 5:
+        case 6:
+        case 8:
         default:
-            return gbaStore(dst, src, lbl_802F2B88);
+            return GBAtoGScharEnglish(dst, src, len);
         }
         break;
     case 2:
         switch (lang) {
         case 1:
-            return gbaStore(dst, src, gba_code);
+            return GBAtoGSchar(dst, src, len);
         case 3:
+            return GBAtoGScharGerman(dst, src, len);
         case 4:
-            return gbaStoreQuote(dst, src, lang);
+            return GBAtoGScharFrench(dst, src, len);
         case 2:
-        case 7:
+        case 5:
+        case 6:
         case 8:
         default:
-            return gbaStore(dst, src, lbl_802F2B88);
+            return GBAtoGScharEnglish(dst, src, len);
+        }
+    }
+}
+}
+
+extern "C" {
+s32 GBAMakeFromGSchar(u8* dst, const u16* src, s32 lang)
+{
+    switch (pokecoloGetCountryCode()) {
+    case 0:
+    default:
+        return GSchartoGBA(dst, src);
+    case 1:
+        switch (lang) {
+        case 1:
+            return GSchartoGBA(dst, src);
+        case 2:
+        case 3:
+        case 4:
+        case 5:
+        case 6:
+        case 8:
+        default:
+            return GSchartoGBAEnglish(dst, src);
+        }
+        break;
+    case 2:
+        switch (lang) {
+        case 1:
+            return GSchartoGBA(dst, src);
+        case 3:
+        case 4:
+            return GSchartoGBAGerman(dst, src);
+        case 2:
+        case 5:
+        case 6:
+        case 8:
+        default:
+            return GSchartoGBAEnglish(dst, src);
         }
     }
 }
@@ -3664,19 +3648,12 @@ u16* GSmsgMakeGScharStr(u16* dst, s32 size, u32 key)
     }
     out = dst;
     limit = (size - 1) * 2;
-    text = msgFind(key, &bank);
+    text = _msgGetMsgAddr(key, &bank);
     if (text == 0) {
         return 0;
     }
     t = &Task;
-    memset(t, 0, sizeof(MSG_TASK_WORK));
-    t->active = 1;
-    t->scaleX = 1.0f;
-    t->scaleY = 1.0f;
-    t->color = 0xF0F0F0FF;
-    t->base = text;
-    t->saved = text;
-    t->ip = text;
+    _msgInitTask(t, text);
     t->font = bank->font;
     t->key = key;
     t->mode = 1;
@@ -3685,7 +3662,7 @@ u16* GSmsgMakeGScharStr(u16* dst, s32 size, u32 key)
         u32 countStart;
         outStart = out;
         countStart = count;
-        code = msgReadCode(t);
+        code = _msgGetNextCode(t);
         if (code == 0) {
             break;
         }

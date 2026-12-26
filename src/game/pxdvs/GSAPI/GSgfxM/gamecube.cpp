@@ -5,6 +5,7 @@
 #include <game/ppcops.h>
 #include <game/bitfield.h>
 #include <game/gcdata.h>
+#include <dolphin/gx/GXEnum.h>
 #ifndef M2C_MACROS_H
 #define M2C_MACROS_H
 typedef s32 M2C_UNK; typedef s8 M2C_UNK8; typedef s16 M2C_UNK16; typedef s32 M2C_UNK32; typedef s64 M2C_UNK64;
@@ -429,70 +430,19 @@ static inline void WrBP(u8*& p, u32 v) {
     p += 5;
 }
 
-u8* GSgfx_GCWriteCopyDispDirect(u8* p, CopyReq* req, u32 dest, u8 colorUpd, u8 alphaUpd, u8 clear) {
-    RegClearAR car; RegClearZ cz; RegCMode0 cm; RegZMode zm; RegPeCtrl pe;
-    RegYScale ys; RegSrc src; RegSrc size; RegStride st; RegDest dst; RegCopyCmd cmd;
-    if (req->clear == 1) {
-        RAW(pe) = 0;
-        RAW(zm) = 0;
-        RAW(cm) = 0;
-        cm.id = 0x41;
-        pe.pixfmt = _gcGlobalRegState.b2;
-        pe.zfmt = _gcGlobalRegState.b3;
-        cm.blend = 0;
-        pe.id = 0x43;
-        cm.colorUpd = colorUpd;
-        pe.zcomploc = 0;
-        cm.alphaUpd = alphaUpd;
-        zm.id = 0x40;
-        if (clear == 1) {
-            zm.enable = 1;
-            zm.func = 7;
-            zm.update = 1;
-        } else {
-            zm.enable = 0;
-            zm.update = 0;
-        }
-        s32 tmp1 = RAW(cm);
-        WrBP(p, tmp1);
-        WrBP(p, RAW(zm));
-        WrBP(p, RAW(pe));
-    }
-    RAW(car) = 0;
-    car.id = 0x4f;
-    car.a = req->a;
-    car.r = req->r;
-    WrBP(p, RAW(car));
-    car.id = 0x50;
-    car.a = req->g;
-    car.r = req->b;
-    WrBP(p, RAW(car));
-    cz.id = 0x51;
-    cz.z = req->z;
-    WrBP(p, RAW(cz));
-    RAW(ys) = 0; RAW(src) = 0; RAW(size) = 0; RAW(st) = 0; RAW(dst) = 0; RAW(cmd) = 0;
-    ys.id = 0x4e; src.id = 0x49; size.id = 0x4a; st.id = 0x4d; dst.id = 0x4b; cmd.id = 0x52;
-    ys.scale = GC_F2U32(256.0f / req->gamma);
-    cmd.f14 = 1;
-    cmd.clamp = req->clamp;
-    size.x = req->width - 1;
-    cmd.f7_8 = req->f14;
-    src.x = req->left;
-    cmd.f12_13 = req->f10;
-    src.y = req->top;
-    size.y = req->height - 1;
-    st.stride = req->dstWidth >> 4;
-    dst.addr = dest >> 5;
-    cmd.f11 = req->clear;
-    if (ys.scale == 0x100) cmd.f10 = 0; else cmd.f10 = 1;
-    WrBP(p, RAW(ys));
-    s32 tmp1 = RAW(src);
-    WrBP(p, tmp1);
-    WrBP(p, RAW(size));
-    WrBP(p, RAW(st));
-    WrBP(p, RAW(dst));
-    WrBP(p, RAW(cmd));
+static inline u8* putU8(u8* p, u8 v) {
+    *p++ = v;
     return p;
+}
+static inline u8* putU32(u8* p, u32 v) {
+    u32* w = (u32*)p;
+#ifdef __MWERKS__
+    *w++ = v;
+#else
+    gc_wr32((u8*)w, v);
+    w++;
+#endif
+    return (u8*)w;
 }
 
 #ifdef __MWERKS__
@@ -526,283 +476,11 @@ static inline void WrFifo(u32 v) {
     FIFO32 = v;
 }
 
-u8* GSgfx_GCWriteCopyFilterDirect(u8* p, u8 aa, u8* pat, u8 vf, u8* vfilt) {
-    RegMsLoc ms;
-    RegCoeff co;
-    int i, j;
-    if (!aa) pat = _gcDefaultAASample;
-    if (!vf) vfilt = _gcDefaultVFilt;
-    for (i = 0, j = 0; i < 4; i++, j += 6) {
-        ms.x0 = pat[j];
-        ms.x1 = pat[j + 2];
-        ms.x2 = pat[j + 4];
-        ms.y0 = pat[j + 1];
-        ms.y1 = pat[j + 2];
-        ms.id = i + 1;
-        WrBP(p, RAW(ms));
-        ms.y2 = pat[j + 4];
-    }
-    co.c0 = vfilt[0];
-    co.id = 0x53;
-    co.c1 = vfilt[1];
-    co.c2 = vfilt[2];
-    co.c3 = vfilt[3];
-    WrBP(p, RAW(co));
-    co.c0 = vfilt[4];
-    co.c1 = vfilt[5];
-    co.id = 0x54;
-    co.c2 = vfilt[6];
-    co.c3 = 0;
-    WrBP(p, RAW(co));
-    return p;
-}
-void GSgfx_GCWriteCopyDisp(CopyReq* req, u32 dest, int colorUpd, int alphaUpd, u8 clear) {
-    RegClearAR car; RegClearZ cz; RegCMode0 cm; RegZMode zm; RegPeCtrl pe;
-    RegYScale ys; RegSrc src; RegSrc size; RegStride st; RegDest dst; RegCopyCmd cmd;
-    if (req->clear == 1) {
-        RAW(cm) = 0;
-        cm.id = 0x41;
-        RAW(pe) = 0;
-        cm.blend = 0;
-        pe.pixfmt = _gcGlobalRegState.b2;
-        RAW(zm) = 0;
-        pe.zfmt = _gcGlobalRegState.b3;
-        zm.id = 0x40;
-        pe.id = 0x43;
-        pe.zcomploc = 0;
-        cm.colorUpd = colorUpd;
-        cm.alphaUpd = alphaUpd;
-        if (clear == 1) {
-            zm.enable = 1;
-            zm.func = 7;
-            zm.update = 1;
-        } else {
-            zm.enable = 0;
-            zm.update = 0;
-        }
-        WrFifo(RAW(cm));
-        WrFifo(RAW(zm));
-        WrFifo(RAW(pe));
-    }
-    RAW(car) = 0;
-    car.id = 0x4f;
-    car.a = req->a;
-    car.r = req->r;
-    WrFifo(RAW(car));
-    car.id = 0x50;
-    car.a = req->g;
-    car.r = req->b;
-    WrFifo(RAW(car));
-    cz.id = 0x51;
-    cz.z = req->z;
-    WrFifo(RAW(cz));
-    RAW(ys) = 0; RAW(src) = 0; RAW(size) = 0; RAW(st) = 0; RAW(dst) = 0; RAW(cmd) = 0;
-    ys.id = 0x4e; src.id = 0x49; size.id = 0x4a; st.id = 0x4d; dst.id = 0x4b; cmd.id = 0x52;
-    ys.scale = GC_F2U32(256.0f / req->gamma);
-    size.x = req->width - 1;
-    cmd.clamp = req->clamp;
-    src.x = req->left;
-    size.y = req->height - 1;
-    cmd.f14 = 1;
-    src.y = req->top;
-    dst.addr = dest >> 5;
-    st.stride = req->dstWidth >> 4;
-    cmd.f7_8 = req->f14;
-    WrFifo(RAW(ys));
-    WrFifo(RAW(src));
-    WrFifo(RAW(size));
-    WrFifo(RAW(st));
-    WrFifo(RAW(dst));
-    cmd.f12_13 = req->f10;
-    cmd.f11 = req->clear;
-    WrFifo(RAW(cmd));
-}
-
 static inline void FlushPE() {
     GSState* st = gsgfxState;
     if (st->dirty & 0x10) WrFifo(*(u32*)&st->peCtrl);
     if (st->dirty & 0x04) WrFifo(*(u32*)&st->cmode0);
     st->dirty &= ~0x14;
-}
-
-void GSgfx_GCWriteCopyTex(CopyTexReq* req, u32 dest) {
-    u8 oldPix;
-    u8 savedZ = 0xfe;
-    u32 savedBlend = 0xfefefefe;
-    RegSrc src, size; RegStride st2; RegDest dst; RegCopyTexCmd cmd;
-    if (req->fmt & 0x10) {
-        oldPix = gsgfxState->peCtrl.pixfmt;
-        gsgfxState->peCtrl.pixfmt = 3;
-        gsgfxState->dirty |= 0x10;
-    }
-    if (req->clear == 1) {
-        s32 rf_t = gsgfxState->c_bf0;
-        u8 z = rf_t;
-        if (z != 0) {
-            gsgfxState->peCtrl.zcomploc = 0;
-            savedZ = z;
-            gsgfxState->dirty |= 0x10;
-        }
-        s32 b = gsgfxState->cB74[16];
-        if (b != 0) {
-            gsgfxState->cmode0.blend = 0;
-            savedBlend = b;
-            gsgfxState->dirty |= 0x04;
-        }
-        FlushPE();
-    }
-    RAW(src) = 0; RAW(size) = 0; RAW(st2) = 0; RAW(dst) = 0; RAW(cmd) = 0;
-    src.id = 0x49; size.id = 0x4a; st2.id = 0x4d; dst.id = 0x4b;
-    size.x = req->width - 1;
-    cmd.id = 0x52;
-    src.x = req->left;
-    src.y = req->top;
-    size.y = req->height - 1;
-    int sh;
-    switch (req->fmt) {
-    case 0: case 1: case 2: case 14: case 17: case 32: case 34: case 39: case 40: case 41: case 42: case 48: case 57: case 58:
-        sh = 8;
-        break;
-    case 3: case 4: case 5: case 19: case 35: case 43: case 44: case 60:
-        sh = 4;
-        break;
-    case 6: case 22: case 38:
-        sh = 2;
-        break;
-    default:
-        sh = 0;
-        break;
-    }
-    switch (sh) {
-    case 2: st2.stride = req->dstWidth >> 1; break;
-    case 4: st2.stride = req->dstWidth >> 2; break;
-    case 8: st2.stride = req->dstWidth >> 3; break;
-    }
-    cmd.clamp = req->clamp;
-    cmd.fmt3 = (req->fmt >> 3) & 1;
-    dst.addr = (dest & 0x3fffffff) >> 5;
-    cmd.fmt = req->fmt;
-    cmd.b16 = 1;
-    cmd.mip = req->mip;
-    cmd.clear = req->clear;
-    switch (req->fmt) {
-    case 0: case 1: case 2: case 3:
-        cmd.b15 = 1;
-        break;
-    default:
-        cmd.b15 = 0;
-        break;
-    }
-    WrFifo(RAW(src));
-    WrFifo(RAW(size));
-    WrFifo(RAW(st2));
-    WrFifo(RAW(dst));
-    WrFifo(RAW(cmd));
-    if (req->fmt & 0x10) {
-        gsgfxState->peCtrl.pixfmt = oldPix;
-        gsgfxState->dirty |= 0x10;
-    }
-    if (req->clear == 1) {
-        if (savedZ != 0xfe) {
-            gsgfxState->peCtrl.zcomploc = savedZ;
-            gsgfxState->dirty |= 0x10;
-        }
-        if (savedBlend != 0xfefefefe) {
-            gsgfxState->cmode0.blend = 1;
-            gsgfxState->dirty |= 0x04;
-        }
-        FlushPE();
-    }
-}
-
-void GSgfx_GCWriteCopyFilter(u8 aa, u8* pat, u8 vf, u8* vfilt) {
-    RegMsLoc ms;
-    RegCoeff co;
-    int j, i;
-    if (!aa) pat = _gcDefaultAASample;
-    if (!vf) vfilt = _gcDefaultVFilt;
-    for (i = 0; i < 4; i++) {
-        j = i * 3;
-        j *= 2;
-        ms.id = i + 1;
-        ms.x0 = pat[j];
-        ms.y0 = pat[j + 1];
-        ms.x1 = pat[j + 2];
-        ms.y1 = pat[j + 2];
-        ms.x2 = pat[j + 4];
-        ms.y2 = pat[j + 4];
-        WrFifo(RAW(ms));
-    }
-    co.c0 = vfilt[0];
-    co.id = 0x53;
-    co.c1 = vfilt[1];
-    co.c2 = vfilt[2];
-    co.c3 = vfilt[3];
-    WrFifo(RAW(co));
-    co.c0 = vfilt[4];
-    co.id = 0x54;
-    co.c1 = vfilt[5];
-    co.c2 = vfilt[6];
-    co.c3 = 0;
-    WrFifo(RAW(co));
-}
-
-void GSgfx_GCWriteFog(u32 type, f32 startz, f32 endz, f32 nearz, f32 farz) {
-    f32 c, a, A, B, Bm;
-    u32 bs, bm;
-    u32 fsel = type & 7;
-    u32 proj = (type >> 3) & 1;
-    if (fsel != 0) {
-        if (proj) {
-            if (farz == nearz || endz == startz) {
-                a = 0.0f;
-                c = 0.0f;
-            } else {
-                A = 1.0f / (endz - startz);
-                a = A * (farz - nearz);
-                c = A * (startz - nearz);
-            }
-            bs = 0;
-            bm = 0;
-        } else {
-            if (farz == nearz || endz == startz) {
-                A = 0.0f;
-                B = 0.5f;
-                c = 0.0f;
-            } else {
-                A = (farz * nearz) / ((farz - nearz) * (endz - startz));
-                B = farz / (farz - nearz);
-                c = startz / (endz - startz);
-            }
-            Bm = B;
-            bs = 1;
-            while (Bm > 1.0f) {
-                Bm *= 0.5f;
-                bs++;
-            }
-            while (Bm > 0.0f && Bm < 0.5f) {
-                Bm *= 2.0f;
-                bs--;
-            }
-            a = A / (f32)(1 << bs);
-            bm = GC_F2U32(8388638.0f * Bm);
-        }
-        u32 a_hex = *(u32*)&a;
-        u32 c_hex = *(u32*)&c;
-        gsgfxState->fog0.a = a_hex >> 12;
-        gsgfxState->fog1.bm = bm;
-        gsgfxState->fog2.bs = bs;
-        gsgfxState->fog3.c = c_hex >> 12;
-        gsgfxState->fog3.proj = proj;
-        gsgfxState->dirty |= 0x8000;
-    }
-    gsgfxState->fog3.fsel = fsel;
-    gsgfxState->dirty |= 0x10000;
-    gsgfxState->c_fogType = type;
-    gsgfxState->c_fogStart = startz;
-    gsgfxState->c_fogEnd = endz;
-    gsgfxState->c_fogNear = nearz;
-    gsgfxState->c_fogFar = farz;
 }
 
 static inline void SetTevIndirect(u32 stage, u8 indId, u8 fmt, u8 bias, u8 mtx, u8 ws, u8 wt, u8 addPrev, u8 utc,
@@ -822,209 +500,21 @@ static inline void SetTevIndirect(u32 stage, u8 indId, u8 fmt, u8 bias, u8 mtx, 
 
 inline int GSgfx_GCWriteTevIndBumpSTInline(unsigned int arg0) { return arg0 + 1; }
 
-void GSgfx_GCWriteTevIndBumpST(unsigned int stage, bool indId, s32 mtx) {
-    int selS, selT;
-    switch (mtx) {
-    case 1:
-        selS = 5;
-        selT = 9;
-        break;
-    case 2:
-        selS = 6;
-        selT = 10;
-        break;
-    case 3:
-        selS = 7;
-        selT = 11;
-        break;
-    default:
-        return;
-    }
-    SetTevIndirect(stage, (u16)indId, 0, 3, selS, 6, 6, 0, 0, 0);
-    SetTevIndirect(GSgfx_GCWriteTevIndBumpSTInline(stage), indId, 0, 3, selT, 6, 6, 1, 0, 0);
-    SetTevIndirect(stage + 2, indId, 0, 0, 0, 0, 0, 1, 0, 0);
-}
-
 #define SETF(reg, size, shift, val)     ((reg) = (u32)__rlwimi((u32)(reg), (val), (shift), 32 - (shift) - (size), 31 - (shift)))
 
-static inline void WrIndTexMtx(u32 id, f32* m, s32 scaleExp) {
-    s32 mtx[6];
-    u32 reg;
+static inline void WrIndTexMtx(u32 id, const f32* m, s32 scaleExp) {
     s8 scale;
-    mtx[0] = (int)(1024.0f * m[0]) & 0x7FF;
-    mtx[1] = (int)(1024.0f * m[3]) & 0x7FF;
-    mtx[3] = (int)(1024.0f * m[4]) & 0x7FF;
-    mtx[5] = (int)(1024.0f * m[5]) & 0x7FF;
-    mtx[2] = (int)(1024.0f * m[1]) & 0x7FF;
-    mtx[4] = (int)(1024.0f * m[2]) & 0x7FF;
+    u32 reg[3];
     scale = scaleExp + 17;
-    WrFifo(mtx[0] | (mtx[1] << 11) | ((scale & 3) << 22) | ((id + 6) << 24));
-    WrFifo(mtx[2] | (mtx[3] << 11) | (((scale >> 2) & 3) << 22) | ((id + 7) << 24));
-    WrFifo(mtx[4] | (mtx[5] << 11) | (((scale >> 4) & 3) << 22) | ((id + 8) << 24));
-}
-
-void GSgfx_GCWriteTevIndTile(u32 stage, u8 indId, u16 sizeS, u16 sizeT, u16 spaceS, u16 spaceT, u32 fmt, s32 mtx,
-                             u32 bias, u32 alpha) {
-    u32 ws, wt, id;
-    f32 m[6];
-    switch (sizeS) {
-    case 0x100: ws = 1; break;
-    case 0x80: ws = 2; break;
-    case 0x40: ws = 3; break;
-    case 0x20: ws = 4; break;
-    case 0x10: ws = 5; break;
-    default: return;
-    }
-    switch (sizeT) {
-    case 0x100: wt = 1; break;
-    case 0x80: wt = 2; break;
-    case 0x40: wt = 3; break;
-    case 0x20: wt = 4; break;
-    case 0x10: wt = 5; break;
-    default: return;
-    }
-    m[0] = spaceS / 1024.0f;
-    m[4] = spaceT / 1024.0f;
-    m[1] = 0.0f;
-    m[2] = 0.0f;
-    m[3] = 0.0f;
-    m[5] = 0.0f;
-    switch (mtx) {
-    case 1: id = 0; break;
-    case 2: id = 3; break;
-    case 3: id = 6; break;
-    }
-    WrIndTexMtx(id, m, 10);
-    SetTevIndirect(stage, (u16)indId, fmt, bias, mtx, ws, wt, 0, 1, alpha);
-}
-
-void GSgfx_GCWriteIndTexMtx(u32 mtx, f32* m, s32 scale) {
-    switch (mtx) {
-    case 1: mtx = 0; break;
-    case 2: mtx = 3; break;
-    case 3: mtx = 6; break;
-    }
-    WrIndTexMtx(mtx, m, scale);
-}
-
-void GSgfx_GCWriteTexCoordGen(u32 coord, s32 func, s32 src, u32 mtxIdx, u8 normalize, u32 postMtx) {
-    u32 form = 0;
-    s32 type;
-    u32 proj = 0;
-    s32 row = 5;
-    s32 light = 5;
-    s32 esrc = 0;
-    switch (src) {
-    case 0: row = 0; form = 1; break;
-    case 1: row = 1; form = 1; break;
-    case 2: row = 3; form = 1; break;
-    case 3: row = 4; form = 1; break;
-    case 19: row = 2; break;
-    case 20: row = 2; break;
-    case 4: row = 5; break;
-    case 5: row = 6; break;
-    case 6: row = 7; break;
-    case 7: row = 8; break;
-    case 8: row = 9; break;
-    case 9: row = 10; break;
-    case 10: row = 11; break;
-    case 11: row = 12; break;
-    case 12: light = 0; break;
-    case 13: light = 1; break;
-    case 14: light = 2; break;
-    case 15: light = 3; break;
-    case 16: light = 4; break;
-    case 17: light = 5; break;
-    case 18: light = 6; break;
-    }
-    switch (func) {
-    case 1:
-        type = 0;
-        break;
-    case 0:
-        type = 0;
-        proj = 1;
-        break;
-    case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9:
-        esrc = func - 2;
-        type = 1;
-        break;
-    case 10:
-        if (src == 0x13) type = 2; else type = 3;
-        break;
-    }
-    switch (coord) {
-    case 0: gsgfxState->matIdxA.t0 = mtxIdx; gsgfxState->dirty |= 0x40; break;
-    case 1: gsgfxState->matIdxA.t1 = mtxIdx; gsgfxState->dirty |= 0x40; break;
-    case 2: gsgfxState->matIdxA.t2 = mtxIdx; gsgfxState->dirty |= 0x40; break;
-    case 3: gsgfxState->matIdxA.t3 = mtxIdx; gsgfxState->dirty |= 0x40; break;
-    case 4: gsgfxState->matIdxB.t4 = mtxIdx; gsgfxState->dirty |= 0x80; break;
-    case 5: gsgfxState->matIdxB.t5 = mtxIdx; gsgfxState->dirty |= 0x80; break;
-    case 6: gsgfxState->matIdxB.t6 = mtxIdx; gsgfxState->dirty |= 0x80; break;
-    case 7: gsgfxState->matIdxB.t7 = mtxIdx; gsgfxState->dirty |= 0x80; break;
-    }
-    FIFO8 = 0x10;
-    FIFO16 = 0;
-    FIFO16 = 0x1040 + coord;
-    FIFO32 = (proj << 1) | (form << 2) | (type << 4) | (row << 7) | (light << 12) | (esrc << 15);
-    FIFO8 = 0x10;
-    FIFO16 = 0;
-    FIFO16 = 0x1050 + coord;
-    FIFO32 = (postMtx - 0x40) | (normalize << 8);
-    gsgfxState->texGen[coord].func = func;
-    gsgfxState->texGen[coord].src = src;
-    gsgfxState->texGen[coord].mtx = mtxIdx;
-    gsgfxState->texGen[coord].norm = normalize;
-    gsgfxState->texGen[coord].post = postMtx;
-}
-
-void GSgfx_GCWriteLoadTexObj(TexObj* obj, s32 id) {
-    u32 w0 = obj->w0;
-    u32 w1 = obj->w1;
-    u32 w3 = obj->w3;
-    gsgfxState->texMode0[id].v = w0;
-    gsgfxState->texMode1[id].v = w1;
-    gsgfxState->texImg0[id].a.v = obj->w2;
-    gsgfxState->texImg1[id].b21 = 0;
-    gsgfxState->texImg1[id].addr = GSgfx_GCTmemRegions[id * 2] >> 5;
-    gsgfxState->texImg1[id].cw = 3;
-    gsgfxState->texImg1[id].ch = 3;
-    gsgfxState->texImg2[id].addr = GSgfx_GCTmemRegions[id * 2 + 1] >> 5;
-    gsgfxState->texImg2[id].cw = 3;
-    gsgfxState->texImg2[id].ch = 3;
-    gsgfxState->texImg3[id].v = w3;
-    s32 fmt = gsgfxState->texImg0[id].b.fmt;
-    switch (fmt) {
-    case 8:
-    case 9:
-    case 10: {
-        u32 region = GSgfx_GCTlutRegions[_gcLastTlutName];
-        TlutObj* tl = (TlutObj*)_gcLastTlutObj;
-        gsgfxState->texTlut[id].a.v = tl->w0;
-        u32 tm = ((region - 0x80000) >> 9) & 0xffff;
-        gsgfxState->texTlut[id].b.tmem = tm;
-        gsgfxState->tlutCache[id].a = ((TlutObj*)_gcLastTlutObj)->w1 & 0xffffff;
-        gsgfxState->tlutCache[id].b = ((TlutObj*)_gcLastTlutObj)->h8 >> 4;
-        gsgfxState->tlutCache[id].c = tm;
-        gsgfxState->d14 |= 1 << id;
-        break;
-    }
-    }
-    switch (gsgfxState->genMode.nInd) {
-    case 4:
-        if (gsgfxState->iref.m3 == id) gsgfxState->d0c |= 1 << gsgfxState->iref.c3;
-    case 3:
-        if (gsgfxState->iref.m2 == id) gsgfxState->d0c |= 1 << gsgfxState->iref.c2;
-    case 2:
-        if (gsgfxState->iref.m1 == id) gsgfxState->d0c |= 1 << gsgfxState->iref.c1;
-    case 1:
-        if (gsgfxState->iref.m0 == id) gsgfxState->d0c |= 1 << gsgfxState->iref.c0;
-    }
-    for (int i = 0; i <= (gsgfxState->genMode.nTev >> 1); i++) {
-        if (gsgfxState->tref[i].m0 == id) gsgfxState->d0c |= 1 << gsgfxState->tref[i].c0;
-        if (gsgfxState->tref[i].m1 == id) gsgfxState->d0c |= 1 << gsgfxState->tref[i].c1;
-    }
-    gsgfxState->d10 |= 1 << id;
+    reg[0] = ((int)(1024.0f * m[0]) & 0x7FF) | (((int)(1024.0f * m[3]) & 0x7FF) << 11) | ((scale & 3) << 22) | ((id + 6) << 24);
+    FIFO8 = 0x61;
+    FIFO32 = reg[0];
+    reg[1] = ((int)(1024.0f * m[1]) & 0x7FF) | (((int)(1024.0f * m[4]) & 0x7FF) << 11) | (((scale >> 2) & 3) << 22) | ((id + 7) << 24);
+    FIFO8 = 0x61;
+    FIFO32 = reg[1];
+    reg[2] = ((int)(1024.0f * m[2]) & 0x7FF) | (((int)(1024.0f * m[5]) & 0x7FF) << 11) | (((scale >> 4) & 3) << 22) | ((id + 8) << 24);
+    FIFO8 = 0x61;
+    FIFO32 = reg[2];
 }
 
 struct VtxAttrEntry {
@@ -1038,121 +528,6 @@ struct VtxDescEntry {
     s32 type;
 };
 
-void GSgfx_GCWriteLoadTlut(void* obj, s32 name) {
-    _gcLastTlutObj = obj;
-    _gcLastTlutName = name;
-}
-
-void GSgfx_GCWriteVtxAttrFmt(u32 fmt, VtxAttrEntry* list) {
-    s32 attr;
-    s32 nrmType = 4, nrmCnt = 0, nrmFlag = 0;
-    s32 posCnt = 1, posType = 4, posFrac = 0;
-    s32 c0Cnt = 1, c0Type = 5;
-    s32 c1Cnt = 1, c1Type = 5;
-    s32 t0Cnt = 1, t0Type = 4, t0Frac = 0;
-    s32 t1Cnt = 1, t1Type = 4, t1Frac = 0;
-    s32 t5Cnt = 1, t5Type = 4, t5Frac = 0;
-    s32 t3Cnt = 1, t3Type = 4, t3Frac = 0;
-    s32 t4Cnt = 1, t4Type = 4, t4Frac = 0;
-    s32 t2Cnt = 1, t2Type = 4, t2Frac = 0;
-    s32 t6Cnt = 1, t6Type = 4, t6Frac = 0;
-    s32 t7Cnt = 1, t7Type = 4, t7Frac = 0;
-    for (; (attr = list->attr) != 0xff; list++) {
-        switch (attr) {
-        case 9:
-            posCnt = list->cnt;
-            posType = list->type;
-            posFrac = list->frac;
-            break;
-        case 10:
-        case 25: {
-            s32 cnt = list->cnt;
-            nrmType = list->type;
-            if (cnt == 2) {
-                nrmCnt = 1;
-                nrmFlag = 1;
-            } else {
-                nrmCnt = cnt;
-                nrmFlag = 0;
-            }
-            break;
-        }
-        case 11:
-            c0Cnt = list->cnt;
-            c0Type = list->type;
-            break;
-        case 12:
-            c1Cnt = list->cnt;
-            c1Type = list->type;
-            break;
-        case 13:
-            t0Cnt = list->cnt;
-            t0Type = list->type;
-            t0Frac = list->frac;
-            break;
-        case 14:
-            t1Cnt = list->cnt;
-            t1Type = list->type;
-            t1Frac = list->frac;
-            break;
-        case 15:
-            t2Cnt = list->cnt;
-            t2Type = list->type;
-            t2Frac = list->frac;
-            break;
-        case 16:
-            t3Cnt = list->cnt;
-            t3Type = list->type;
-            t3Frac = list->frac;
-            break;
-        case 17:
-            t4Cnt = list->cnt;
-            t4Type = list->type;
-            t4Frac = list->frac;
-            break;
-        case 18:
-            t5Cnt = list->cnt;
-            t5Type = list->type;
-            t5Frac = list->frac;
-            break;
-        case 19:
-            t6Cnt = list->cnt;
-            t6Type = list->type;
-            t6Frac = list->frac;
-            break;
-        case 20:
-            t7Cnt = list->cnt;
-            t7Type = list->type;
-            t7Frac = list->frac;
-            break;
-        }
-    }
-    FIFO8 = 8;
-    FIFO8 = 0x70 + fmt;
-    FIFO32 = (posCnt | (posType << 1) | (posFrac << 4) | (nrmCnt << 9) | (nrmType << 10) | (c0Cnt << 13) |
-              (c0Type << 14) | (c1Cnt << 17) | (c1Type << 18) | (t0Cnt << 21) | (t0Type << 22) | (t0Frac << 25) |
-              (nrmFlag << 31) | 0x40000000);
-    FIFO8 = 8;
-    FIFO8 = 0x80 + fmt;
-    FIFO32 = (t1Cnt | (t1Type << 1) | (t1Frac << 4) | (t2Cnt << 9) | (t2Type << 10) | (t2Frac << 13) |
-              (t3Cnt << 18) | (t3Type << 19) | (t3Frac << 22) | (t4Cnt << 27) | (t4Type << 28) | 0x80000000);
-    FIFO8 = 8;
-    FIFO8 = 0x90 + fmt;
-    FIFO32 = (t4Frac | (t5Cnt << 5) | (t5Type << 6) | (t5Frac << 9) | (t6Cnt << 14) | (t6Type << 15) |
-              (t6Frac << 18) | (t7Cnt << 23) | (t7Type << 24) | (t7Frac << 27));
-}
-
-void GSgfx_GCWriteArray(s32 attr, u32 base, u8 stride) {
-    s32 idx = 1;
-    if (attr != 0x19) idx = attr - 9;
-    FIFO8 = 8;
-    FIFO8 = 0xa0 + idx;
-    FIFO32 = base & 0x3fffffff;
-    FIFO8 = 8;
-    FIFO8 = 0xb0 + idx;
-    FIFO32 = stride;
-}
-
 #ifndef __MWERKS__
 extern "C" void PortGX_SetArrayLE(u32 attr, const void* data, u32 size, u8 stride, u8 le);
 void GSgfx_GCWriteArrayPC(s32 attr, void* base, u8 stride, u32 size, u8 native) {
@@ -1162,63 +537,6 @@ void GSgfx_GCWriteArrayPC(s32 attr, void* base, u8 stride, u32 size, u8 native) 
 }
 #endif
 
-void GSgfx_GCWriteVtxDesc(VtxDescEntry* list) {
-    s32 nrm = 0, col = 0, tex = 0;
-    u32 pmIdx = 0, tmIdx = 0, pos = 1, nrmType = 0, c0 = 0, c1 = 0;
-    u32 t0 = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0, t5 = 0, t6 = 0, t7 = 0;
-    s32 attr;
-    for (; (attr = list->attr) != 0xff; list++) {
-        switch (attr) {
-        case 0: pmIdx = list->type; break;
-        case 1: tmIdx = (tmIdx & ~1) | list->type; break;
-        case 2: tmIdx = (tmIdx & ~2) | (list->type << 1); break;
-        case 3: tmIdx = (tmIdx & ~4) | (list->type << 2); break;
-        case 4: tmIdx = (tmIdx & ~8) | (list->type << 3); break;
-        case 5: tmIdx = (tmIdx & ~0x10) | (list->type << 4); break;
-        case 6: tmIdx = (tmIdx & ~0x20) | (list->type << 5); break;
-        case 7: tmIdx = (tmIdx & ~0x40) | (list->type << 6); break;
-        case 8: tmIdx = (tmIdx & ~0x80) | (list->type << 7); break;
-        case 9: pos = list->type; break;
-        case 10: {
-            s32 t = list->type;
-            if (t != 0) {
-                nrmType = t;
-                nrm = 1;
-            }
-            break;
-        }
-        case 25: {
-            s32 t = list->type;
-            if (t != 0) {
-                nrmType = t;
-                nrm = 2;
-            }
-            break;
-        }
-        case 11: c0 = list->type; col += (c0 != 0); break;
-        case 12: c1 = list->type; col += (c1 != 0); break;
-        case 13: t0 = list->type; tex += (t0 != 0); break;
-        case 14: t1 = list->type; tex += (t1 != 0); break;
-        case 15: t2 = list->type; tex += (t2 != 0); break;
-        case 16: t3 = list->type; tex += (t3 != 0); break;
-        case 17: t4 = list->type; tex += (t4 != 0); break;
-        case 18: t5 = list->type; tex += (t5 != 0); break;
-        case 19: t6 = list->type; tex += (t6 != 0); break;
-        case 20: t7 = list->type; tex += (t7 != 0); break;
-        }
-    }
-    FIFO8 = 8;
-    FIFO8 = 0x50;
-    FIFO32 = pmIdx | (tmIdx << 1) | (pos << 9) | (nrmType << 11) | (c0 << 13) | (c1 << 15);
-    FIFO8 = 8;
-    FIFO8 = 0x60;
-    FIFO32 = t0 | (t1 << 2) | (t2 << 4) | (t3 << 6) | (t4 << 8) | (t5 << 10) | (t6 << 12) | (t7 << 14);
-    FIFO8 = 0x10;
-    FIFO16 = 0;
-    FIFO16 = 0x1008;
-    FIFO32 = col | (nrm << 2) | (tex << 4);
-}
-
 #define ST8(o) (*(u8*)((u8*)gsgfxState + (o)))
 #define ST16(o) (*(u16*)((u8*)gsgfxState + (o)))
 #define ST32(o) (*(u32*)((u8*)gsgfxState + (o)))
@@ -1227,6 +545,999 @@ void GSgfx_GCWriteVtxDesc(VtxDescEntry* list) {
 static inline void UpdateCoordSize(u32 coord, u32 map) {
     gsgfxState->suS[coord].half = gsgfxState->texImg0[map & 7].c.w;
     gsgfxState->suT[coord].half = gsgfxState->texImg0[map & 7].c.h;
+}
+
+inline void GSgfx_GCWriteCullMode(s32 mode) {
+    static u8 cm2hw[4] = {0, 2, 1, 3};
+    gsgfxState->c43c = mode;
+    gsgfxState->genMode.cull = cm2hw[mode];
+    gsgfxState->dirty |= 1;
+    gsgfxState->c43c = mode;
+}
+
+static inline void GSgfx_GCWriteNumTexGens(u8 n) {
+    gsgfxState->genMode.nTex = n;
+    gsgfxState->dirty |= 0x2000001;
+    gsgfxState->c3f8 = n;
+}
+
+static inline void GSgfx_GCWriteLineWidth(u8 width, s32 offset) {
+    gsgfxState->r1ec.lw = width;
+    gsgfxState->r1ec.f16 = offset;
+    gsgfxState->dirty |= 0x400;
+    gsgfxState->sizeW0 = width;
+    gsgfxState->sizeOff0 = offset;
+}
+
+static inline void GSgfx_GCWritePointSize(u8 size, s32 offset) {
+    gsgfxState->r1ec.pw = size;
+    gsgfxState->r1ec.f19 = offset;
+    gsgfxState->dirty |= 0x400;
+    gsgfxState->sizeW1 = size;
+    gsgfxState->sizeOff1 = offset;
+}
+
+static inline void GSgfx_GCWriteTexOffsets(s32 coord, u8 line, u8 point) {
+    gsgfxState->suS[coord].lf = line;
+    gsgfxState->suS[coord].pf = point;
+    gsgfxState->d0c |= 1 << coord;
+    gsgfxState->coordScale[coord * 2] = line;
+    gsgfxState->coordScale[coord * 2 + 1] = point;
+}
+
+static inline void GSgfx_GCWriteCoPlanar(u8 enable) {
+    gsgfxState->genMode.b19 = enable;
+    gsgfxState->dirty |= 1;
+    gsgfxState->c438 = enable;
+}
+
+static inline void GSgfx_GCWriteClipMode(s32 mode) {
+    gsgfxState->xf1005 = mode;
+    gsgfxState->dirty |= 0x4000000;
+    gsgfxState->c440 = mode;
+}
+
+static inline void GSgfx_GCWriteScissor(u16 x, u16 y, u16 w, u16 h, s32 xo, s32 yo) {
+    gsgfxState->scis0.x = x + (xo + 0x156);
+    gsgfxState->scis0.y = y + (yo + 0x156);
+    gsgfxState->scis1.x = gsgfxState->scis0.x + w - 1;
+    gsgfxState->scis1.y = gsgfxState->scis0.y + h - 1;
+    gsgfxState->dirty |= 0x4000;
+    gsgfxState->scis[0] = x;
+    gsgfxState->scis[1] = y;
+    gsgfxState->scis[2] = w;
+    gsgfxState->scis[3] = h;
+    gsgfxState->scisOff[0] = xo;
+    gsgfxState->scisOff[1] = yo;
+}
+
+#define FIFOF GSWGFifo.f32
+
+static inline f32 __OSu16tof32(register const u16* arg) {
+    register f32 ret;
+#ifdef __MWERKS__
+    asm { psq_l ret, 0(arg), 1, 3 }
+#else
+    ret = PSQ_LOAD(arg, 0, 3);
+#endif
+    return ret;
+}
+
+static inline f32 GSu16tof32(u16 v) {
+    return __OSu16tof32(&v);
+}
+
+static inline void GSgfx_GCWriteViewport(f32 x, f32 y, f32 w, f32 h, f32 n, f32 f, u32 jitter) {
+    f32 sx, sy, zmax;
+    f32 zScale = 16777216.0f;
+    f32 zOffset = 0.0f;
+    if (jitter == 0) {
+        y -= 0.5f;
+    }
+    sx = w / 2;
+    sy = h / 2;
+    zmax = f * zScale;
+    FIFO8 = 0x10;
+    FIFO16 = 5;
+    FIFO16 = 0x101a;
+    FIFOF = sx;
+    FIFOF = -sy;
+    FIFOF = zmax - n * zScale;
+    FIFOF = 342.0f + (x + sx);
+    FIFOF = 342.0f + (y + sy);
+    FIFOF = zmax + zOffset;
+    gsgfxState->vp[0] = x;
+    gsgfxState->vp[1] = y;
+    gsgfxState->vp[2] = w;
+    gsgfxState->vp[3] = h;
+    gsgfxState->vp[4] = n;
+    gsgfxState->vp[5] = f;
+    gsgfxState->cC3C = jitter;
+}
+
+static inline void GSgfx_GCWriteNumChans(u8 n) {
+    gsgfxState->genMode.nChan = n;
+    gsgfxState->dirty |= 0x1000001;
+    gsgfxState->c454 = n;
+}
+
+static inline void GSgfx_GCWriteChanCtrl(u32 chan, u8 enable, s32 amb, s32 mat, s32 lights, s32 diff, s32 attn) {
+    u32 reg = mat | (enable << 1) | ((lights & 0xf) << 2) | (amb << 6) | ((attn == 0 ? 0 : diff) << 7) |
+              ((attn != 2) << 9) | ((attn != 0) << 10) | ((lights >> 4) << 11);
+    FIFO8 = 0x10;
+    FIFO16 = 0;
+    FIFO16 = 0x100e + (chan & 3);
+    FIFO32 = reg;
+    gsgfxState->chan[chan].a = enable;
+    gsgfxState->chan[chan].w[0] = amb;
+    gsgfxState->chan[chan].w[1] = mat;
+    gsgfxState->chan[chan].w[2] = lights;
+    gsgfxState->chan[chan].w[3] = diff;
+    gsgfxState->chan[chan].w[4] = attn;
+}
+
+static inline void GSgfx_GCWriteAmbColor(s32 chan, GSColor c) {
+    int idx = chan - 4;
+    FIFO8 = 0x10;
+    FIFO16 = 0;
+    FIFO16 = 0x100a + (chan & 1);
+    FIFO32 = (c.r << 24) | (c.g << 16) | (c.b << 8) | c.a;
+    *(u32*)&gsgfxState->amb[idx].c = *(u32*)&c;
+    gsgfxState->amb[idx].flag = 0;
+}
+
+static inline void GSgfx_GCWriteMatColor(s32 chan, GSColor c) {
+    int idx = chan - 4;
+    FIFO8 = 0x10;
+    FIFO16 = 0;
+    FIFO16 = 0x100c + (chan & 1);
+    FIFO32 = (c.r << 24) | (c.g << 16) | (c.b << 8) | c.a;
+    *(u32*)&gsgfxState->mat[idx].c = *(u32*)&c;
+    gsgfxState->mat[idx].flag = 0;
+}
+
+inline void GSgfx_GCWriteTevOrder(GXTevStageID stage, s32 coord, s32 map, s32 color) {
+    static u8 c2r[16] = {0, 1, 0, 1, 0, 1, 7, 5, 6, 0, 0, 0, 0, 0, 0, 7};
+    int pair = stage >> 1;
+    if (stage & 1) {
+        gsgfxState->tref[pair].m1 = map & 7;
+        gsgfxState->tref[pair].c1 = coord & 7;
+        gsgfxState->tref[pair].en1 = (map != 0xff) && !(map & 0x100);
+        gsgfxState->tref[pair].col1 = c2r[color & 0xf];
+    } else {
+        gsgfxState->tref[pair].m0 = map & 7;
+        gsgfxState->tref[pair].c0 = coord & 7;
+        gsgfxState->tref[pair].en0 = (map != 0xff) && !(map & 0x100);
+        gsgfxState->tref[pair].col0 = c2r[color & 0xf];
+    }
+    gsgfxState->dTref |= 1 << pair;
+    if (coord != 0xff) {
+        gsgfxState->d0c |= 1 << coord;
+    }
+    gsgfxState->tevOrder[stage].a = coord;
+    gsgfxState->tevOrder[stage].b = map;
+    gsgfxState->tevOrder[stage].c = color;
+}
+
+static inline void GSgfx_GCWriteNumTevStages(u8 n) {
+    gsgfxState->genMode.nTev = n - 1;
+    gsgfxState->dirty |= 1;
+    gsgfxState->c58c[0] = n;
+}
+
+static inline void GSgfx_GCWriteTevColorIn(GXTevStageID stage, s32 a, s32 b, s32 c, s32 d) {
+    gsgfxState->tevc[stage].a = a;
+    gsgfxState->tevc[stage].b = b;
+    gsgfxState->tevc[stage].c = c;
+    gsgfxState->tevc[stage].d = d;
+    gsgfxState->dTevc |= 1 << stage;
+    gsgfxState->colorIn[stage].a = a;
+    gsgfxState->colorIn[stage].b = b;
+    gsgfxState->colorIn[stage].c = c;
+    gsgfxState->colorIn[stage].d = d;
+}
+
+static inline void GSgfx_GCWriteTevAlphaIn(GXTevStageID stage, s32 a, s32 b, s32 c, s32 d) {
+    s32 id = stage;
+    gsgfxState->teva[id].a = a;
+    gsgfxState->teva[id].b = b;
+    gsgfxState->teva[id].c = c;
+    gsgfxState->teva[id].d = d;
+    gsgfxState->dTeva |= 1 << id;
+    gsgfxState->alphaIn[stage].a = a;
+    gsgfxState->alphaIn[stage].b = b;
+    gsgfxState->alphaIn[stage].c = c;
+    gsgfxState->alphaIn[stage].d = d;
+}
+
+static inline void GSgfx_GCWriteTevColorOp(GXTevStageID stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 reg) {
+    u32 id = stage;
+    if (op <= 1) {
+        gsgfxState->tevc[id].bias = bias;
+        gsgfxState->tevc[id].op = op;
+        gsgfxState->tevc[id].clamp = clamp;
+        gsgfxState->tevc[id].scale = scale;
+        gsgfxState->tevc[id].reg = reg;
+    } else {
+        gsgfxState->tevc[id].bias = 3;
+        gsgfxState->tevc[id].op = op;
+        gsgfxState->tevc[id].clamp = clamp;
+        gsgfxState->tevc[id].scale = (u32)op >> 1;
+        gsgfxState->tevc[id].reg = reg;
+    }
+    gsgfxState->dTevc |= 1 << id;
+    gsgfxState->colorOp[stage].op = op;
+    gsgfxState->colorOp[stage].bias = bias;
+    gsgfxState->colorOp[stage].scale = scale;
+    gsgfxState->colorOp[stage].clamp = clamp;
+    gsgfxState->colorOp[stage].reg = reg;
+}
+
+static inline void GSgfx_GCWriteTevAlphaOp(GXTevStageID stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 reg) {
+    s32 id = stage;
+    if (op <= 1) {
+        gsgfxState->teva[id].bias = bias;
+        gsgfxState->teva[id].op = op;
+        gsgfxState->teva[id].clamp = clamp;
+        gsgfxState->teva[id].scale = scale;
+        gsgfxState->teva[id].reg = reg;
+    } else {
+        gsgfxState->teva[id].bias = 3;
+        gsgfxState->teva[id].op = op;
+        gsgfxState->teva[id].clamp = clamp;
+        gsgfxState->teva[id].scale = (u32)op >> 1;
+        gsgfxState->teva[id].reg = reg;
+    }
+    gsgfxState->dTeva |= 1 << id;
+    gsgfxState->alphaOp[stage].op = op;
+    gsgfxState->alphaOp[stage].bias = bias;
+    gsgfxState->alphaOp[stage].scale = scale;
+    gsgfxState->alphaOp[stage].clamp = clamp;
+    gsgfxState->alphaOp[stage].reg = reg;
+}
+
+static inline void GSgfx_GCWriteTevKColor(GXTevKColorID id, GSColor c) {
+    gsgfxState->kcolB0[id].lo = c.r;
+    gsgfxState->kcolB0[id].hi = c.a;
+    gsgfxState->kcolB1[id].lo = c.b;
+    gsgfxState->kcolB1[id].hi = c.g;
+    gsgfxState->dKcolB |= 1 << id;
+    *(u32*)&gsgfxState->kcol[id].c = *(u32*)&c;
+    gsgfxState->kcol[id].flag = 0;
+}
+
+static inline void GSgfx_GCWriteTevKColorSel(GXTevStageID stage, s32 sel) {
+    int pair = stage >> 1;
+    if (stage & 1) {
+        gsgfxState->ksel[pair].kcsel1 = sel;
+    } else {
+        gsgfxState->ksel[pair].kcsel0 = sel;
+    }
+    gsgfxState->dKsel |= 1 << pair;
+    gsgfxState->tv.kcsel[stage] = sel;
+}
+
+static inline void GSgfx_GCWriteTevKAlphaSel(GXTevStageID stage, s32 sel) {
+    int pair = stage >> 1;
+    if (stage & 1) {
+        gsgfxState->ksel[pair].kasel1 = sel;
+    } else {
+        gsgfxState->ksel[pair].kasel0 = sel;
+    }
+    gsgfxState->dKsel |= 1 << pair;
+    gsgfxState->tv.kasel[stage] = sel;
+}
+
+static inline void GSgfx_GCWriteTevSwapMode(GXTevStageID stage, s32 ras, s32 tex) {
+    s32 id = stage;
+    gsgfxState->teva[id].rswap = ras;
+    gsgfxState->teva[id].tswap = tex;
+    gsgfxState->dTeva |= 1 << id;
+    gsgfxState->tv.swapSel[stage][0] = ras;
+    gsgfxState->tv.swapSel[stage][1] = tex;
+}
+
+static inline void GSgfx_GCWriteTevSwapModeTable(GXTevSwapSel t, s32 r, s32 g, s32 b, s32 a) {
+    gsgfxState->ksel[t * 2].lo = r;
+    gsgfxState->ksel[t * 2].hi = g;
+    gsgfxState->ksel[t * 2 + 1].lo = b;
+    gsgfxState->ksel[t * 2 + 1].hi = a;
+    gsgfxState->dKsel |= 1 << (t * 2);
+    gsgfxState->dKsel |= 1 << (t * 2 + 1);
+    gsgfxState->tv.swapTab[t][0] = r;
+    gsgfxState->tv.swapTab[t][1] = g;
+    gsgfxState->tv.swapTab[t][2] = b;
+    gsgfxState->tv.swapTab[t][3] = a;
+}
+
+static inline void GSgfx_GCWriteNumIndStages(u8 n) {
+    gsgfxState->genMode.nInd = n;
+    gsgfxState->dirty |= 1;
+    gsgfxState->c58c[1] = n;
+}
+
+static inline void GSgfx_GCWriteIndTexOrder(GXIndTexStageID stage, s32 coord, s32 map) {
+    switch (stage) {
+    case 0:
+        gsgfxState->iref.m0 = map;
+        gsgfxState->iref.c0 = coord;
+        break;
+    case 1:
+        gsgfxState->iref.m1 = map;
+        gsgfxState->iref.c1 = coord;
+        break;
+    case 2:
+        gsgfxState->iref.m2 = map;
+        gsgfxState->iref.c2 = coord;
+        break;
+    case 3:
+        gsgfxState->iref.m3 = map;
+        gsgfxState->iref.c3 = coord;
+        break;
+    }
+    gsgfxState->dirty |= 0x2000;
+    gsgfxState->d0c |= 1 << coord;
+    gsgfxState->ind.indOrder[stage].coord = coord;
+    gsgfxState->ind.indOrder[stage].map = map;
+}
+
+static inline void GSgfx_GCWriteIndTexCoordScale(GXIndTexStageID stage, s32 s, s32 t) {
+    int pair = stage >> 1;
+    if (stage & 1) {
+        gsgfxState->ras1ss[pair].s1 = s;
+        gsgfxState->ras1ss[pair].t1 = t;
+    } else {
+        gsgfxState->ras1ss[pair].s0 = s;
+        gsgfxState->ras1ss[pair].t1 = t;
+    }
+    gsgfxState->dIref |= 1 << pair;
+    gsgfxState->ind.indScale[stage][0] = s;
+    gsgfxState->ind.indScale[stage][1] = t;
+}
+
+static inline void GSgfx_GCWriteBlendMode(s32 type, s32 src, s32 dst, s32 lop) {
+    int blend = 0;
+    if (type == 1 || type == 3) {
+        blend = 1;
+    }
+    gsgfxState->cmode0.blend = blend;
+    gsgfxState->cmode0.logic = (type == 2);
+    gsgfxState->cmode0.src = src;
+    gsgfxState->cmode0.dst = dst;
+    gsgfxState->cmode0.sub = (type == 3);
+    gsgfxState->cmode0.lop = lop;
+    gsgfxState->dirty |= 4;
+    gsgfxState->ind.blendCache[0] = type;
+    gsgfxState->ind.blendCache[1] = src;
+    gsgfxState->ind.blendCache[2] = dst;
+    gsgfxState->ind.blendCache[3] = lop;
+}
+
+static inline void GSgfx_GCWriteColorUpdate(u8 enable) {
+    gsgfxState->cmode0.colorUpd = enable;
+    gsgfxState->dirty |= 4;
+    gsgfxState->cBC4[0] = enable;
+}
+
+static inline void GSgfx_GCWriteAlphaUpdate(u8 enable) {
+    gsgfxState->cmode0.alphaUpd = enable;
+    gsgfxState->dirty |= 4;
+    gsgfxState->cBC4[1] = enable;
+}
+
+static inline void GSgfx_GCWriteZMode(u8 enable, s32 func, u8 update) {
+    gsgfxState->zmode.enable = enable;
+    gsgfxState->zmode.func = func;
+    gsgfxState->zmode.update = update;
+    gsgfxState->dirty |= 2;
+    gsgfxState->cBE4 = enable;
+    gsgfxState->cBE8 = func;
+    gsgfxState->cBEC = update;
+}
+
+static inline void GSgfx_GCWriteZCompLoc(u8 beforeTex) {
+    gsgfxState->peCtrl.zcomploc = beforeTex;
+    gsgfxState->dirty |= 0x10;
+    gsgfxState->c_bf0 = beforeTex;
+}
+
+static inline void GSgfx_GCWriteDither(u8 dither) {
+    gsgfxState->cmode0.dither = dither;
+    gsgfxState->dirty |= 4;
+    gsgfxState->cBF1[0] = dither;
+}
+
+static inline void GSgfx_GCWriteDstAlpha(u8 enable, u8 alpha) {
+    gsgfxState->cmode1.en = enable;
+    gsgfxState->cmode1.alpha = alpha;
+    gsgfxState->dirty |= 8;
+    gsgfxState->cBF1[1] = enable;
+    gsgfxState->cBF1[2] = alpha;
+}
+
+static inline void GSgfx_GCWriteAlphaCompare(s32 comp0, u8 ref0, s32 op, s32 comp1, u8 ref1) {
+    gsgfxState->r1f8.ref0 = ref0;
+    gsgfxState->r1f8.ref1 = ref1;
+    gsgfxState->r1f8.comp0 = comp0;
+    gsgfxState->r1f8.comp1 = comp1;
+    gsgfxState->r1f8.op = op;
+    gsgfxState->dirty |= 0x100;
+    gsgfxState->cBC8[0] = comp0;
+    gsgfxState->cBD4[0] = ref0;
+    gsgfxState->cBC8[1] = op;
+    gsgfxState->cBC8[2] = comp1;
+    gsgfxState->cBD4[1] = ref1;
+}
+
+static inline void GSgfx_GCWriteZTexture(s32 op, s32 fmt, u32 bias) {
+    u32 zfmt;
+    switch (fmt) {
+    case 0x11:
+        zfmt = 0;
+        break;
+    case 0x13:
+        zfmt = 1;
+        break;
+    case 0x16:
+        zfmt = 2;
+        break;
+    default:
+        zfmt = 2;
+        break;
+    }
+    gsgfxState->r1fc.v = bias;
+    gsgfxState->r200.fmt = zfmt;
+    gsgfxState->r200.op = op;
+    gsgfxState->dirty |= 0x200;
+    gsgfxState->cBD8[0] = op;
+    gsgfxState->cBD8[1] = fmt;
+    gsgfxState->cBD8[2] = bias;
+}
+
+static inline void GSgfx_GCWriteFogColor(GSColor c) {
+    gsgfxState->r2f4.r = c.r;
+    gsgfxState->r2f4.g = c.g;
+    gsgfxState->r2f4.b = c.b;
+    gsgfxState->dirty |= 0x20000;
+    *(u32*)&gsgfxState->fogCol.c = *(u32*)&c;
+    gsgfxState->fogCol.flag = 0;
+}
+
+static inline void GSgfx_GCWriteFogRangeAdj(u8 en, u16 center) {
+    gsgfxState->r2f8.en = en;
+    gsgfxState->r2f8.center = center + 0x156;
+    gsgfxState->dirty |= 0x40000;
+    gsgfxState->cC0D = en;
+    gsgfxState->cC0E = center;
+}
+
+void GSgfx_GCFirstInit(void) {
+    memset(&_gcGlobalRegState, 0, 5);
+    _gcGlobalRegState.b0 = 0;
+    _gcGlobalRegState.b1 = 0;
+    _gcGlobalRegState.b2 = 0;
+    _gcGlobalRegState.b3 = 0;
+    _gcGlobalRegState.b4 = 0;
+}
+
+void GSgfx_GCInitState(void) {
+    int i;
+    RAW(gsgfxState->genMode) = 0;
+    gsgfxState->genMode.id = 0x00;
+    RAW(gsgfxState->zmode) = 0;
+    gsgfxState->zmode.id = 0x40;
+    RAW(gsgfxState->cmode0) = 0;
+    gsgfxState->cmode0.id = 0x41;
+    RAW(gsgfxState->cmode1) = 0;
+    gsgfxState->cmode1.id = 0x42;
+    RAW(gsgfxState->peCtrl) = 0;
+    gsgfxState->peCtrl.id = 0x43;
+    RAW(gsgfxState->r44) = 0;
+    gsgfxState->r44.id = 0x47;
+    RAW(gsgfxState->r48) = 0;
+    gsgfxState->r48.id = 0x48;
+    RAW(gsgfxState->tref[0]) = 0;
+    gsgfxState->tref[0].id = 0x28;
+    RAW(gsgfxState->tref[1]) = 0;
+    gsgfxState->tref[1].id = 0x29;
+    RAW(gsgfxState->tref[2]) = 0;
+    gsgfxState->tref[2].id = 0x2a;
+    RAW(gsgfxState->tref[3]) = 0;
+    gsgfxState->tref[3].id = 0x2b;
+    RAW(gsgfxState->tref[4]) = 0;
+    gsgfxState->tref[4].id = 0x2c;
+    RAW(gsgfxState->tref[5]) = 0;
+    gsgfxState->tref[5].id = 0x2d;
+    RAW(gsgfxState->tref[6]) = 0;
+    gsgfxState->tref[6].id = 0x2e;
+    RAW(gsgfxState->tref[7]) = 0;
+    gsgfxState->tref[7].id = 0x2f;
+    RAW(gsgfxState->iref) = 0;
+    gsgfxState->iref.id = 0x27;
+    RAW(gsgfxState->ras1ss[0]) = 0;
+    gsgfxState->ras1ss[0].id = 0x25;
+    RAW(gsgfxState->ras1ss[1]) = 0;
+    gsgfxState->ras1ss[1].id = 0x26;
+    for (i = 0; i < 8; i++) {
+        RAW(gsgfxState->texMode0[i]) = 0;
+        RAW(gsgfxState->texMode1[i]) = 0;
+        RAW(gsgfxState->texImg0[i]) = 0;
+        RAW(gsgfxState->texImg1[i]) = 0;
+        RAW(gsgfxState->texImg2[i]) = 0;
+        RAW(gsgfxState->texImg3[i]) = 0;
+        RAW(gsgfxState->texTlut[i]) = 0;
+        gsgfxState->texMode0[i].id = GSgfx_GCTexMode0Ids[i];
+        gsgfxState->texMode1[i].id = GSgfx_GCTexMode1Ids[i];
+        gsgfxState->texImg0[i].a.id = GSgfx_GCTexImage0Ids[i];
+        gsgfxState->texImg1[i].id = GSgfx_GCTexImage1Ids[i];
+        gsgfxState->texImg2[i].id = GSgfx_GCTexImage2Ids[i];
+        gsgfxState->texImg3[i].id = GSgfx_GCTexImage3Ids[i];
+        gsgfxState->texTlut[i].a.id = GSgfx_GCTexTlutIds[i];
+    }
+    RAW(gsgfxState->tlutLoad0) = 0;
+    gsgfxState->tlutLoad0.id = 0x64;
+    RAW(gsgfxState->tlutLoad1) = 0;
+    gsgfxState->tlutLoad1.id = 0x65;
+    RAW(gsgfxState->suS[0]) = 0;
+    RAW(gsgfxState->suT[0]) = 0;
+    gsgfxState->suS[0].id = 0x30;
+    gsgfxState->suT[0].id = 0x31;
+    RAW(gsgfxState->suS[1]) = 0;
+    RAW(gsgfxState->suT[1]) = 0;
+    gsgfxState->suS[1].id = 0x32;
+    gsgfxState->suT[1].id = 0x33;
+    RAW(gsgfxState->suS[2]) = 0;
+    RAW(gsgfxState->suT[2]) = 0;
+    gsgfxState->suS[2].id = 0x34;
+    gsgfxState->suT[2].id = 0x35;
+    RAW(gsgfxState->suS[3]) = 0;
+    RAW(gsgfxState->suT[3]) = 0;
+    gsgfxState->suS[3].id = 0x36;
+    gsgfxState->suT[3].id = 0x37;
+    RAW(gsgfxState->suS[4]) = 0;
+    RAW(gsgfxState->suT[4]) = 0;
+    gsgfxState->suS[4].id = 0x38;
+    gsgfxState->suT[4].id = 0x39;
+    RAW(gsgfxState->suS[5]) = 0;
+    RAW(gsgfxState->suT[5]) = 0;
+    gsgfxState->suS[5].id = 0x3a;
+    gsgfxState->suT[5].id = 0x3b;
+    RAW(gsgfxState->suS[6]) = 0;
+    RAW(gsgfxState->suT[6]) = 0;
+    gsgfxState->suS[6].id = 0x3c;
+    gsgfxState->suT[6].id = 0x3d;
+    RAW(gsgfxState->suS[7]) = 0;
+    RAW(gsgfxState->suT[7]) = 0;
+    gsgfxState->suS[7].id = 0x3e;
+    gsgfxState->suT[7].id = 0x3f;
+    RAW(gsgfxState->r1ec) = 0;
+    gsgfxState->r1ec.id = 0x22;
+    RAW(gsgfxState->matIdxA) = 0;
+    RAW(gsgfxState->matIdxB) = 0;
+    RAW(gsgfxState->r1f8) = 0;
+    gsgfxState->r1f8.id = 0xf3;
+    RAW(gsgfxState->kcolA0[0]) = 0;
+    RAW(gsgfxState->kcolA1[0]) = 0;
+    gsgfxState->kcolA0[0].id = 0xe0;
+    gsgfxState->kcolA1[0].id = 0xe1;
+    gsgfxState->kcolA0[0].f = 0;
+    gsgfxState->kcolA1[0].f = 0;
+    RAW(gsgfxState->kcolA0[1]) = 0;
+    RAW(gsgfxState->kcolA1[1]) = 0;
+    gsgfxState->kcolA0[1].id = 0xe2;
+    gsgfxState->kcolA1[1].id = 0xe3;
+    gsgfxState->kcolA0[1].f = 0;
+    gsgfxState->kcolA1[1].f = 0;
+    RAW(gsgfxState->kcolA0[2]) = 0;
+    RAW(gsgfxState->kcolA1[2]) = 0;
+    gsgfxState->kcolA0[2].id = 0xe4;
+    gsgfxState->kcolA1[2].id = 0xe5;
+    gsgfxState->kcolA0[2].f = 0;
+    gsgfxState->kcolA1[2].f = 0;
+    RAW(gsgfxState->kcolA0[3]) = 0;
+    RAW(gsgfxState->kcolA1[3]) = 0;
+    gsgfxState->kcolA0[3].id = 0xe6;
+    gsgfxState->kcolA1[3].id = 0xe7;
+    gsgfxState->kcolA0[3].f = 0;
+    gsgfxState->kcolA1[3].f = 0;
+    RAW(gsgfxState->kcolB0[0]) = 0;
+    RAW(gsgfxState->kcolB1[0]) = 0;
+    gsgfxState->kcolB0[0].id = 0xe0;
+    gsgfxState->kcolB1[0].id = 0xe1;
+    gsgfxState->kcolB0[0].f = 1;
+    gsgfxState->kcolB1[0].f = 1;
+    RAW(gsgfxState->kcolB0[1]) = 0;
+    RAW(gsgfxState->kcolB1[1]) = 0;
+    gsgfxState->kcolB0[1].id = 0xe2;
+    gsgfxState->kcolB1[1].id = 0xe3;
+    gsgfxState->kcolB0[1].f = 1;
+    gsgfxState->kcolB1[1].f = 1;
+    RAW(gsgfxState->kcolB0[2]) = 0;
+    RAW(gsgfxState->kcolB1[2]) = 0;
+    gsgfxState->kcolB0[2].id = 0xe4;
+    gsgfxState->kcolB1[2].id = 0xe5;
+    gsgfxState->kcolB0[2].f = 1;
+    gsgfxState->kcolB1[2].f = 1;
+    RAW(gsgfxState->kcolB0[3]) = 0;
+    RAW(gsgfxState->kcolB1[3]) = 0;
+    gsgfxState->kcolB0[3].id = 0xe6;
+    gsgfxState->kcolB1[3].id = 0xe7;
+    gsgfxState->kcolB0[3].f = 1;
+    gsgfxState->kcolB1[3].f = 1;
+    RAW(gsgfxState->r1fc) = 0;
+    gsgfxState->r1fc.id = 0xf4;
+    RAW(gsgfxState->r200) = 0;
+    gsgfxState->r200.id = 0xf5;
+    for (i = 0; i < 8; i++) {
+        gsgfxState->kselRaw[i] = 0;
+        gsgfxState->ksel[i].id = 0xf6 + i;
+    }
+    for (i = 0; i < 8; i += 2) {
+        gsgfxState->ksel[i].lo = 0;
+        gsgfxState->ksel[i].hi = 1;
+        gsgfxState->ksel[i + 1].lo = 2;
+        gsgfxState->ksel[i + 1].hi = 3;
+    }
+    for (i = 0; i < 16; i++) {
+        gsgfxState->tevcRaw[i] = 0;
+        gsgfxState->tevaRaw[i] = 0;
+        gsgfxState->tevc[i].id = 0xc0 + i * 2;
+        gsgfxState->teva[i].id = 0xc1 + i * 2;
+    }
+    for (i = 0; i < 16; i++) {
+        gsgfxState->indCmdRaw[i] = 0;
+        gsgfxState->indCmd[i].id = 0x10 + i;
+    }
+    RAW(gsgfxState->r350) = 0;
+    gsgfxState->r350.id = 0x0f;
+    RAW(gsgfxState->fog0) = 0;
+    RAW(gsgfxState->fog1) = 0;
+    RAW(gsgfxState->fog2) = 0;
+    RAW(gsgfxState->fog3) = 0;
+    gsgfxState->fog0.id = 0xee;
+    gsgfxState->fog1.id = 0xef;
+    gsgfxState->fog2.id = 0xf0;
+    gsgfxState->fog3.id = 0xf1;
+    RAW(gsgfxState->r2f4) = 0;
+    gsgfxState->r2f4.id = 0xf2;
+    RAW(gsgfxState->r2f8) = 0;
+    gsgfxState->r2f8.id = 0xe8;
+    RAW(gsgfxState->rangeAdj[0]) = 0;
+    gsgfxState->rangeAdj[0].id = 0xe9;
+    RAW(gsgfxState->rangeAdj[1]) = 0;
+    gsgfxState->rangeAdj[1].id = 0xea;
+    RAW(gsgfxState->rangeAdj[2]) = 0;
+    gsgfxState->rangeAdj[2].id = 0xeb;
+    RAW(gsgfxState->rangeAdj[3]) = 0;
+    gsgfxState->rangeAdj[3].id = 0xec;
+    RAW(gsgfxState->rangeAdj[4]) = 0;
+    gsgfxState->rangeAdj[4].id = 0xed;
+    RAW(gsgfxState->r354) = 0;
+    gsgfxState->r354.id = 0x68;
+    RAW(gsgfxState->scis0) = 0;
+    gsgfxState->scis0.id = 0x20;
+    RAW(gsgfxState->scis1) = 0;
+    gsgfxState->scis1.id = 0x21;
+    gsgfxState->dirty = 0;
+    gsgfxState->dTref = 0;
+    gsgfxState->dIref = 0;
+    gsgfxState->d0c = 0;
+    gsgfxState->d10 = 0;
+    gsgfxState->d14 = 0;
+    gsgfxState->dTevc = 0;
+    gsgfxState->dTeva = 0;
+    gsgfxState->dKcolA = 0;
+    gsgfxState->dKcolB = 0;
+    gsgfxState->dKsel = 0;
+    gsgfxState->indDirty = 0;
+}
+
+void GSgfx_GCReset() {
+    GSColor black = {0, 0, 0, 0};
+    GSColor white = {0xff, 0xff, 0xff, 0xff};
+    int i;
+    for (i = 0; i < 8; i++) {
+        gsgfxState->texGen[i].func = 1;
+        gsgfxState->texGen[i].src = i + 4;
+        gsgfxState->texGen[i].mtx = 0x3c;
+        gsgfxState->texGen[i].norm = 0;
+        gsgfxState->texGen[i].post = 0x7d;
+        GSgfx_GCWriteTexCoordGen(i, 1, i + 4, 0x3c, 0, 0x7d);
+    }
+    gsgfxState->c3f8 = 1;
+    GSgfx_GCWriteNumTexGens(1);
+    gsgfxState->sizeW0 = 6;
+    gsgfxState->sizeOff0 = 0;
+    GSgfx_GCWriteLineWidth(6, 0);
+    gsgfxState->sizeW1 = 6;
+    gsgfxState->sizeOff1 = 0;
+    GSgfx_GCWritePointSize(6, 0);
+    for (i = 0; i < 8; i++) {
+        gsgfxState->coordScale[i * 2] = 0;
+        gsgfxState->coordScale[i * 2 + 1] = 0;
+        GSgfx_GCWriteTexOffsets(i, 0, 0);
+    }
+    gsgfxState->c438 = 0;
+    GSgfx_GCWriteCoPlanar(0);
+    GSgfx_GCWriteCullMode(2);
+    gsgfxState->c440 = 0;
+    GSgfx_GCWriteClipMode(0);
+    gsgfxState->scis[0] = 0;
+    gsgfxState->scis[1] = 0;
+    gsgfxState->scisOff[0] = 0;
+    gsgfxState->scisOff[1] = 0;
+    GSgfxVideoGetEFBSize(&gsgfxState->scis[2], &gsgfxState->scis[3]);
+    GSgfx_GCWriteScissor(0, 0, gsgfxState->scis[2], gsgfxState->scis[3], 0, 0);
+    gsgfxState->vp[0] = 0.0f;
+    gsgfxState->vp[1] = 0.0f;
+    gsgfxState->vp[2] = GSu16tof32(gsgfxState->scis[2]);
+    gsgfxState->vp[3] = GSu16tof32(gsgfxState->scis[3]);
+    gsgfxState->vp[4] = 0.0f;
+    gsgfxState->vp[5] = 1.0f;
+    gsgfxState->cC3C = 1;
+    GSgfx_GCWriteViewport(gsgfxState->vp[0], gsgfxState->vp[1], gsgfxState->vp[2], gsgfxState->vp[3],
+                          gsgfxState->vp[4], gsgfxState->vp[5], gsgfxState->cC3C);
+    gsgfxState->c454 = 0;
+    GSgfx_GCWriteNumChans(0);
+    for (i = 0; i < 4; i++) {
+        gsgfxState->chan[i].w[0] = gsgfxState->chan[i].a = 0;
+        gsgfxState->chan[i].w[1] = 1;
+        gsgfxState->chan[i].w[2] = 0;
+        gsgfxState->chan[i].w[3] = 0;
+        gsgfxState->chan[i].w[4] = 2;
+        GSgfx_GCWriteChanCtrl(i, 0, 0, 1, 0, 0, 2);
+    }
+    for (i = 0; i < 4; i++) {
+        *(u32*)&gsgfxState->amb[i].c = *(u32*)&black;
+        GSgfx_GCWriteAmbColor(i + 4, black);
+    }
+    for (i = 0; i < 4; i++) {
+        *(u32*)&gsgfxState->mat[i].c = *(u32*)&white;
+        GSgfx_GCWriteMatColor(i + 4, white);
+    }
+    for (i = 0; i < 16; i++) {
+        if (i < 8) {
+            gsgfxState->tevOrder[i].a = i;
+            gsgfxState->tevOrder[i].b = i;
+            gsgfxState->tevOrder[i].c = 4;
+            GSgfx_GCWriteTevOrder((GXTevStageID)i, i, i, 4);
+        } else {
+            gsgfxState->tevOrder[i].a = 0xff;
+            gsgfxState->tevOrder[i].b = 0xff;
+            gsgfxState->tevOrder[i].c = 0xff;
+            GSgfx_GCWriteTevOrder((GXTevStageID)i, 0xff, 0xff, 0xff);
+        }
+    }
+    gsgfxState->c58c[0] = 1;
+    GSgfx_GCWriteNumTevStages(1);
+    for (i = 0; i < 16; i++) {
+        gsgfxState->colorIn[i].a = 0xf;
+        gsgfxState->colorIn[i].b = 0xa;
+        gsgfxState->colorIn[i].c = 8;
+        gsgfxState->colorIn[i].d = 0xf;
+        GSgfx_GCWriteTevColorIn((GXTevStageID)i, 0xf, 0xa, 8, 0xf);
+        gsgfxState->alphaIn[i].a = 7;
+        gsgfxState->alphaIn[i].b = 5;
+        gsgfxState->alphaIn[i].c = 4;
+        gsgfxState->alphaIn[i].d = 7;
+        GSgfx_GCWriteTevAlphaIn((GXTevStageID)i, 7, 5, 4, 7);
+        gsgfxState->colorOp[i].op = 0;
+        gsgfxState->colorOp[i].bias = 0;
+        gsgfxState->colorOp[i].scale = 0;
+        gsgfxState->colorOp[i].clamp = 1;
+        gsgfxState->colorOp[i].reg = 0;
+        GSgfx_GCWriteTevColorOp((GXTevStageID)i, 0, 0, 0, 1, 0);
+        gsgfxState->alphaOp[i].op = 0;
+        gsgfxState->alphaOp[i].bias = 0;
+        gsgfxState->alphaOp[i].scale = 0;
+        gsgfxState->alphaOp[i].clamp = 1;
+        gsgfxState->alphaOp[i].reg = 0;
+        GSgfx_GCWriteTevAlphaOp((GXTevStageID)i, 0, 0, 0, 1, 0);
+    }
+    for (i = 0; i < 4; i++) {
+        *(u32*)&gsgfxState->kcol[i].c = *(u32*)&black;
+        GSgfx_GCWriteTevKColor((GXTevKColorID)i, black);
+    }
+    for (i = 0; i < 16; i++) {
+        gsgfxState->tv.kcsel[i] = 0xc;
+        GSgfx_GCWriteTevKColorSel((GXTevStageID)i, 0xc);
+        gsgfxState->tv.kasel[i] = 0x1c;
+        GSgfx_GCWriteTevKAlphaSel((GXTevStageID)i, 0x1c);
+        gsgfxState->tv.swapSel[i][0] = 0;
+        gsgfxState->tv.swapSel[i][1] = 0;
+        GSgfx_GCWriteTevSwapMode((GXTevStageID)i, 0, 0);
+    }
+    for (i = 0; i < 4; i++) {
+        gsgfxState->tv.swapTab[i][0] = 0;
+        gsgfxState->tv.swapTab[i][1] = 1;
+        gsgfxState->tv.swapTab[i][2] = 2;
+        gsgfxState->tv.swapTab[i][3] = 3;
+        GSgfx_GCWriteTevSwapModeTable((GXTevSwapSel)i, 0, 1, 2, 3);
+    }
+    for (i = 0; i < 16; i++) {
+        gsgfxState->indStatus[i] = 1;
+        SetTevIndirect(i, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        gsgfxState->indStatus[i] = 1;
+    }
+    gsgfxState->c58c[1] = 0;
+    GSgfx_GCWriteNumIndStages(0);
+    for (i = 0; i < 4; i++) {
+        gsgfxState->ind.indOrder[i].coord = i;
+        gsgfxState->ind.indOrder[i].map = i;
+        GSgfx_GCWriteIndTexOrder((GXIndTexStageID)i, i, i);
+        gsgfxState->ind.indScale[i][0] = 0;
+        gsgfxState->ind.indScale[i][1] = 0;
+        GSgfx_GCWriteIndTexCoordScale((GXIndTexStageID)i, 0, 0);
+    }
+    gsgfxState->ind.blendCache[0] = 0;
+    gsgfxState->ind.blendCache[1] = 4;
+    gsgfxState->ind.blendCache[2] = 5;
+    gsgfxState->ind.blendCache[3] = 0;
+    GSgfx_GCWriteBlendMode(0, 4, 5, 0);
+    gsgfxState->cBC4[0] = 1;
+    GSgfx_GCWriteColorUpdate(1);
+    gsgfxState->cBC4[1] = 1;
+    GSgfx_GCWriteAlphaUpdate(1);
+    gsgfxState->cBE4 = 1;
+    gsgfxState->cBE8 = 3;
+    gsgfxState->cBEC = 1;
+    GSgfx_GCWriteZMode(1, 3, 1);
+    gsgfxState->c_bf0 = 1;
+    GSgfx_GCWriteZCompLoc(1);
+    gsgfxState->cBF1[0] = 1;
+    GSgfx_GCWriteDither(1);
+    gsgfxState->cBF1[1] = 0;
+    gsgfxState->cBF1[2] = 0;
+    GSgfx_GCWriteDstAlpha(0, 0);
+    gsgfxState->cBC8[0] = 7;
+    gsgfxState->cBD4[0] = 0;
+    gsgfxState->cBC8[1] = 0;
+    gsgfxState->cBC8[2] = 7;
+    gsgfxState->cBD4[1] = 0;
+    GSgfx_GCWriteAlphaCompare(7, 0, 0, 7, 0);
+    gsgfxState->cBD8[0] = 0;
+    gsgfxState->cBD8[1] = 0x11;
+    gsgfxState->cBD8[2] = 0;
+    GSgfx_GCWriteZTexture(0, 0x11, 0);
+    gsgfxState->c_fogType = 0;
+    gsgfxState->c_fogStart = 0.0f;
+    gsgfxState->c_fogEnd = 1000.0f;
+    gsgfxState->c_fogNear = 0.0f;
+    gsgfxState->c_fogFar = 1000.0f;
+    *(u32*)&gsgfxState->fogCol.c = *(u32*)&black;
+    GSgfx_GCWriteFog(0, 0.0f, 1000.0f, 0.0f, 1000.0f);
+    GSgfx_GCWriteFogColor(black);
+    gsgfxState->cC0E = 0;
+    gsgfxState->cC0D = 0;
+    GSgfx_GCWriteFogRangeAdj(0, 0);
+    GSgfx_GCFlushState();
+}
+
+void GSgfx_GCInvalidateState(void) {
+    int i;
+    for (i = 0; i < 8; i++) {
+        gsgfxState->texGen[i].func = 0xFEFEFEFE;
+        gsgfxState->texGen[i].src = 0xFEFEFEFE;
+        gsgfxState->texGen[i].mtx = 0xFEFEFEFE;
+        gsgfxState->texGen[i].norm = 0xFE;
+        gsgfxState->texGen[i].post = 0xFEFEFEFE;
+    }
+    gsgfxState->c3f8 = 0xFE;
+    gsgfxState->sizeW0 = 0;
+    gsgfxState->sizeOff0 = 0xFEFEFEFE;
+    gsgfxState->sizeW1 = 0;
+    gsgfxState->sizeOff1 = 0xFEFEFEFE;
+    for (i = 0; i < 8; i++) {
+        gsgfxState->coordScale[i * 2] = 0xFE;
+        gsgfxState->coordScale[i * 2 + 1] = 0xFE;
+    }
+    gsgfxState->c41c = 0xFEFEFEFE;
+    gsgfxState->c438 = 0xFE;
+    gsgfxState->c43c = 0xFEFEFEFE;
+    gsgfxState->c440 = 0xFEFEFEFE;
+    gsgfxState->scis[0] = 0xFEFE;
+    gsgfxState->scis[1] = 0xFEFE;
+    gsgfxState->scis[2] = 0xFEFE;
+    gsgfxState->scis[3] = 0xFEFE;
+    gsgfxState->scisOff[0] = 0xFEFEFEFE;
+    gsgfxState->scisOff[1] = 0xFEFEFEFE;
+    gsgfxState->vp[0] = -1.0f;
+    gsgfxState->vp[1] = -1.0f;
+    gsgfxState->vp[2] = -1.0f;
+    gsgfxState->vp[3] = -1.0f;
+    gsgfxState->vp[4] = 0.0f;
+    gsgfxState->vp[5] = 1.0f;
+    gsgfxState->cC3C = 0xFEFEFEFE;
+    gsgfxState->c454 = 0xFE;
+    for (i = 0; i < 4; i++) {
+        gsgfxState->chan[i].a = 0xFE;
+        gsgfxState->chan[i].w[0] = 0xFEFEFEFE;
+        gsgfxState->chan[i].w[1] = 0xFEFEFEFE;
+        gsgfxState->chan[i].w[2] = 0xFEFEFEFE;
+        gsgfxState->chan[i].w[3] = 0xFEFEFEFE;
+        gsgfxState->chan[i].w[4] = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 2; i++) {
+        gsgfxState->amb[i].flag = 1;
+        gsgfxState->mat[i].flag = 1;
+    }
+    for (i = 0; i < 16; i++) {
+        gsgfxState->tevOrder[i].a = 0xFEFEFEFE;
+        gsgfxState->tevOrder[i].b = 0xFEFEFEFE;
+        gsgfxState->tevOrder[i].c = 0xFEFEFEFE;
+    }
+    gsgfxState->c58c[0] = 0xFE;
+    gsgfxState->c58c[1] = 0xFE;
+    for (i = 0; i < 16; i++) {
+        gsgfxState->colorIn[i].a = 0xFEFEFEFE;
+        gsgfxState->colorIn[i].b = 0xFEFEFEFE;
+        gsgfxState->colorIn[i].c = 0xFEFEFEFE;
+        gsgfxState->colorIn[i].d = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 16; i++) {
+        gsgfxState->alphaIn[i].a = 0xFEFEFEFE;
+        gsgfxState->alphaIn[i].b = 0xFEFEFEFE;
+        gsgfxState->alphaIn[i].c = 0xFEFEFEFE;
+        gsgfxState->alphaIn[i].d = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 16; i++) {
+        gsgfxState->colorOp[i].op = 0xFEFEFEFE;
+        gsgfxState->colorOp[i].bias = 0xFEFEFEFE;
+        gsgfxState->colorOp[i].scale = 0xFEFEFEFE;
+        gsgfxState->colorOp[i].clamp = 0xFE;
+        gsgfxState->colorOp[i].reg = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 16; i++) {
+        gsgfxState->alphaOp[i].op = 0xFEFEFEFE;
+        gsgfxState->alphaOp[i].bias = 0xFEFEFEFE;
+        gsgfxState->alphaOp[i].scale = 0xFEFEFEFE;
+        gsgfxState->alphaOp[i].clamp = 0xFE;
+        gsgfxState->alphaOp[i].reg = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 4; i++) gsgfxState->kcol[i].flag = 1;
+    for (i = 0; i < 16; i++) gsgfxState->tv.kcsel[i] = 0xFEFEFEFE;
+    for (i = 0; i < 16; i++) gsgfxState->tv.kasel[i] = 0xFEFEFEFE;
+    for (i = 0; i < 16; i++) {
+        gsgfxState->tv.swapSel[i][0] = 0xFEFEFEFE;
+        gsgfxState->tv.swapSel[i][1] = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 4; i++) {
+        gsgfxState->tv.swapTab[i][0] = 0xFEFEFEFE;
+        gsgfxState->tv.swapTab[i][1] = 0xFEFEFEFE;
+        gsgfxState->tv.swapTab[i][2] = 0xFEFEFEFE;
+        gsgfxState->tv.swapTab[i][3] = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 16; i++) gsgfxState->indStatus[i] = 0xFE;
+    for (i = 0; i < 4; i++) {
+        gsgfxState->ind.indOrder[i].coord = 0xFEFEFEFE;
+        gsgfxState->ind.indOrder[i].map = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 4; i++) {
+        gsgfxState->ind.indScale[i][0] = 0xFEFEFEFE;
+        gsgfxState->ind.indScale[i][1] = 0xFEFEFEFE;
+    }
+    for (i = 0; i < 4; i++) gsgfxState->ind.blendCache[i] = 0xFEFEFEFE;
+    gsgfxState->cBC4[0] = 0xFE;
+    gsgfxState->cBC4[1] = 0xFE;
+    for (i = 0; i < 3; i++) gsgfxState->cBC8[i] = 0xFEFEFEFE;
+    gsgfxState->cBD4[0] = 0xFE;
+    gsgfxState->cBD4[1] = 0xFE;
+    for (i = 0; i < 3; i++) gsgfxState->cBD8[i] = 0xFEFEFEFE;
+    gsgfxState->cBE4 = 0xFE;
+    gsgfxState->cBE8 = 0xFEFEFEFE;
+    gsgfxState->cBEC = 0xFE;
+    gsgfxState->c_bf0 = 0xFE;
+    gsgfxState->cBF1[0] = 0xFE;
+    gsgfxState->cBF1[1] = 0xFE;
+    gsgfxState->cBF1[2] = 0xFE;
+    gsgfxState->c_fogType = 0xFEFEFEFE;
+    gsgfxState->c_fogStart = (f32)0xFEFEFEFEu;
+    gsgfxState->c_fogEnd = (f32)0xFEFEFEFEu;
+    gsgfxState->c_fogNear = (f32)0xFEFEFEFEu;
+    gsgfxState->c_fogFar = (f32)0xFEFEFEFEu;
+    gsgfxState->fogCol.flag = 1;
+    gsgfxState->cC0E = 0xFEFE;
+    gsgfxState->cC0D = 0xFE;
 }
 
 void GSgfx_GCFlushState(void) {
@@ -1443,994 +1754,740 @@ void GSgfx_GCFlushState(void) {
     gsgfxState->dirty = 0;
 }
 
-void GSgfx_GCInvalidateState(void) {
-    int i;
-    for (i = 0; i < 8; i++) {
-        gsgfxState->texGen[i].func = 0xFEFEFEFE;
-        gsgfxState->texGen[i].src = 0xFEFEFEFE;
-        gsgfxState->texGen[i].mtx = 0xFEFEFEFE;
-        gsgfxState->texGen[i].norm = 0xFE;
-        gsgfxState->texGen[i].post = 0xFEFEFEFE;
-    }
-    gsgfxState->sizeW0 = 0;
-    for (i = 0; i < 16; i++) gsgfxState->coordScale[i] = 0xFE;
-    gsgfxState->c3f8 = 0xFE;
-    gsgfxState->sizeOff0 = 0xFEFEFEFE;
-    gsgfxState->sizeW1 = 0;
-    gsgfxState->sizeOff1 = 0xFEFEFEFE;
-    gsgfxState->c41c = 0xFEFEFEFE;
-    gsgfxState->c438 = 0xFE;
-    gsgfxState->c43c = 0xFEFEFEFE;
-    gsgfxState->c440 = 0xFEFEFEFE;
-    gsgfxState->scis[0] = 0xFEFE;
-    gsgfxState->scis[1] = 0xFEFE;
-    gsgfxState->scis[2] = 0xFEFE;
-    gsgfxState->scis[3] = 0xFEFE;
-    gsgfxState->scisOff[0] = 0xFEFEFEFE;
-    gsgfxState->scisOff[1] = 0xFEFEFEFE;
-    gsgfxState->vp[0] = -1.0f;
-    gsgfxState->vp[1] = -1.0f;
-    gsgfxState->vp[2] = -1.0f;
-    gsgfxState->vp[3] = -1.0f;
-    gsgfxState->vp[4] = 0.0f;
-    gsgfxState->vp[5] = 1.0f;
-    gsgfxState->cC3C = 0xFEFEFEFE;
-    gsgfxState->c454 = 0xFE;
-    for (i = 0; i < 4; i++) {
-        gsgfxState->chan[i].a = 0xFE;
-        gsgfxState->chan[i].w[4] = gsgfxState->chan[i].w[3] = gsgfxState->chan[i].w[2] = gsgfxState->chan[i].w[1] = gsgfxState->chan[i].w[0] = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 2; i++) {
-        gsgfxState->amb[i].flag = 1;
-        gsgfxState->mat[i].flag = 1;
-    }
-    for (i = 0; i < 16; i++) {
-        gsgfxState->tevOrder[i].a = 0xFEFEFEFE;
-        gsgfxState->tevOrder[i].b = 0xFEFEFEFE;
-        gsgfxState->tevOrder[i].c = 0xFEFEFEFE;
-    }
-    gsgfxState->c58c[0] = 0xFE;
-    gsgfxState->c58c[1] = 0xFE;
-    for (i = 0; i < 16; i++) {
-        gsgfxState->colorIn[i].a = 0xFEFEFEFE;
-        gsgfxState->colorIn[i].b = 0xFEFEFEFE;
-        gsgfxState->colorIn[i].c = 0xFEFEFEFE;
-        gsgfxState->colorIn[i].d = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 16; i++) {
-        gsgfxState->alphaIn[i].a = 0xFEFEFEFE;
-        gsgfxState->alphaIn[i].b = 0xFEFEFEFE;
-        gsgfxState->alphaIn[i].c = 0xFEFEFEFE;
-        gsgfxState->alphaIn[i].d = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 16; i++) {
-        gsgfxState->colorOp[i].op = 0xFEFEFEFE;
-        gsgfxState->colorOp[i].bias = 0xFEFEFEFE;
-        gsgfxState->colorOp[i].scale = 0xFEFEFEFE;
-        gsgfxState->colorOp[i].clamp = 0xFE;
-        gsgfxState->colorOp[i].reg = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 16; i++) {
-        gsgfxState->alphaOp[i].op = 0xFEFEFEFE;
-        gsgfxState->alphaOp[i].bias = 0xFEFEFEFE;
-        gsgfxState->alphaOp[i].scale = 0xFEFEFEFE;
-        gsgfxState->alphaOp[i].clamp = 0xFE;
-        gsgfxState->alphaOp[i].reg = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 4; i++) gsgfxState->kcol[i].flag = 1;
-    for (i = 0; i < 16; i++) gsgfxState->tv.kcsel[i] = 0xFEFEFEFE;
-    for (i = 0; i < 16; i++) gsgfxState->tv.kasel[i] = 0xFEFEFEFE;
-    for (i = 0; i < 16; i++) {
-        gsgfxState->tv.swapSel[i][0] = 0xFEFEFEFE;
-        gsgfxState->tv.swapSel[i][1] = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 4; i++) {
-        gsgfxState->tv.swapTab[i][0] = 0xFEFEFEFE;
-        gsgfxState->tv.swapTab[i][1] = 0xFEFEFEFE;
-        gsgfxState->tv.swapTab[i][2] = 0xFEFEFEFE;
-        gsgfxState->tv.swapTab[i][3] = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 16; i++) gsgfxState->indStatus[i] = 0xFE;
-    for (i = 0; i < 4; i++) {
-        gsgfxState->ind.indOrder[i].coord = 0xFEFEFEFE;
-        gsgfxState->ind.indOrder[i].map = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 4; i++) {
-        gsgfxState->ind.indScale[i][0] = 0xFEFEFEFE;
-        gsgfxState->ind.indScale[i][1] = 0xFEFEFEFE;
-    }
-    for (i = 0; i < 4; i++) gsgfxState->ind.blendCache[i] = 0xFEFEFEFE;
-    gsgfxState->cBC4[0] = 0xFE;
-    gsgfxState->cBC4[1] = 0xFE;
-    for (i = 0; i < 3; i++) gsgfxState->cBC8[i] = 0xFEFEFEFE;
-    gsgfxState->cBD4[0] = 0xFE;
-    gsgfxState->cBD4[1] = 0xFE;
-    for (i = 0; i < 3; i++) gsgfxState->cBD8[i] = 0xFEFEFEFE;
-    gsgfxState->cBE4 = 0xFE;
-    gsgfxState->cBE8 = 0xFEFEFEFE;
-    gsgfxState->cBEC = 0xFE;
-    gsgfxState->c_bf0 = 0xFE;
-    gsgfxState->cBF1[0] = 0xFE;
-    gsgfxState->cBF1[1] = 0xFE;
-    gsgfxState->cBF1[2] = 0xFE;
-    gsgfxState->c_fogType = 0xFEFEFEFE;
-    gsgfxState->c_fogStart = (f32)0xFEFEFEFEu;
-    gsgfxState->c_fogEnd = (f32)0xFEFEFEFEu;
-    gsgfxState->c_fogNear = (f32)0xFEFEFEFEu;
-    gsgfxState->c_fogFar = (f32)0xFEFEFEFEu;
-    gsgfxState->fogCol.flag = 1;
-    gsgfxState->cC0E = 0xFEFE;
-    gsgfxState->cC0D = 0xFE;
-}
-
-inline void GSgfx_GCWriteCullMode(s32 mode) {
-    static const u8 cm2hw[4] = {0, 2, 1, 3};
-    gsgfxState->c43c = mode;
-    gsgfxState->genMode.cull = cm2hw[mode];
-    gsgfxState->dirty |= 1;
-    gsgfxState->c43c = mode;
-}
-
-static inline void GSgfx_GCWriteNumTexGens(u8 n) {
-    gsgfxState->genMode.nTex = n;
-    gsgfxState->dirty |= 0x2000001;
-    gsgfxState->c3f8 = n;
-}
-
-static inline void GSgfx_GCWriteLineWidth(u8 width, s32 offset) {
-    gsgfxState->r1ec.lw = width;
-    gsgfxState->r1ec.f16 = offset;
-    gsgfxState->dirty |= 0x400;
-    gsgfxState->sizeW0 = width;
-    gsgfxState->sizeOff0 = offset;
-}
-
-static inline void GSgfx_GCWritePointSize(u8 size, s32 offset) {
-    gsgfxState->r1ec.pw = size;
-    gsgfxState->r1ec.f19 = offset;
-    gsgfxState->dirty |= 0x400;
-    gsgfxState->sizeW1 = size;
-    gsgfxState->sizeOff1 = offset;
-}
-
-static inline void GSgfx_GCWriteTexOffsets(s32 coord, u8 line, u8 point) {
-    gsgfxState->suS[coord].lf = line;
-    gsgfxState->suS[coord].pf = point;
-    gsgfxState->d0c |= 1 << coord;
-    gsgfxState->coordScale[coord * 2] = line;
-    gsgfxState->coordScale[coord * 2 + 1] = point;
-}
-
-static inline void GSgfx_GCWriteCoPlanar(u8 enable) {
-    gsgfxState->genMode.b19 = enable;
-    gsgfxState->dirty |= 1;
-    gsgfxState->c438 = enable;
-}
-
-static inline void GSgfx_GCWriteClipMode(s32 mode) {
-    gsgfxState->xf1005 = mode;
-    gsgfxState->dirty |= 0x4000000;
-    gsgfxState->c440 = mode;
-}
-
-static inline void GSgfx_GCWriteScissor(u16 x, u16 y, u16 w, u16 h, s32 xo, s32 yo) {
-    gsgfxState->scis0.x = x + (xo + 0x156);
-    gsgfxState->scis0.y = y + (yo + 0x156);
-    gsgfxState->scis1.x = gsgfxState->scis0.x + w - 1;
-    gsgfxState->scis1.y = gsgfxState->scis0.y + h - 1;
-    gsgfxState->dirty |= 0x4000;
-    gsgfxState->scis[0] = x;
-    gsgfxState->scis[1] = y;
-    gsgfxState->scis[2] = w;
-    gsgfxState->scis[3] = h;
-    gsgfxState->scisOff[0] = xo;
-    gsgfxState->scisOff[1] = yo;
-}
-
-#define FIFOF GSWGFifo.f32
-
-static inline f32 __OSu16tof32(register const u16* arg) {
-    register f32 ret;
-#ifdef __MWERKS__
-    asm { psq_l ret, 0(arg), 1, 3 }
-#else
-    ret = PSQ_LOAD(arg, 0, 3);
-#endif
-    return ret;
-}
-
-static inline f32 GSu16tof32(u16 v) {
-    return __OSu16tof32(&v);
-}
-
-static inline void GSgfx_GCWriteViewport(f32 x, f32 y, f32 w, f32 h, f32 n, f32 f, u32 jitter) {
-    f32 sx, sy, zmax;
-    f32 zScale = 16777216.0f;
-    f32 zOffset = 0.0f;
-    if (jitter == 0) {
-        y -= 0.5f;
-    }
-    sx = w / 2;
-    sy = h / 2;
-    zmax = f * zScale;
-    FIFO8 = 0x10;
-    FIFO16 = 5;
-    FIFO16 = 0x101a;
-    FIFOF = sx;
-    FIFOF = -sy;
-    FIFOF = zmax - n * zScale;
-    FIFOF = 342.0f + (x + sx);
-    FIFOF = 342.0f + (y + sy);
-    FIFOF = zmax + zOffset;
-    gsgfxState->vp[0] = x;
-    gsgfxState->vp[1] = y;
-    gsgfxState->vp[2] = w;
-    gsgfxState->vp[3] = h;
-    gsgfxState->vp[4] = n;
-    gsgfxState->vp[5] = f;
-    gsgfxState->cC3C = jitter;
-}
-
-static inline void GSgfx_GCWriteNumChans(u8 n) {
-    gsgfxState->genMode.nChan = n;
-    gsgfxState->dirty |= 0x1000001;
-    gsgfxState->c454 = n;
-}
-
-static inline void GSgfx_GCWriteChanCtrl(u32 chan, u8 enable, s32 amb, s32 mat, s32 lights, s32 diff, s32 attn) {
-    u32 reg = mat | (enable << 1) | ((lights & 0xf) << 2) | (amb << 6) | ((attn == 0 ? 0 : diff) << 7) |
-              ((attn != 2) << 9) | ((attn != 0) << 10) | ((lights >> 4) << 11);
-    FIFO8 = 0x10;
-    FIFO16 = 0;
-    FIFO16 = 0x100e + (chan & 3);
-    FIFO32 = reg;
-    gsgfxState->chan[chan].a = enable;
-    gsgfxState->chan[chan].w[0] = amb;
-    gsgfxState->chan[chan].w[1] = mat;
-    gsgfxState->chan[chan].w[2] = lights;
-    gsgfxState->chan[chan].w[3] = diff;
-    gsgfxState->chan[chan].w[4] = attn;
-}
-
-static inline void GSgfx_GCWriteAmbColor(s32 chan, GSColor c) {
-    int idx = (chan - 4) * 5;
-    FIFO8 = 0x10;
-    FIFO16 = 0;
-    FIFO16 = 0x100a + (chan & 1);
-    FIFO32 = (c.r << 24) | (c.g << 16) | (c.b << 8) | c.a;
-    *(u32*)((u8*)gsgfxState + idx + 0x4b9) = *(u32*)&c;
-    *((u8*)gsgfxState + idx + 0x4b8) = 0;
-}
-
-static inline void GSgfx_GCWriteMatColor(s32 chan, GSColor c) {
-    int idx = (chan - 4) * 5;
-    FIFO8 = 0x10;
-    FIFO16 = 0;
-    FIFO16 = 0x100c + (chan & 1);
-    FIFO32 = (c.r << 24) | (c.g << 16) | (c.b << 8) | c.a;
-    *(u32*)((u8*)gsgfxState + idx + 0x4c3) = *(u32*)&c;
-    *((u8*)gsgfxState + idx + 0x4c2) = 0;
-}
-
-inline void GSgfx_GCWriteTevOrder(s32 stage, s32 coord, s32 map, s32 color) {
-    static u8 c2r[16] = {0, 1, 0, 1, 0, 1, 7, 5, 6, 0, 0, 0, 0, 0, 0, 7};
-    int pair = stage >> 1;
-    if (stage & 1) {
-        gsgfxState->tref[pair].m1 = map;
-        gsgfxState->tref[pair].c1 = coord;
-        gsgfxState->tref[pair].en1 = (map != 0xff) && !(map & 0x100);
-        gsgfxState->tref[pair].col1 = c2r[color & 0xf];
-    } else {
-        gsgfxState->tref[pair].m0 = map;
-        gsgfxState->tref[pair].c0 = coord;
-        gsgfxState->tref[pair].en0 = (map != 0xff) && !(map & 0x100);
-        gsgfxState->tref[pair].col0 = c2r[color & 0xf];
-    }
-    gsgfxState->dTref |= 1 << pair;
-    if (coord != 0xff) {
-        gsgfxState->d0c |= 1 << coord;
-    }
-    gsgfxState->tevOrder[stage].a = coord;
-    gsgfxState->tevOrder[stage].b = map;
-    gsgfxState->tevOrder[stage].c = color;
-}
-
-static inline void GSgfx_GCWriteNumTevStages(u8 n) {
-    gsgfxState->genMode.nTev = n - 1;
-    gsgfxState->dirty |= 1;
-    gsgfxState->c58c[0] = n;
-}
-
-static inline void GSgfx_GCWriteTevColorIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
-    gsgfxState->tevc[stage].a = a;
-    gsgfxState->tevc[stage].b = b;
-    gsgfxState->tevc[stage].c = c;
-    gsgfxState->tevc[stage].d = d;
-    gsgfxState->dTevc |= 1 << stage;
-    gsgfxState->colorIn[stage].a = a;
-    gsgfxState->colorIn[stage].b = b;
-    gsgfxState->colorIn[stage].c = c;
-    gsgfxState->colorIn[stage].d = d;
-}
-
-static inline void GSgfx_GCWriteTevAlphaIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
-    gsgfxState->teva[stage].a = a;
-    gsgfxState->teva[stage].b = b;
-    gsgfxState->teva[stage].c = c;
-    gsgfxState->teva[stage].d = d;
-    gsgfxState->dTeva |= 1 << stage;
-    gsgfxState->alphaIn[stage].a = a;
-    gsgfxState->alphaIn[stage].b = b;
-    gsgfxState->alphaIn[stage].c = c;
-    gsgfxState->alphaIn[stage].d = d;
-}
-
-static inline void GSgfx_GCWriteTevColorOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 reg) {
-    if (op <= 1) {
-        gsgfxState->tevc[stage].bias = bias;
-        gsgfxState->tevc[stage].op = op;
-        gsgfxState->tevc[stage].clamp = clamp;
-        gsgfxState->tevc[stage].scale = scale;
-        gsgfxState->tevc[stage].reg = reg;
-    } else {
-        gsgfxState->tevc[stage].bias = 3;
-        gsgfxState->tevc[stage].op = op;
-        gsgfxState->tevc[stage].clamp = clamp;
-        gsgfxState->tevc[stage].scale = (u32)op >> 1;
-        gsgfxState->tevc[stage].reg = reg;
-    }
-    gsgfxState->dTevc |= 1 << stage;
-    gsgfxState->colorOp[stage].op = op;
-    gsgfxState->colorOp[stage].bias = bias;
-    gsgfxState->colorOp[stage].scale = scale;
-    gsgfxState->colorOp[stage].clamp = clamp;
-    gsgfxState->colorOp[stage].reg = reg;
-}
-
-static inline void GSgfx_GCWriteTevAlphaOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 reg) {
-    if (op <= 1) {
-        gsgfxState->teva[stage].bias = bias;
-        gsgfxState->teva[stage].op = op;
-        gsgfxState->teva[stage].clamp = clamp;
-        gsgfxState->teva[stage].scale = scale;
-        gsgfxState->teva[stage].reg = reg;
-    } else {
-        gsgfxState->teva[stage].bias = 3;
-        gsgfxState->teva[stage].op = op;
-        gsgfxState->teva[stage].clamp = clamp;
-        gsgfxState->teva[stage].scale = (u32)op >> 1;
-        gsgfxState->teva[stage].reg = reg;
-    }
-    gsgfxState->dTeva |= 1 << stage;
-    gsgfxState->alphaOp[stage].op = op;
-    gsgfxState->alphaOp[stage].bias = bias;
-    gsgfxState->alphaOp[stage].scale = scale;
-    gsgfxState->alphaOp[stage].clamp = clamp;
-    gsgfxState->alphaOp[stage].reg = reg;
-}
-
-static inline void GSgfx_GCWriteTevKColor(s32 id, GSColor c) {
-    gsgfxState->kcolB0[id].lo = c.r;
-    gsgfxState->kcolB0[id].hi = c.a;
-    gsgfxState->kcolB1[id].lo = c.b;
-    gsgfxState->kcolB1[id].hi = c.g;
-    gsgfxState->dKcolB |= 1 << id;
-    *(u32*)&gsgfxState->kcol[id].c = *(u32*)&c;
-    gsgfxState->kcol[id].flag = 0;
-}
-
-static inline void GSgfx_GCWriteTevKColorSel(s32 stage, s32 sel) {
-    int pair = stage >> 1;
-    if (stage & 1) {
-        gsgfxState->ksel[pair].kcsel1 = sel;
-    } else {
-        gsgfxState->ksel[pair].kcsel0 = sel;
-    }
-    gsgfxState->dKsel |= 1 << pair;
-    gsgfxState->tv.kcsel[stage] = sel;
-}
-
-static inline void GSgfx_GCWriteTevKAlphaSel(s32 stage, s32 sel) {
-    int pair = stage >> 1;
-    if (stage & 1) {
-        gsgfxState->ksel[pair].kasel1 = sel;
-    } else {
-        gsgfxState->ksel[pair].kasel0 = sel;
-    }
-    gsgfxState->dKsel |= 1 << pair;
-    gsgfxState->tv.kasel[stage] = sel;
-}
-
-static inline void GSgfx_GCWriteTevSwapMode(s32 stage, s32 ras, s32 tex) {
-    gsgfxState->teva[stage].rswap = ras;
-    gsgfxState->teva[stage].tswap = tex;
-    gsgfxState->dTeva |= 1 << stage;
-    gsgfxState->tv.swapSel[stage][0] = ras;
-    gsgfxState->tv.swapSel[stage][1] = tex;
-}
-
-static inline void GSgfx_GCWriteTevSwapModeTable(s32 t, s32 r, s32 g, s32 b, s32 a) {
-    int i1;
-    int i0 = t * 2;
-    i1 = i0 + 1;
-    gsgfxState->ksel[i0].lo = r;
-    gsgfxState->ksel[i0].hi = g;
-    gsgfxState->ksel[i1].lo = b;
-    gsgfxState->ksel[i1].hi = a;
-    gsgfxState->dKsel |= 1 << i0;
-    gsgfxState->dKsel |= 1 << i1;
-    gsgfxState->tv.swapTab[t][0] = r;
-    gsgfxState->tv.swapTab[t][1] = g;
-    gsgfxState->tv.swapTab[t][2] = b;
-    gsgfxState->tv.swapTab[t][3] = a;
-}
-
-static inline void GSgfx_GCWriteNumIndStages(u8 n) {
-    gsgfxState->genMode.nInd = n;
-    gsgfxState->dirty |= 1;
-    gsgfxState->c58c[1] = n;
-}
-
-static inline void GSgfx_GCWriteIndTexOrder(s32 stage, s32 coord, s32 map) {
-    switch (stage) {
-    case 0:
-        gsgfxState->iref.m0 = map;
-        gsgfxState->iref.c0 = coord;
-        break;
-    case 1:
-        gsgfxState->iref.m1 = map;
-        gsgfxState->iref.c1 = coord;
-        break;
-    case 2:
-        gsgfxState->iref.m2 = map;
-        gsgfxState->iref.c2 = coord;
-        break;
-    case 3:
-        gsgfxState->iref.m3 = map;
-        gsgfxState->iref.c3 = coord;
-        break;
-    }
-    gsgfxState->dirty |= 0x2000;
-    gsgfxState->d0c |= 1 << coord;
-    gsgfxState->ind.indOrder[stage].coord = coord;
-    gsgfxState->ind.indOrder[stage].map = map;
-}
-
-static inline void GSgfx_GCWriteIndTexCoordScale(s32 stage, s32 s, s32 t) {
-    int pair = stage >> 1;
-    if (stage & 1) {
-        gsgfxState->ras1ss[pair].s1 = s;
-        gsgfxState->ras1ss[pair].t1 = t;
-    } else {
-        gsgfxState->ras1ss[pair].s0 = s;
-        gsgfxState->ras1ss[pair].t1 = t;
-    }
-    gsgfxState->dIref |= 1 << pair;
-    gsgfxState->ind.indScale[stage][0] = s;
-    gsgfxState->ind.indScale[stage][1] = t;
-}
-
-static inline void GSgfx_GCWriteBlendMode(s32 type, s32 src, s32 dst, s32 lop) {
-    int blend = 0;
-    if (type == 1 || type == 3) {
-        blend = 1;
-    }
-    gsgfxState->cmode0.blend = blend;
-    gsgfxState->cmode0.logic = (type == 2);
-    gsgfxState->cmode0.src = src;
-    gsgfxState->cmode0.dst = dst;
-    gsgfxState->cmode0.sub = (type == 3);
-    gsgfxState->cmode0.lop = lop;
-    gsgfxState->dirty |= 4;
-    gsgfxState->ind.blendCache[0] = type;
-    gsgfxState->ind.blendCache[1] = src;
-    gsgfxState->ind.blendCache[2] = dst;
-    gsgfxState->ind.blendCache[3] = lop;
-}
-
-static inline void GSgfx_GCWriteColorUpdate(u8 enable) {
-    gsgfxState->cmode0.colorUpd = enable;
-    gsgfxState->dirty |= 4;
-    gsgfxState->cBC4[0] = enable;
-}
-
-static inline void GSgfx_GCWriteAlphaUpdate(u8 enable) {
-    gsgfxState->cmode0.alphaUpd = enable;
-    gsgfxState->dirty |= 4;
-    gsgfxState->cBC4[1] = enable;
-}
-
-static inline void GSgfx_GCWriteZMode(u8 enable, s32 func, u8 update) {
-    gsgfxState->zmode.enable = enable;
-    gsgfxState->zmode.func = func;
-    gsgfxState->zmode.update = update;
-    gsgfxState->dirty |= 2;
-    gsgfxState->cBE4 = enable;
-    gsgfxState->cBE8 = func;
-    gsgfxState->cBEC = update;
-}
-
-static inline void GSgfx_GCWriteZCompLoc(u8 beforeTex) {
-    gsgfxState->peCtrl.zcomploc = beforeTex;
-    gsgfxState->dirty |= 0x10;
-    gsgfxState->c_bf0 = beforeTex;
-}
-
-static inline void GSgfx_GCWriteDither(u8 dither) {
-    gsgfxState->cmode0.dither = dither;
-    gsgfxState->dirty |= 4;
-    gsgfxState->cBF1[0] = dither;
-}
-
-static inline void GSgfx_GCWriteDstAlpha(u8 enable, u8 alpha) {
-    gsgfxState->cmode1.en = enable;
-    gsgfxState->cmode1.alpha = alpha;
-    gsgfxState->dirty |= 8;
-    gsgfxState->cBF1[1] = enable;
-    gsgfxState->cBF1[2] = alpha;
-}
-
-static inline void GSgfx_GCWriteAlphaCompare(s32 comp0, u8 ref0, s32 op, s32 comp1, u8 ref1) {
-    gsgfxState->r1f8.ref0 = ref0;
-    gsgfxState->r1f8.ref1 = ref1;
-    gsgfxState->r1f8.comp0 = comp0;
-    gsgfxState->r1f8.comp1 = comp1;
-    gsgfxState->r1f8.op = op;
-    gsgfxState->dirty |= 0x100;
-    gsgfxState->cBC8[0] = comp0;
-    gsgfxState->cBD4[0] = ref0;
-    gsgfxState->cBC8[1] = op;
-    gsgfxState->cBC8[2] = comp1;
-    gsgfxState->cBD4[1] = ref1;
-}
-
-static inline void GSgfx_GCWriteZTexture(s32 op, s32 fmt, u32 bias) {
-    u32 zfmt;
-    switch (fmt) {
-    case 0x11:
-        zfmt = 0;
-        break;
-    case 0x13:
-        zfmt = 1;
-        break;
-    case 0x16:
-        zfmt = 2;
-        break;
-    default:
-        zfmt = 2;
-        break;
-    }
-    gsgfxState->r1fc.v = bias;
-    gsgfxState->r200.fmt = zfmt;
-    gsgfxState->r200.op = op;
-    gsgfxState->dirty |= 0x200;
-    gsgfxState->cBD8[0] = op;
-    gsgfxState->cBD8[1] = fmt;
-    gsgfxState->cBD8[2] = bias;
-}
-
-static inline void GSgfx_GCWriteFogColor(GSColor c) {
-    gsgfxState->r2f4.r = c.r;
-    gsgfxState->r2f4.g = c.g;
-    gsgfxState->r2f4.b = c.b;
-    gsgfxState->dirty |= 0x20000;
-    *(u32*)&gsgfxState->fogCol.c = *(u32*)&c;
-    gsgfxState->fogCol.flag = 0;
-}
-
-static inline void GSgfx_GCWriteFogRangeAdj(u8 en, u16 center) {
-    gsgfxState->r2f8.en = en;
-    gsgfxState->r2f8.center = center + 0x156;
-    gsgfxState->dirty |= 0x40000;
-    gsgfxState->cC0D = en;
-    gsgfxState->cC0E = center;
-}
-
-static inline void tsLoopHelper4270() {
-    int i;
-    for (i = 0; i < 4; i++) {
-        gsgfxState->tv.swapTab[i][0] = 0;
-        gsgfxState->tv.swapTab[i][1] = 1;
-        gsgfxState->tv.swapTab[i][2] = 2;
-        gsgfxState->tv.swapTab[i][3] = 3;
-        GSgfx_GCWriteTevSwapModeTable(i, 0, 1, 2, 3);
-    }
-}
-
-void GSgfx_GCReset() {
-    GSColor black = {0, 0, 0, 0};
-    GSColor white = {0xff, 0xff, 0xff, 0xff};
-    int i;
-    for (i = 0; i < 8; i++) {
-        gsgfxState->texGen[i].func = 1;
-        gsgfxState->texGen[i].src = i + 4;
-        gsgfxState->texGen[i].mtx = 0x3c;
-        gsgfxState->texGen[i].norm = 0;
-        gsgfxState->texGen[i].post = 0x7d;
-        GSgfx_GCWriteTexCoordGen(i, 1, i + 4, 0x3c, 0, 0x7d);
-    }
-    gsgfxState->c3f8 = 1;
-    GSgfx_GCWriteNumTexGens(1);
-    gsgfxState->sizeW0 = 6;
-    gsgfxState->sizeOff0 = 0;
-    GSgfx_GCWriteLineWidth(6, 0);
-    gsgfxState->sizeW1 = 6;
-    gsgfxState->sizeOff1 = 0;
-    GSgfx_GCWritePointSize(6, 0);
-    for (i = 0; i < 8; i++) {
-        gsgfxState->coordScale[i * 2] = 0;
-        gsgfxState->coordScale[i * 2 + 1] = 0;
-        GSgfx_GCWriteTexOffsets(i, 0, 0);
-    }
-    gsgfxState->c438 = 0;
-    GSgfx_GCWriteCoPlanar(0);
-    GSgfx_GCWriteCullMode(2);
-    gsgfxState->c440 = 0;
-    GSgfx_GCWriteClipMode(0);
-    gsgfxState->scis[0] = 0;
-    gsgfxState->scis[1] = 0;
-    gsgfxState->scisOff[0] = 0;
-    gsgfxState->scisOff[1] = 0;
-    GSgfxVideoGetEFBSize(&gsgfxState->scis[2], &gsgfxState->scis[3]);
-    GSgfx_GCWriteScissor(0, 0, gsgfxState->scis[2], gsgfxState->scis[3], 0, 0);
-    gsgfxState->vp[0] = 0.0f;
-    gsgfxState->vp[1] = 0.0f;
-    gsgfxState->vp[2] = GSu16tof32(gsgfxState->scis[2]);
-    gsgfxState->vp[3] = GSu16tof32(gsgfxState->scis[3]);
-    gsgfxState->vp[4] = 0.0f;
-    gsgfxState->vp[5] = 1.0f;
-    gsgfxState->cC3C = 1;
-    GSgfx_GCWriteViewport(gsgfxState->vp[0], gsgfxState->vp[1], gsgfxState->vp[2], gsgfxState->vp[3],
-                          gsgfxState->vp[4], gsgfxState->vp[5], gsgfxState->cC3C);
-    gsgfxState->c454 = 0;
-    GSgfx_GCWriteNumChans(0);
-    for (i = 0; i < 4; i++) {
-        gsgfxState->chan[i].w[0] = gsgfxState->chan[i].a = 0;
-        gsgfxState->chan[i].w[1] = 1;
-        gsgfxState->chan[i].w[2] = 0;
-        gsgfxState->chan[i].w[3] = 0;
-        gsgfxState->chan[i].w[4] = 2;
-        GSgfx_GCWriteChanCtrl(i, 0, 0, 1, 0, 0, 2);
-    }
-    for (i = 0; i < 4; i++) {
-        *(u32*)&gsgfxState->amb[i].c = *(u32*)&black;
-        GSgfx_GCWriteAmbColor(i + 4, black);
-    }
-    for (i = 0; i < 4; i++) {
-        *(u32*)&gsgfxState->mat[i].c = *(u32*)&white;
-        GSgfx_GCWriteMatColor(i + 4, white);
-    }
-    for (int i = 0; i < 16; i++) {
-        if (i < 8) {
-            gsgfxState->tevOrder[i].a = i;
-            gsgfxState->tevOrder[i].b = i;
-            gsgfxState->tevOrder[i].c = 4;
-            GSgfx_GCWriteTevOrder(i, i, i, 4);
-        } else {
-            gsgfxState->tevOrder[i].a = 0xff;
-            gsgfxState->tevOrder[i].b = 0xff;
-            gsgfxState->tevOrder[i].c = 0xff;
-            GSgfx_GCWriteTevOrder(i, 0xff, 0xff, 0xff);
+void GSgfx_GCWriteVtxDesc(VtxDescEntry* list) {
+    s32 nrm = 0, col = 0, tex = 0;
+    u32 pmIdx = 0, tmIdx = 0, pos = 1, nrmType = 0, c0 = 0, c1 = 0;
+    u32 t0 = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0, t5 = 0, t6 = 0, t7 = 0;
+    s32 attr;
+    for (; (attr = list->attr) != 0xff; list++) {
+        switch (attr) {
+        case 0: pmIdx = list->type; break;
+        case 1: tmIdx = (tmIdx & ~1) | list->type; break;
+        case 2: tmIdx = (tmIdx & ~2) | (list->type << 1); break;
+        case 3: tmIdx = (tmIdx & ~4) | (list->type << 2); break;
+        case 4: tmIdx = (tmIdx & ~8) | (list->type << 3); break;
+        case 5: tmIdx = (tmIdx & ~0x10) | (list->type << 4); break;
+        case 6: tmIdx = (tmIdx & ~0x20) | (list->type << 5); break;
+        case 7: tmIdx = (tmIdx & ~0x40) | (list->type << 6); break;
+        case 8: tmIdx = (tmIdx & ~0x80) | (list->type << 7); break;
+        case 9: pos = list->type; break;
+        case 10: {
+            s32 t = list->type;
+            if (t != 0) {
+                nrmType = t;
+                nrm = 1;
+            }
+            break;
+        }
+        case 25: {
+            s32 t = list->type;
+            if (t != 0) {
+                nrmType = t;
+                nrm = 2;
+            }
+            break;
+        }
+        case 11: c0 = list->type; col += (c0 != 0); break;
+        case 12: c1 = list->type; col += (c1 != 0); break;
+        case 13: t0 = list->type; tex += (t0 != 0); break;
+        case 14: t1 = list->type; tex += (t1 != 0); break;
+        case 15: t2 = list->type; tex += (t2 != 0); break;
+        case 16: t3 = list->type; tex += (t3 != 0); break;
+        case 17: t4 = list->type; tex += (t4 != 0); break;
+        case 18: t5 = list->type; tex += (t5 != 0); break;
+        case 19: t6 = list->type; tex += (t6 != 0); break;
+        case 20: t7 = list->type; tex += (t7 != 0); break;
         }
     }
-    gsgfxState->c58c[0] = 1;
-    GSgfx_GCWriteNumTevStages(1);
-    for (i = 0; i < 16; i++) {
-        gsgfxState->colorIn[i].a = 0xf;
-        gsgfxState->colorIn[i].b = 0xa;
-        gsgfxState->colorIn[i].c = 8;
-        gsgfxState->colorIn[i].d = 0xf;
-        GSgfx_GCWriteTevColorIn(i, 0xf, 0xa, 8, 0xf);
-        gsgfxState->alphaIn[i].a = 7;
-        gsgfxState->alphaIn[i].b = 5;
-        gsgfxState->alphaIn[i].c = 4;
-        gsgfxState->alphaIn[i].d = 7;
-        GSgfx_GCWriteTevAlphaIn(i, 7, 5, 4, 7);
-        gsgfxState->colorOp[i].bias = 0;
-        gsgfxState->colorOp[i].scale = 0;
-        gsgfxState->colorOp[i].op = 0;
-        gsgfxState->colorOp[i].reg = 0;
-        gsgfxState->alphaOp[i].op = 0;
-        gsgfxState->alphaOp[i].bias = 0;
-        gsgfxState->colorOp[i].clamp = 1;
-        gsgfxState->alphaOp[i].scale = 0;
-        GSgfx_GCWriteTevColorOp(i, 0, 0, 0, 1, 0);
-        gsgfxState->alphaOp[i].clamp = 1;
-        gsgfxState->alphaOp[i].reg = 0;
-        GSgfx_GCWriteTevAlphaOp(i, 0, 0, 0, 1, 0);
-    }
-    for (i = 0; i < 4; i++) {
-        *(u32*)&gsgfxState->kcol[i].c = *(u32*)&black;
-        GSgfx_GCWriteTevKColor(i, black);
-    }
-    for (i = 0; i < 16; i++) {
-        gsgfxState->tv.kcsel[i] = 0xc;
-        GSgfx_GCWriteTevKColorSel(i, 0xc);
-        gsgfxState->tv.kasel[i] = 0x1c;
-        GSgfx_GCWriteTevKAlphaSel(i, 0x1c);
-        gsgfxState->tv.swapSel[i][1] = 0;
-        gsgfxState->tv.swapSel[i][0] = 0;
-        GSgfx_GCWriteTevSwapMode(i, 0, 0);
-    }
-    tsLoopHelper4270();
-    for (i = 0; i < 16; i++) {
-        gsgfxState->indStatus[i] = 1;
-        SetTevIndirect(i, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        gsgfxState->indStatus[i] = 1;
-    }
-    gsgfxState->c58c[1] = 0;
-    GSgfx_GCWriteNumIndStages(0);
-    for (i = 0; i < 4; i++) {
-        u32 i_c = i;
-        gsgfxState->ind.indOrder[i_c].coord = i;
-        gsgfxState->ind.indOrder[i_c].map = i;
-        GSgfx_GCWriteIndTexOrder(i, i, i);
-        gsgfxState->ind.indScale[i_c][0] = 0;
-        gsgfxState->ind.indScale[i_c][1] = 0;
-        GSgfx_GCWriteIndTexCoordScale(i, 0, 0);
-    }
-    gsgfxState->ind.blendCache[0] = 0;
-    gsgfxState->ind.blendCache[1] = 4;
-    gsgfxState->ind.blendCache[2] = 5;
-    gsgfxState->ind.blendCache[3] = 0;
-    GSgfx_GCWriteBlendMode(0, 4, 5, 0);
-    gsgfxState->cBC4[0] = 1;
-    GSgfx_GCWriteColorUpdate(1);
-    gsgfxState->cBC4[1] = 1;
-    GSgfx_GCWriteAlphaUpdate(1);
-    gsgfxState->cBE4 = 1;
-    gsgfxState->cBE8 = 3;
-    gsgfxState->cBEC = 1;
-    GSgfx_GCWriteZMode(1, 3, 1);
-    gsgfxState->c_bf0 = 1;
-    GSgfx_GCWriteZCompLoc(1);
-    gsgfxState->cBF1[0] = 1;
-    GSgfx_GCWriteDither(1);
-    gsgfxState->cBF1[1] = 0;
-    gsgfxState->cBF1[2] = 0;
-    GSgfx_GCWriteDstAlpha(0, 0);
-    gsgfxState->cBC8[0] = 7;
-    gsgfxState->cBD4[0] = 0;
-    gsgfxState->cBC8[1] = 0;
-    gsgfxState->cBC8[2] = 7;
-    gsgfxState->cBD4[1] = 0;
-    GSgfx_GCWriteAlphaCompare(7, 0, 0, 7, 0);
-    gsgfxState->cBD8[0] = 0;
-    gsgfxState->cBD8[1] = 0x11;
-    gsgfxState->cBD8[2] = 0;
-    GSgfx_GCWriteZTexture(0, 0x11, 0);
-    gsgfxState->c_fogType = 0;
-    gsgfxState->c_fogStart = 0.0f;
-    gsgfxState->c_fogEnd = 1000.0f;
-    gsgfxState->c_fogNear = 0.0f;
-    gsgfxState->c_fogFar = 1000.0f;
-    *(u32*)&gsgfxState->fogCol.c = *(u32*)&black;
-    GSgfx_GCWriteFog(0, 0.0f, 1000.0f, 0.0f, 1000.0f);
-    GSgfx_GCWriteFogColor(black);
-    gsgfxState->cC0E = 0;
-    gsgfxState->cC0D = 0;
-    GSgfx_GCWriteFogRangeAdj(0, 0);
-    GSgfx_GCFlushState();
+    FIFO8 = 8;
+    FIFO8 = 0x50;
+    FIFO32 = pmIdx | (tmIdx << 1) | (pos << 9) | (nrmType << 11) | (c0 << 13) | (c1 << 15);
+    FIFO8 = 8;
+    FIFO8 = 0x60;
+    FIFO32 = t0 | (t1 << 2) | (t2 << 4) | (t3 << 6) | (t4 << 8) | (t5 << 10) | (t6 << 12) | (t7 << 14);
+    FIFO8 = 0x10;
+    FIFO16 = 0;
+    FIFO16 = 0x1008;
+    FIFO32 = col | (nrm << 2) | (tex << 4);
 }
 
-void GSgfx_GCInitState(void) {
-    int i;
-    RAW(gsgfxState->genMode) = 0;
-    gsgfxState->genMode.id = 0x00;
-    RAW(gsgfxState->zmode) = 0;
-    gsgfxState->zmode.id = 0x40;
-    RAW(gsgfxState->cmode0) = 0;
-    gsgfxState->cmode0.id = 0x41;
-    RAW(gsgfxState->cmode1) = 0;
-    gsgfxState->cmode1.id = 0x42;
-    RAW(gsgfxState->peCtrl) = 0;
-    gsgfxState->peCtrl.id = 0x43;
-    RAW(gsgfxState->r44) = 0;
-    gsgfxState->r44.id = 0x47;
-    RAW(gsgfxState->r48) = 0;
-    gsgfxState->r48.id = 0x48;
-    RAW(gsgfxState->tref[0]) = 0;
-    gsgfxState->tref[0].id = 0x28;
-    RAW(gsgfxState->tref[1]) = 0;
-    gsgfxState->tref[1].id = 0x29;
-    RAW(gsgfxState->tref[2]) = 0;
-    gsgfxState->tref[2].id = 0x2a;
-    RAW(gsgfxState->tref[3]) = 0;
-    gsgfxState->tref[3].id = 0x2b;
-    RAW(gsgfxState->tref[4]) = 0;
-    gsgfxState->tref[4].id = 0x2c;
-    RAW(gsgfxState->tref[5]) = 0;
-    gsgfxState->tref[5].id = 0x2d;
-    RAW(gsgfxState->tref[6]) = 0;
-    gsgfxState->tref[6].id = 0x2e;
-    RAW(gsgfxState->tref[7]) = 0;
-    gsgfxState->tref[7].id = 0x2f;
-    RAW(gsgfxState->iref) = 0;
-    gsgfxState->iref.id = 0x27;
-    RAW(gsgfxState->ras1ss[0]) = 0;
-    gsgfxState->ras1ss[0].id = 0x25;
-    RAW(gsgfxState->ras1ss[1]) = 0;
-    gsgfxState->ras1ss[1].id = 0x26;
-    for (i = 0; i < 8; i++) {
-        RAW(gsgfxState->texMode0[i]) = 0;
-        RAW(gsgfxState->texMode1[i]) = 0;
-        RAW(gsgfxState->texImg0[i]) = 0;
-        RAW(gsgfxState->texImg1[i]) = 0;
-        RAW(gsgfxState->texImg2[i]) = 0;
-        RAW(gsgfxState->texImg3[i]) = 0;
-        RAW(gsgfxState->texTlut[i]) = 0;
-        gsgfxState->texMode0[i].id = GSgfx_GCTexMode0Ids[i];
-        gsgfxState->texMode1[i].id = GSgfx_GCTexMode1Ids[i];
-        gsgfxState->texImg0[i].a.id = GSgfx_GCTexImage0Ids[i];
-        gsgfxState->texImg1[i].id = GSgfx_GCTexImage1Ids[i];
-        gsgfxState->texImg2[i].id = GSgfx_GCTexImage2Ids[i];
-        gsgfxState->texImg3[i].id = GSgfx_GCTexImage3Ids[i];
-        gsgfxState->texTlut[i].a.id = GSgfx_GCTexTlutIds[i];
-    }
-    RAW(gsgfxState->tlutLoad0) = 0;
-    gsgfxState->tlutLoad0.id = 0x64;
-    RAW(gsgfxState->tlutLoad1) = 0;
-    gsgfxState->tlutLoad1.id = 0x65;
-    RAW(gsgfxState->suS[0]) = 0;
-    RAW(gsgfxState->suT[0]) = 0;
-    gsgfxState->suS[0].id = 0x30;
-    gsgfxState->suT[0].id = 0x31;
-    RAW(gsgfxState->suS[1]) = 0;
-    RAW(gsgfxState->suT[1]) = 0;
-    gsgfxState->suS[1].id = 0x32;
-    gsgfxState->suT[1].id = 0x33;
-    RAW(gsgfxState->suS[2]) = 0;
-    RAW(gsgfxState->suT[2]) = 0;
-    gsgfxState->suS[2].id = 0x34;
-    gsgfxState->suT[2].id = 0x35;
-    RAW(gsgfxState->suS[3]) = 0;
-    RAW(gsgfxState->suT[3]) = 0;
-    gsgfxState->suS[3].id = 0x36;
-    gsgfxState->suT[3].id = 0x37;
-    RAW(gsgfxState->suS[4]) = 0;
-    RAW(gsgfxState->suT[4]) = 0;
-    gsgfxState->suS[4].id = 0x38;
-    gsgfxState->suT[4].id = 0x39;
-    RAW(gsgfxState->suS[5]) = 0;
-    RAW(gsgfxState->suT[5]) = 0;
-    gsgfxState->suS[5].id = 0x3a;
-    gsgfxState->suT[5].id = 0x3b;
-    RAW(gsgfxState->suS[6]) = 0;
-    RAW(gsgfxState->suT[6]) = 0;
-    gsgfxState->suS[6].id = 0x3c;
-    gsgfxState->suT[6].id = 0x3d;
-    RAW(gsgfxState->suS[7]) = 0;
-    RAW(gsgfxState->suT[7]) = 0;
-    gsgfxState->suS[7].id = 0x3e;
-    gsgfxState->suT[7].id = 0x3f;
-    RAW(gsgfxState->r1ec) = 0;
-    gsgfxState->r1ec.id = 0x22;
-    RAW(gsgfxState->matIdxA) = 0;
-    RAW(gsgfxState->matIdxB) = 0;
-    RAW(gsgfxState->r1f8) = 0;
-    gsgfxState->r1f8.id = 0xf3;
-    RAW(gsgfxState->kcolA0[0]) = 0;
-    RAW(gsgfxState->kcolA1[0]) = 0;
-    gsgfxState->kcolA0[0].id = 0xe0;
-    gsgfxState->kcolA1[0].id = 0xe1;
-    gsgfxState->kcolA0[0].f = 0;
-    gsgfxState->kcolA1[0].f = 0;
-    RAW(gsgfxState->kcolA0[1]) = 0;
-    RAW(gsgfxState->kcolA1[1]) = 0;
-    gsgfxState->kcolA0[1].id = 0xe2;
-    gsgfxState->kcolA1[1].id = 0xe3;
-    gsgfxState->kcolA0[1].f = 0;
-    gsgfxState->kcolA1[1].f = 0;
-    RAW(gsgfxState->kcolA0[2]) = 0;
-    RAW(gsgfxState->kcolA1[2]) = 0;
-    gsgfxState->kcolA0[2].id = 0xe4;
-    gsgfxState->kcolA1[2].id = 0xe5;
-    gsgfxState->kcolA0[2].f = 0;
-    gsgfxState->kcolA1[2].f = 0;
-    RAW(gsgfxState->kcolA0[3]) = 0;
-    RAW(gsgfxState->kcolA1[3]) = 0;
-    gsgfxState->kcolA0[3].id = 0xe6;
-    gsgfxState->kcolA1[3].id = 0xe7;
-    gsgfxState->kcolA0[3].f = 0;
-    gsgfxState->kcolA1[3].f = 0;
-    RAW(gsgfxState->kcolB0[0]) = 0;
-    RAW(gsgfxState->kcolB1[0]) = 0;
-    gsgfxState->kcolB0[0].id = 0xe0;
-    gsgfxState->kcolB1[0].id = 0xe1;
-    gsgfxState->kcolB0[0].f = 1;
-    gsgfxState->kcolB1[0].f = 1;
-    RAW(gsgfxState->kcolB0[1]) = 0;
-    RAW(gsgfxState->kcolB1[1]) = 0;
-    gsgfxState->kcolB0[1].id = 0xe2;
-    gsgfxState->kcolB1[1].id = 0xe3;
-    gsgfxState->kcolB0[1].f = 1;
-    gsgfxState->kcolB1[1].f = 1;
-    RAW(gsgfxState->kcolB0[2]) = 0;
-    RAW(gsgfxState->kcolB1[2]) = 0;
-    gsgfxState->kcolB0[2].id = 0xe4;
-    gsgfxState->kcolB1[2].id = 0xe5;
-    gsgfxState->kcolB0[2].f = 1;
-    gsgfxState->kcolB1[2].f = 1;
-    RAW(gsgfxState->kcolB0[3]) = 0;
-    RAW(gsgfxState->kcolB1[3]) = 0;
-    gsgfxState->kcolB0[3].id = 0xe6;
-    gsgfxState->kcolB1[3].id = 0xe7;
-    gsgfxState->kcolB0[3].f = 1;
-    gsgfxState->kcolB1[3].f = 1;
-    RAW(gsgfxState->r1fc) = 0;
-    gsgfxState->r1fc.id = 0xf4;
-    RAW(gsgfxState->r200) = 0;
-    gsgfxState->r200.id = 0xf5;
-    for (i = 0; i < 8; i++) {
-        gsgfxState->kselRaw[i] = 0;
-        gsgfxState->ksel[i].id = 0xf6 + i;
-    }
-    for (i = 0; i < 8; i += 2) {
-        gsgfxState->ksel[i].lo = 0;
-        gsgfxState->ksel[i].hi = 1;
-        gsgfxState->ksel[i + 1].lo = 2;
-        gsgfxState->ksel[i + 1].hi = 3;
-    }
-    for (i = 0; i < 16; i++) {
-        gsgfxState->tevcRaw[i] = 0;
-        gsgfxState->tevaRaw[i] = 0;
-        gsgfxState->tevc[i].id = 0xc0 + i * 2;
-        gsgfxState->teva[i].id = 0xc1 + i * 2;
-    }
-    for (i = 0; i < 16; i++) {
-        gsgfxState->indCmdRaw[i] = 0;
-        gsgfxState->indCmd[i].id = 0x10 + i;
-    }
-    RAW(gsgfxState->r350) = 0;
-    gsgfxState->r350.id = 0x0f;
-    RAW(gsgfxState->fog0) = 0;
-    RAW(gsgfxState->fog1) = 0;
-    RAW(gsgfxState->fog2) = 0;
-    RAW(gsgfxState->fog3) = 0;
-    gsgfxState->fog0.id = 0xee;
-    gsgfxState->fog1.id = 0xef;
-    gsgfxState->fog2.id = 0xf0;
-    gsgfxState->fog3.id = 0xf1;
-    RAW(gsgfxState->r2f4) = 0;
-    gsgfxState->r2f4.id = 0xf2;
-    RAW(gsgfxState->r2f8) = 0;
-    gsgfxState->r2f8.id = 0xe8;
-    RAW(gsgfxState->rangeAdj[0]) = 0;
-    gsgfxState->rangeAdj[0].id = 0xe9;
-    RAW(gsgfxState->rangeAdj[1]) = 0;
-    gsgfxState->rangeAdj[1].id = 0xea;
-    RAW(gsgfxState->rangeAdj[2]) = 0;
-    gsgfxState->rangeAdj[2].id = 0xeb;
-    RAW(gsgfxState->rangeAdj[3]) = 0;
-    gsgfxState->rangeAdj[3].id = 0xec;
-    RAW(gsgfxState->rangeAdj[4]) = 0;
-    gsgfxState->rangeAdj[4].id = 0xed;
-    RAW(gsgfxState->r354) = 0;
-    gsgfxState->r354.id = 0x68;
-    RAW(gsgfxState->scis0) = 0;
-    gsgfxState->scis0.id = 0x20;
-    RAW(gsgfxState->scis1) = 0;
-    gsgfxState->scis1.id = 0x21;
-    gsgfxState->dirty = 0;
-    gsgfxState->dTref = 0;
-    gsgfxState->dIref = 0;
-    gsgfxState->d0c = 0;
-    gsgfxState->d10 = 0;
-    gsgfxState->d14 = 0;
-    gsgfxState->dTevc = 0;
-    gsgfxState->dTeva = 0;
-    gsgfxState->dKcolA = 0;
-    gsgfxState->dKcolB = 0;
-    gsgfxState->dKsel = 0;
-    gsgfxState->indDirty = 0;
+void GSgfx_GCWriteArray(s32 attr, u32 base, u8 stride) {
+    s32 idx = 1;
+    if (attr != 0x19) idx = attr - 9;
+    FIFO8 = 8;
+    FIFO8 = 0xa0 + idx;
+    FIFO32 = base & 0x3fffffff;
+    FIFO8 = 8;
+    FIFO8 = 0xb0 + idx;
+    FIFO32 = stride;
 }
 
-void GSgfx_GCFirstInit(void) {
-    memset(&_gcGlobalRegState, 0, 5);
-    _gcGlobalRegState.b0 = 0;
-    _gcGlobalRegState.b1 = 0;
-    _gcGlobalRegState.b2 = 0;
-    _gcGlobalRegState.b3 = 0;
-    _gcGlobalRegState.b4 = 0;
+void GSgfx_GCWriteVtxAttrFmt(u32 fmt, VtxAttrEntry* list) {
+    s32 attr;
+    s32 posCnt = 1, posType = 4, posFrac = 0;
+    s32 nrmCnt = 0, nrmType = 4, nrmFlag = 0;
+    s32 c0Cnt = 1, c0Type = 5;
+    s32 c1Cnt = 1, c1Type = 5;
+    s32 t0Cnt = 1, t0Type = 4, t0Frac = 0;
+    s32 t1Cnt = 1, t1Type = 4, t1Frac = 0;
+    s32 t2Cnt = 1, t2Type = 4, t2Frac = 0;
+    s32 t3Cnt = 1, t3Type = 4, t3Frac = 0;
+    s32 t4Cnt = 1, t4Type = 4, t4Frac = 0;
+    s32 t5Cnt = 1, t5Type = 4, t5Frac = 0;
+    s32 t6Cnt = 1, t6Type = 4, t6Frac = 0;
+    s32 t7Cnt = 1, t7Type = 4, t7Frac = 0;
+    for (; (attr = list->attr) != 0xff; list++) {
+        switch (attr) {
+        case 9:
+            posCnt = list->cnt;
+            posType = list->type;
+            posFrac = list->frac;
+            break;
+        case 10:
+        case 25: {
+            s32 cnt = list->cnt;
+            nrmType = list->type;
+            if (cnt == 2) {
+                nrmCnt = 1;
+                nrmFlag = 1;
+            } else {
+                nrmCnt = cnt;
+                nrmFlag = 0;
+            }
+            break;
+        }
+        case 11:
+            c0Cnt = list->cnt;
+            c0Type = list->type;
+            break;
+        case 12:
+            c1Cnt = list->cnt;
+            c1Type = list->type;
+            break;
+        case 13:
+            t0Cnt = list->cnt;
+            t0Type = list->type;
+            t0Frac = list->frac;
+            break;
+        case 14:
+            t1Cnt = list->cnt;
+            t1Type = list->type;
+            t1Frac = list->frac;
+            break;
+        case 15:
+            t2Cnt = list->cnt;
+            t2Type = list->type;
+            t2Frac = list->frac;
+            break;
+        case 16:
+            t3Cnt = list->cnt;
+            t3Type = list->type;
+            t3Frac = list->frac;
+            break;
+        case 17:
+            t4Cnt = list->cnt;
+            t4Type = list->type;
+            t4Frac = list->frac;
+            break;
+        case 18:
+            t5Cnt = list->cnt;
+            t5Type = list->type;
+            t5Frac = list->frac;
+            break;
+        case 19:
+            t6Cnt = list->cnt;
+            t6Type = list->type;
+            t6Frac = list->frac;
+            break;
+        case 20:
+            t7Cnt = list->cnt;
+            t7Type = list->type;
+            t7Frac = list->frac;
+            break;
+        }
+    }
+    FIFO8 = 8;
+    FIFO8 = 0x70 + fmt;
+    FIFO32 = (posCnt | (posType << 1) | (posFrac << 4) | (nrmCnt << 9) | (nrmType << 10) | (c0Cnt << 13) |
+              (c0Type << 14) | (c1Cnt << 17) | (c1Type << 18) | (t0Cnt << 21) | (t0Type << 22) | (t0Frac << 25) |
+              0x40000000 | (nrmFlag << 31));
+    FIFO8 = 8;
+    FIFO8 = 0x80 + fmt;
+    FIFO32 = (t1Cnt | (t1Type << 1) | (t1Frac << 4) | (t2Cnt << 9) | (t2Type << 10) | (t2Frac << 13) |
+              (t3Cnt << 18) | (t3Type << 19) | (t3Frac << 22) | (t4Cnt << 27) | (t4Type << 28) | 0x80000000);
+    FIFO8 = 8;
+    FIFO8 = 0x90 + fmt;
+    FIFO32 = (t4Frac | (t5Cnt << 5) | (t5Type << 6) | (t5Frac << 9) | (t6Cnt << 14) | (t6Type << 15) |
+              (t6Frac << 18) | (t7Cnt << 23) | (t7Type << 24) | (t7Frac << 27));
 }
+
+void GSgfx_GCWriteLoadTlut(void* obj, s32 name) {
+    _gcLastTlutObj = obj;
+    _gcLastTlutName = name;
+}
+
+void GSgfx_GCWriteLoadTexObj(const TexObj* obj, s32 id) {
+    gsgfxState->texMode0[id].v = obj->w0;
+    gsgfxState->texMode1[id].v = obj->w1;
+    gsgfxState->texImg0[id].a.v = obj->w2;
+    gsgfxState->texImg1[id].b21 = 0;
+    gsgfxState->texImg1[id].addr = GSgfx_GCTmemRegions[id * 2] >> 5;
+    gsgfxState->texImg1[id].cw = 3;
+    gsgfxState->texImg1[id].ch = 3;
+    gsgfxState->texImg2[id].addr = GSgfx_GCTmemRegions[id * 2 + 1] >> 5;
+    gsgfxState->texImg2[id].cw = 3;
+    gsgfxState->texImg2[id].ch = 3;
+    gsgfxState->texImg3[id].v = obj->w3;
+    s32 fmt = gsgfxState->texImg0[id].b.fmt;
+    switch (fmt) {
+    case 8:
+    case 9:
+    case 10: {
+        u32 tm = ((GSgfx_GCTlutRegions[_gcLastTlutName] - 0x80000) >> 9) & 0xffff;
+        gsgfxState->texTlut[id].a.v = ((TlutObj*)_gcLastTlutObj)->w0;
+        gsgfxState->texTlut[id].b.tmem = tm;
+        gsgfxState->tlutCache[id].a = ((TlutObj*)_gcLastTlutObj)->w1 & 0xffffff;
+        gsgfxState->tlutCache[id].b = ((TlutObj*)_gcLastTlutObj)->h8 >> 4;
+        gsgfxState->tlutCache[id].c = tm;
+        gsgfxState->d14 |= 1 << id;
+        break;
+    }
+    }
+    switch (gsgfxState->genMode.nInd) {
+    case 4:
+        if (gsgfxState->iref.m3 == id) gsgfxState->d0c |= 1 << gsgfxState->iref.c3;
+    case 3:
+        if (gsgfxState->iref.m2 == id) gsgfxState->d0c |= 1 << gsgfxState->iref.c2;
+    case 2:
+        if (gsgfxState->iref.m1 == id) gsgfxState->d0c |= 1 << gsgfxState->iref.c1;
+    case 1:
+        if (gsgfxState->iref.m0 == id) gsgfxState->d0c |= 1 << gsgfxState->iref.c0;
+    }
+    for (int i = 0; i <= (gsgfxState->genMode.nTev >> 1); i++) {
+        if (gsgfxState->tref[i].m0 == id) gsgfxState->d0c |= 1 << gsgfxState->tref[i].c0;
+        if (gsgfxState->tref[i].m1 == id) gsgfxState->d0c |= 1 << gsgfxState->tref[i].c1;
+    }
+    gsgfxState->d10 |= 1 << id;
+}
+
+void GSgfx_GCWriteTexCoordGen(u32 coord, s32 func, s32 src, u32 mtxIdx, u8 normalize, u32 postMtx) {
+    u32 form = 0;
+    s32 type;
+    u32 proj = 0;
+    s32 row = 5;
+    s32 light = 5;
+    s32 esrc = 0;
+    switch (src) {
+    case 0: row = 0; form = 1; break;
+    case 1: row = 1; form = 1; break;
+    case 2: row = 3; form = 1; break;
+    case 3: row = 4; form = 1; break;
+    case 19: row = 2; break;
+    case 20: row = 2; break;
+    case 4: row = 5; break;
+    case 5: row = 6; break;
+    case 6: row = 7; break;
+    case 7: row = 8; break;
+    case 8: row = 9; break;
+    case 9: row = 10; break;
+    case 10: row = 11; break;
+    case 11: row = 12; break;
+    case 12: light = 0; break;
+    case 13: light = 1; break;
+    case 14: light = 2; break;
+    case 15: light = 3; break;
+    case 16: light = 4; break;
+    case 17: light = 5; break;
+    case 18: light = 6; break;
+    }
+    switch (func) {
+    case 1:
+        type = 0;
+        break;
+    case 0:
+        type = 0;
+        proj = 1;
+        break;
+    case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9:
+        esrc = func - 2;
+        type = 1;
+        break;
+    case 10:
+        if (src == 0x13) type = 2; else type = 3;
+        break;
+    }
+    switch (coord) {
+    case 0: gsgfxState->matIdxA.t0 = mtxIdx; gsgfxState->dirty |= 0x40; break;
+    case 1: gsgfxState->matIdxA.t1 = mtxIdx; gsgfxState->dirty |= 0x40; break;
+    case 2: gsgfxState->matIdxA.t2 = mtxIdx; gsgfxState->dirty |= 0x40; break;
+    case 3: gsgfxState->matIdxA.t3 = mtxIdx; gsgfxState->dirty |= 0x40; break;
+    case 4: gsgfxState->matIdxB.t4 = mtxIdx; gsgfxState->dirty |= 0x80; break;
+    case 5: gsgfxState->matIdxB.t5 = mtxIdx; gsgfxState->dirty |= 0x80; break;
+    case 6: gsgfxState->matIdxB.t6 = mtxIdx; gsgfxState->dirty |= 0x80; break;
+    case 7: gsgfxState->matIdxB.t7 = mtxIdx; gsgfxState->dirty |= 0x80; break;
+    }
+    FIFO8 = 0x10;
+    FIFO16 = 0;
+    FIFO16 = 0x1040 + coord;
+    FIFO32 = (proj << 1) | (form << 2) | (type << 4) | (row << 7) | (light << 12) | (esrc << 15);
+    FIFO8 = 0x10;
+    FIFO16 = 0;
+    FIFO16 = 0x1050 + coord;
+    FIFO32 = (postMtx - 0x40) | (normalize << 8);
+    gsgfxState->texGen[coord].func = func;
+    gsgfxState->texGen[coord].src = src;
+    gsgfxState->texGen[coord].mtx = mtxIdx;
+    gsgfxState->texGen[coord].norm = normalize;
+    gsgfxState->texGen[coord].post = postMtx;
+}
+
+void GSgfx_GCWriteIndTexMtx(u32 mtx, const f32* m, s32 scale) {
+    switch (mtx) {
+    case 1: mtx = 0; break;
+    case 2: mtx = 3; break;
+    case 3: mtx = 6; break;
+    }
+    WrIndTexMtx(mtx, m, scale);
+}
+
+void GSgfx_GCWriteTevIndTile(u32 stage, u8 indId, u16 sizeS, u16 sizeT, u16 spaceS, u16 spaceT, u32 fmt, s32 mtx,
+                             u32 bias, u32 alpha) {
+    u32 ws, wt, id;
+    f32 m[6];
+    switch (sizeS) {
+    case 0x100: ws = 1; break;
+    case 0x80: ws = 2; break;
+    case 0x40: ws = 3; break;
+    case 0x20: ws = 4; break;
+    case 0x10: ws = 5; break;
+    default: return;
+    }
+    switch (sizeT) {
+    case 0x100: wt = 1; break;
+    case 0x80: wt = 2; break;
+    case 0x40: wt = 3; break;
+    case 0x20: wt = 4; break;
+    case 0x10: wt = 5; break;
+    default: return;
+    }
+    m[0] = spaceS / 1024.0f;
+    m[4] = spaceT / 1024.0f;
+    m[1] = 0.0f;
+    m[2] = 0.0f;
+    m[3] = 0.0f;
+    m[5] = 0.0f;
+    switch (mtx) {
+    case 1: id = 0; break;
+    case 2: id = 3; break;
+    case 3: id = 6; break;
+    }
+    WrIndTexMtx(id, m, 10);
+    SetTevIndirect(stage, (u16)indId, fmt, bias, mtx, ws, wt, 0, 1, alpha);
+}
+
+void GSgfx_GCWriteTevIndBumpST(unsigned int stage, bool indId, s32 mtx) {
+    int selS, selT;
+    switch (mtx) {
+    case 1:
+        selS = 5;
+        selT = 9;
+        break;
+    case 2:
+        selS = 6;
+        selT = 10;
+        break;
+    case 3:
+        selS = 7;
+        selT = 11;
+        break;
+    default:
+        return;
+    }
+    SetTevIndirect(stage, (u16)indId, 0, 3, selS, 6, 6, 0, 0, 0);
+    SetTevIndirect(GSgfx_GCWriteTevIndBumpSTInline(stage), indId, 0, 3, selT, 6, 6, 1, 0, 0);
+    SetTevIndirect(stage + 2, indId, 0, 0, 0, 0, 0, 1, 0, 0);
+}
+
+void GSgfx_GCWriteFog(u32 type, f32 startz, f32 endz, f32 nearz, f32 farz) {
+    f32 c, a, A, B, Bm;
+    u32 bs, bm;
+    u32 fsel = type & 7;
+    u32 proj = (type >> 3) & 1;
+    if (fsel != 0) {
+        if (proj) {
+            if (farz == nearz || endz == startz) {
+                a = 0.0f;
+                c = 0.0f;
+            } else {
+                A = 1.0f / (endz - startz);
+                a = A * (farz - nearz);
+                c = A * (startz - nearz);
+            }
+            bs = 0;
+            bm = 0;
+        } else {
+            if (farz == nearz || endz == startz) {
+                A = 0.0f;
+                B = 0.5f;
+                c = 0.0f;
+            } else {
+                A = (farz * nearz) / ((farz - nearz) * (endz - startz));
+                B = farz / (farz - nearz);
+                c = startz / (endz - startz);
+            }
+            Bm = B;
+            bs = 1;
+            while (Bm > 1.0f) {
+                Bm *= 0.5f;
+                bs++;
+            }
+            while (Bm > 0.0f && Bm < 0.5f) {
+                Bm *= 2.0f;
+                bs--;
+            }
+            a = A / (f32)(1 << bs);
+            bm = GC_F2U32(8388638.0f * Bm);
+        }
+        u32 a_hex = *(u32*)&a;
+        u32 c_hex = *(u32*)&c;
+        gsgfxState->fog0.a = a_hex >> 12;
+        gsgfxState->fog1.bm = bm;
+        gsgfxState->fog2.bs = bs;
+        gsgfxState->fog3.c = c_hex >> 12;
+        gsgfxState->fog3.proj = proj;
+        gsgfxState->dirty |= 0x8000;
+    }
+    gsgfxState->fog3.fsel = fsel;
+    gsgfxState->dirty |= 0x10000;
+    gsgfxState->c_fogType = type;
+    gsgfxState->c_fogStart = startz;
+    gsgfxState->c_fogEnd = endz;
+    gsgfxState->c_fogNear = nearz;
+    gsgfxState->c_fogFar = farz;
+}
+
+void GSgfx_GCWriteCopyFilter(u8 aa, u8* pat, u8 vf, u8* vfilt) {
+    RegMsLoc ms;
+    RegCoeff co;
+    int j, i;
+    if (!aa) pat = _gcDefaultAASample;
+    if (!vf) vfilt = _gcDefaultVFilt;
+    for (i = 0; i < 4; i++) {
+        j = i * 3;
+        j *= 2;
+        ms.id = i + 1;
+        ms.x0 = pat[j];
+        ms.y0 = pat[j + 1];
+        ms.x1 = pat[j + 2];
+        ms.y1 = pat[j + 2];
+        ms.x2 = pat[j + 4];
+        ms.y2 = pat[j + 4];
+        WrFifo(RAW(ms));
+    }
+    co.c0 = vfilt[0];
+    co.id = 0x53;
+    co.c1 = vfilt[1];
+    co.c2 = vfilt[2];
+    co.c3 = vfilt[3];
+    WrFifo(RAW(co));
+    co.c0 = vfilt[4];
+    co.id = 0x54;
+    co.c1 = vfilt[5];
+    co.c2 = vfilt[6];
+    co.c3 = 0;
+    WrFifo(RAW(co));
+}
+
+void GSgfx_GCWriteCopyTex(CopyTexReq* req, u32 dest) {
+    u8 oldPix;
+    u8 savedZ = 0xfe;
+    u32 savedBlend = 0xfefefefe;
+    RegSrc src, size; RegStride st2; RegDest dst; RegCopyTexCmd cmd;
+    if (req->fmt & 0x10) {
+        oldPix = gsgfxState->peCtrl.pixfmt;
+        gsgfxState->peCtrl.pixfmt = 3;
+        gsgfxState->dirty |= 0x10;
+    }
+    if (req->clear == 1) {
+        s32 rf_t = gsgfxState->c_bf0;
+        u8 z = rf_t;
+        if (z != 0) {
+            gsgfxState->peCtrl.zcomploc = 0;
+            savedZ = z;
+            gsgfxState->dirty |= 0x10;
+        }
+        if (gsgfxState->cB74[16] != 0) {
+            savedBlend = gsgfxState->cB74[16];
+            gsgfxState->cmode0.blend = 0;
+            gsgfxState->dirty |= 0x04;
+        }
+        FlushPE();
+    }
+    RAW(src) = 0; RAW(size) = 0; RAW(st2) = 0; RAW(dst) = 0; RAW(cmd) = 0;
+    u32 fmt = req->fmt;
+    src.id = 0x49;
+    size.id = 0x4a;
+    st2.id = 0x4d;
+    dst.id = 0x4b;
+    cmd.id = 0x52;
+    src.x = req->left;
+    src.y = req->top;
+    size.x = req->width - 1;
+    size.y = req->height - 1;
+    int sh;
+    switch (fmt) {
+    case 0: case 1: case 2: case 14: case 17: case 32: case 34: case 39: case 40: case 41: case 42: case 48: case 57: case 58:
+        sh = 8;
+        break;
+    case 3: case 4: case 5: case 19: case 35: case 43: case 44: case 60:
+        sh = 4;
+        break;
+    case 6: case 22: case 38:
+        sh = 2;
+        break;
+    default:
+        sh = 0;
+        break;
+    }
+    switch (sh) {
+    case 2: st2.stride = req->dstWidth >> 1; break;
+    case 4: st2.stride = req->dstWidth >> 2; break;
+    case 8: st2.stride = req->dstWidth >> 3; break;
+    }
+    u32 texFmt = req->fmt;
+    dst.addr = (dest & 0x3fffffff) >> 5;
+    cmd.b16 = 1;
+    cmd.clamp = req->clamp;
+    cmd.fmt3 = (texFmt >> 3) & 1;
+    cmd.fmt = texFmt;
+    cmd.mip = req->mip;
+    cmd.clear = req->clear;
+    switch (texFmt) {
+    case 0: case 1: case 2: case 3:
+        cmd.b15 = 1;
+        break;
+    default:
+        cmd.b15 = 0;
+        break;
+    }
+    FIFO8 = 0x61;
+    FIFO32 = RAW(src);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(size);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(st2);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(dst);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(cmd);
+    if (req->fmt & 0x10) {
+        gsgfxState->peCtrl.pixfmt = oldPix;
+        gsgfxState->dirty |= 0x10;
+    }
+    if (req->clear == 1) {
+        if (savedZ != 0xfe) {
+            gsgfxState->peCtrl.zcomploc = savedZ;
+            gsgfxState->dirty |= 0x10;
+        }
+        if (savedBlend != 0xfefefefe) {
+            gsgfxState->cmode0.blend = 1;
+            gsgfxState->dirty |= 0x04;
+        }
+        FlushPE();
+    }
+}
+
+void GSgfx_GCWriteCopyDisp(CopyReq* req, u32 dest, int colorUpd, int alphaUpd, u8 clear) {
+    RegClearAR car; RegClearZ cz; RegCMode0 cm; RegZMode zm; RegPeCtrl pe;
+    RegYScale ys; RegSrc src; RegSrc size; RegStride st; RegDest dst; RegCopyCmd cmd;
+    if (req->clear == 1) {
+        RAW(cm) = 0;
+        RAW(zm) = 0;
+        RAW(pe) = 0;
+        cm.id = 0x41;
+        zm.id = 0x40;
+        pe.id = 0x43;
+        pe.pixfmt = _gcGlobalRegState.b2;
+        pe.zfmt = _gcGlobalRegState.b3;
+        pe.zcomploc = 0;
+        cm.blend = 0;
+        cm.colorUpd = colorUpd;
+        cm.alphaUpd = alphaUpd;
+        if (clear == 1) {
+            zm.enable = 1;
+            zm.func = 7;
+            zm.update = 1;
+        } else {
+            zm.enable = 0;
+            zm.update = 0;
+        }
+        FIFO8 = 0x61;
+        FIFO32 = RAW(cm);
+        FIFO8 = 0x61;
+        FIFO32 = RAW(zm);
+        FIFO8 = 0x61;
+        FIFO32 = RAW(pe);
+    }
+    RAW(car) = 0;
+    car.id = 0x4f;
+    car.a = req->a;
+    car.r = req->r;
+    FIFO8 = 0x61;
+    FIFO32 = RAW(car);
+    car.id = 0x50;
+    car.a = req->g;
+    car.r = req->b;
+    FIFO8 = 0x61;
+    FIFO32 = RAW(car);
+    cz.id = 0x51;
+    cz.z = req->z;
+    FIFO8 = 0x61;
+    FIFO32 = RAW(cz);
+    RAW(ys) = 0; RAW(src) = 0; RAW(size) = 0; RAW(st) = 0; RAW(dst) = 0; RAW(cmd) = 0;
+    ys.id = 0x4e;
+    src.id = 0x49;
+    size.id = 0x4a;
+    st.id = 0x4d;
+    dst.id = 0x4b;
+    cmd.id = 0x52;
+    ys.scale = GC_F2U32(256.0f / req->gamma);
+    src.x = req->left;
+    src.y = req->top;
+    size.x = req->width - 1;
+    size.y = req->height - 1;
+    dst.addr = dest >> 5;
+    st.stride = req->dstWidth >> 4;
+    cmd.f14 = 1;
+    cmd.clamp = req->clamp;
+    cmd.f7_8 = req->f14;
+    cmd.f12_13 = req->f10;
+    cmd.f11 = req->clear;
+    FIFO8 = 0x61;
+    FIFO32 = RAW(ys);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(src);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(size);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(st);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(dst);
+    FIFO8 = 0x61;
+    FIFO32 = RAW(cmd);
+}
+
+u8* GSgfx_GCWriteCopyFilterDirect(u8* p, u8 aa, u8* pat, u8 vf, u8* vfilt) {
+    RegMsLoc ms;
+    RegCoeff co;
+    int j, i;
+    if (!aa) pat = _gcDefaultAASample;
+    if (!vf) vfilt = _gcDefaultVFilt;
+    for (i = 0; i < 4; i++) {
+        j = i * 3;
+        j *= 2;
+        ms.id = i + 1;
+        ms.x0 = pat[j];
+        ms.y0 = pat[j + 1];
+        ms.x1 = pat[j + 2];
+        ms.y1 = pat[j + 2];
+        ms.x2 = pat[j + 4];
+        ms.y2 = pat[j + 4];
+        p = putU8(p, 0x61);
+        p = putU32(p, RAW(ms));
+    }
+    co.id = 0x53;
+    co.c0 = vfilt[0];
+    co.c1 = vfilt[1];
+    co.c2 = vfilt[2];
+    co.c3 = vfilt[3];
+    p = putU8(p, 0x61);
+    p = putU32(p, RAW(co));
+    co.id = 0x54;
+    co.c0 = vfilt[4];
+    co.c1 = vfilt[5];
+    co.c2 = vfilt[6];
+    co.c3 = 0;
+    p = putU8(p, 0x61);
+    p = putU32(p, RAW(co));
+    return p;
+}
+
+u8* GSgfx_GCWriteCopyDispDirect(u8* p, CopyReq* req, u32 dest, int colorUpd, int alphaUpd, u8 clear) {
+    RegClearAR car; RegClearZ cz; RegCMode0 cm; RegZMode zm; RegPeCtrl pe;
+    RegYScale ys; RegSrc src; RegSrc size; RegStride st; RegDest dst; RegCopyCmd cmd;
+    if (req->clear == 1) {
+        RAW(cm) = 0;
+        RAW(zm) = 0;
+        RAW(pe) = 0;
+        cm.id = 0x41;
+        zm.id = 0x40;
+        pe.id = 0x43;
+        pe.pixfmt = _gcGlobalRegState.b2;
+        pe.zfmt = _gcGlobalRegState.b3;
+        pe.zcomploc = 0;
+        cm.blend = 0;
+        cm.colorUpd = colorUpd;
+        cm.alphaUpd = alphaUpd;
+        if (clear == 1) {
+            zm.enable = 1;
+            zm.func = 7;
+            zm.update = 1;
+        } else {
+            zm.enable = 0;
+            zm.update = 0;
+        }
+        p = putU8(p, 0x61);
+        p = putU32(p, RAW(cm));
+        p = putU8(p, 0x61);
+        p = putU32(p, RAW(zm));
+        p = putU8(p, 0x61);
+        p = putU32(p, RAW(pe));
+    }
+    RAW(car) = 0;
+    car.id = 0x4f;
+    car.a = req->a;
+    car.r = req->r;
+    WrBP(p, RAW(car));
+    car.id = 0x50;
+    car.a = req->g;
+    car.r = req->b;
+    WrBP(p, RAW(car));
+    cz.id = 0x51;
+    cz.z = req->z;
+    WrBP(p, RAW(cz));
+    RAW(ys) = 0; RAW(src) = 0; RAW(size) = 0; RAW(st) = 0; RAW(dst) = 0; RAW(cmd) = 0;
+    ys.id = 0x4e;
+    src.id = 0x49;
+    size.id = 0x4a;
+    st.id = 0x4d;
+    dst.id = 0x4b;
+    cmd.id = 0x52;
+    ys.scale = GC_F2U32(256.0f / req->gamma);
+    src.x = req->left;
+    src.y = req->top;
+    size.x = req->width - 1;
+    size.y = req->height - 1;
+    st.stride = req->dstWidth >> 4;
+    dst.addr = dest >> 5;
+    cmd.f14 = 1;
+    cmd.clamp = req->clamp;
+    cmd.f7_8 = req->f14;
+    cmd.f12_13 = req->f10;
+    cmd.f11 = req->clear;
+    if (ys.scale == 0x100) cmd.f10 = 0; else cmd.f10 = 1;
+    p = putU8(p, 0x61);
+    p = putU32(p, RAW(ys));
+    p = putU8(p, 0x61);
+    p = putU32(p, RAW(src));
+    p = putU8(p, 0x61);
+    p = putU32(p, RAW(size));
+    p = putU8(p, 0x61);
+    p = putU32(p, RAW(st));
+    p = putU8(p, 0x61);
+    p = putU32(p, RAW(dst));
+    p = putU8(p, 0x61);
+    p = putU32(p, RAW(cmd));
+    return p;
+}
+
 }

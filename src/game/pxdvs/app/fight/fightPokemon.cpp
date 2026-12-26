@@ -809,6 +809,12 @@ void fightOutPokemonModosuEffect(FightOutPokemon* fop, u8 mode) {
 #ifndef __MWERKS__
 extern "C" GCuptr pcThrowActor(void* trainer, void* fo, u32 kind, GCuptr def, int first, int last);
 #endif
+#ifndef __MWERKS__
+extern "C" { int PortXD_BallOpenPerPokemon = 0; }
+#define PC_BALL_OPEN_SEQ(trainerSeq, pokemonSeq) (PortXD_BallOpenPerPokemon ? (pokemonSeq) : (trainerSeq))
+#else
+#define PC_BALL_OPEN_SEQ(trainerSeq, pokemonSeq) (trainerSeq)
+#endif
 void fightOutPokemonDasuEffect(FightTrainer* trainer, FightOutPokemon* fop, u8 mode) {
     WazaSequence* waza;
 #ifndef __MWERKS__
@@ -833,15 +839,15 @@ void fightOutPokemonDasuEffect(FightTrainer* trainer, FightOutPokemon* fop, u8 m
 #endif
     Sequence* mySeq = fightOutPokemon_GetSequencePtr(fop);
     if (mode == 0) {
-        Sequence_LoadWaza(trainerSeq, openWzx, 4, 0);
+        Sequence_LoadWaza(PC_BALL_OPEN_SEQ(trainerSeq, seq), openWzx, 4, 0);
         Sequence_LoadWaza(seq, outWzx, 4, 0);
         if (pokemonCheckRare(fightOutPokemonGetPokemonPtr(fop)) == 1) {
             Sequence_LoadWaza(seq, 0x67, 4, 0);
         }
     } else if (mode == 1) {
-        WazaSequence_Start(Sequence_GetWaza(trainerSeq, openWzx, 4), 1);
+        WazaSequence_Start(Sequence_GetWaza(PC_BALL_OPEN_SEQ(trainerSeq, seq), openWzx, 4), 1);
     } else if (mode == 2) {
-        waza = Sequence_GetWaza(trainerSeq, openWzx, 4);
+        waza = Sequence_GetWaza(PC_BALL_OPEN_SEQ(trainerSeq, seq), openWzx, 4);
         while (WazaSequence_IsActive(waza)) {
             GSthreadSwitch();
         }
@@ -883,7 +889,7 @@ void fightOutPokemonDasuEffect(FightTrainer* trainer, FightOutPokemon* fop, u8 m
         if (model != 0 && MSEQ_LOOKFLAG(model) != 0) {
             MSEQ_LOOKSEQ(model) = 0;
         }
-        WazaSequence_Free(Sequence_GetWaza(trainerSeq, openWzx, 4));
+        WazaSequence_Free(Sequence_GetWaza(PC_BALL_OPEN_SEQ(trainerSeq, seq), openWzx, 4));
         WazaSequence_Free(Sequence_GetWaza(seq, outWzx, 4));
         WazaSequence_Free(Sequence_GetWaza(seq, 0x67, 4));
     }

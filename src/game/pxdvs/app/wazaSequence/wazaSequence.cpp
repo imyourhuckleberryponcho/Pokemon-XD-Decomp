@@ -67,6 +67,7 @@ class ModelSequence : public NullSequence {
 public:
     void LinkWithWazaSequence(WazaSequence* seq);
     bool ModelMotionStart();
+    _GSmodel* GetModel() { return m_model; }
     void DoDefaultAnimation(GSmodelAnimType type, bool restart);
     void DestroyParticles(bool children, bool restart);
 
@@ -112,7 +113,7 @@ public:
     virtual ~MainSequenceEntry();
 #endif
 #ifdef __MWERKS__
-    u8 unk[0x34];
+    u8 unk[0x30];
 #else
     alignas(8) u8 unk[sizeof(SequenceEntry) + 4];
 #endif
@@ -214,7 +215,6 @@ public:
     SequenceEntry* GetEntryFromID(u8 id);
     bool Update(f32 dt);
     void ApplyStop();
-    inline void ApplyStopInline();
     void Start(bool camera);
     void SetRenderCamera(_GScamera* camera);
     static int GetNumVariations(u16 wazaID, u16 kind);
@@ -458,7 +458,7 @@ WazaSequence::WazaSequence(NullSequence* owner, u16 wazaID, u8 kind, u8 variatio
 
 WazaSequence::~WazaSequence() {
     if (m_active) {
-        ApplyStopInline();
+        ApplyStop();
     }
     if (m_entries != 0) {
         delete m_entries;
@@ -520,20 +520,22 @@ void WazaSequence::SetRenderCamera(_GScamera* camera) {
     }
 }
 
+static inline ModelSequence* AsModelOrNull(NullSequence* seq) {
+    return seq->m_kind == 1 ? (ModelSequence*)seq : 0;
+}
 void WazaSequence::Start(bool camera) {
     ModelSequence* ms;
     SequenceEntry* e;
-    _GSmodel* model;
     GSgfxLayer* layer;
 
     if (m_active) {
-        ApplyStopInline();
+        ApplyStop();
     }
     wazaSequenceSysApplyStop();
     e = m_entries;
-    ms = AsModel(m_owner);
+    ms = AsModelOrNull(m_owner);
     if (ms != 0) {
-        model = ms->m_model;
+        _GSmodel* model = ms->GetModel();
         ms->LinkWithWazaSequence(this);
         if (ms->m_busy != 0 && m_kind == 2) {
             wazaSequenceSysResetAnimationExcept(ms);
@@ -576,47 +578,10 @@ static inline void resetWazaModelLayer(_GSmodel* model) {
     GSmodelSetRenderLayer(model, 1, layers);
 }
 
-inline void WazaSequence::ApplyStopInline() {
-    ModelSequence* ms;
-    SequenceEntry* e;
-    GSgfxLayer* layer;
-
-    m_finished = 0;
-    if (m_active) {
-        if (g_LastStartedWaza == this) {
-            g_LastStartedWaza = 0;
-        }
-        ms = AsModel(m_owner);
-        if (ms != 0) {
-            _GSmodel* model = ms->m_model;
-            if (m_flags & 0x08000000) {
-                GSmodelLinkToGSparticleBank(model, ms->m_particle);
-            }
-            if (ms->m_busy == 0) {
-                ms->DoDefaultAnimation(GS_ANIM_TYPE_1, false);
-            }
-            if ((m_flags & 2) && g_EnableModelLayerChange) {
-                resetWazaModelLayer(model);
-            }
-        }
-        for (e = m_entries; e != 0; e = e->m_next) {
-            e->Stop(true);
-        }
-        distmtx[0][1] = distmtx[1][1] = 0.5f;
-        for (layer = GSgfxLayerGetLayerList(); layer != 0; layer = (*(GSgfxLayer**)&layer->next)) {
-            if ((*(s32*)&layer->type) == 1) {
-                layer->SetDistortionParams(distmtx, 0);
-            }
-        }
-        m_active = 0;
-        m_started = 0;
-    }
-}
-
 void WazaSequence::ApplyStop() {
     ModelSequence* ms;
-    GSgfxLayer* layer;
     SequenceEntry* e;
+    GSgfxLayer* layer;
 
     m_finished = 0;
     if (m_active) {
@@ -625,7 +590,7 @@ void WazaSequence::ApplyStop() {
         }
         ms = AsModel(m_owner);
         if (ms != 0) {
-            _GSmodel* model = ms->m_model;
+            _GSmodel* model = ms->GetModel();
             if (m_flags & 0x08000000) {
                 GSmodelLinkToGSparticleBank(model, ms->m_particle);
             }

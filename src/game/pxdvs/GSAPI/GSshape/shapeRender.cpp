@@ -327,7 +327,7 @@ void* memset(void* dst, int c, u32 n);
 void* GSmemAlloc(u32 size);
 void GSmemFree(void* p);
 GStexture* GStextureCreate(u16 width, u16 height, s32 format, s32 tlutFormat, u8 mipLevels);
-GStexture* GStextureLoad(void* data, void* info);
+GStexture* GStextureLoad(void* data);
 void GStextureFree(GStexture* tex);
 void GStextureSetWrap(GStexture* tex, u32 wrapS, u32 wrapT);
 void GSgfxTokenWaitForClear(u16 token);
@@ -685,82 +685,11 @@ void GsShapeRender::FreeShapeRender() {
     freeCount[1] = 0;
 }
 
-#ifdef __MWERKS__
-static inline bool relocShapes(GsShapeRender* r, u8* base, u32* shapeOffsets, bool needRefract) {
-    s32 i;
-    for (i = 0; i < r->shapeCount; i++) {
-        u8* sd = base + shapeOffsets[i];
-        r->shapes[i].data = (GsShapeData*)sd;
-        *(u32*)(sd + 0x10) += (u32)base;
-        *(u32*)(sd + 0x14) += (u32)base;
-        *(u32*)(sd + 0x18) += (u32)base;
-        if (*(u32*)(sd + 0x1C) != 0) {
-            *(u32*)(sd + 0x1C) += (u32)base;
-        }
-        GsShapeData* d = (GsShapeData*)sd;
-        for (s32 k = 0; k < d->texCount; k++) {
-            if (*(u32*)(sd + 0x28 + k * 4) != 0) {
-                *(u32*)(sd + 0x28 + k * 4) += (u32)base;
-            }
-        }
-        if (d->enabled == 1 && d->mode == 8) {
-            needRefract = true;
-        }
-        memset(r->shapes[i].drawBuf, 0, sizeof(r->shapes[i].drawBuf));
-    }
-    return needRefract;
-}
-#endif
-
-static inline void calcTevAll(GsShapeRender* r) {
-    for (s32 i = 0; i < r->shapeCount; i++) {
-        GsShapeObject* s = &r->shapes[i];
-        s32 k = 0;
-        u8 n = 0;
-        for (k = 0; k < s->data->texCount; k++) {
-            n++;
-            if (k < 2) {
-                GsShapeTexInfo* ti = r->shapes[i].data->texInfo[k];
-                if (*((u8*)r->texes[ti->index].info + 0xE) != 0) {
-                    n += 2;
-                } else {
-                    n += 1;
-                }
-            }
-        }
-        if (n != 0) {
-            n = n + 1;
-        }
-        s->numTev = n;
-    }
-}
-
-static inline void loadTexes(GsShapeRender* r, u8* base, u32* texOffsets) {
-    for (s32 i = 0; i < r->texCount; i++) {
-#ifdef __MWERKS__
-        u8* ti = base + texOffsets[i];
-        r->texes[i].info = ti;
-        r->texes[i].tex = GStextureLoad(base + *(u32*)(ti + 0x14), ti);
-#else
-        u8* ti = base + GC_AT(u32, &texOffsets[i], 0);
-        r->texes[i].info = ti;
-        r->texes[i].tex = GStextureLoad(base + GC_AT(u32, ti, 0x14), ti);
-#endif
-        GStextureSetWrap(r->texes[i].tex, 1, 1);
-    }
-}
-
-static inline void countPolys(GsShapeRender* r) {
-    r->polygonCount = 0;
-    for (s32 i = 0; i < r->shapeCount; i++) {
-        int i_c = i;
-        r->polygonCount += r->shapes[i_c].GetPolygonCount();
-    }
-}
-
 bool GsShapeRender::LoadShapeRender(void* file) {
+    s32 i;
+    s32 j;
+    bool needRefract;
     GsShapeObject* s;
-    tagGsFilePrimObjectEntry* entry;
     u8* base = (u8*)file;
     loaded = 0;
     FreeShapeRender();
@@ -806,7 +735,7 @@ bool GsShapeRender::LoadShapeRender(void* file) {
     keyCount = ah->keyCount;
     keys = (GsKeyObject*)GSmemAlloc(GC_SIZE(anim->keyCount * sizeof(GsKeyObject), anim->keyCount * 300));
     u16 maxUV_U = 0, maxUV_V = 0, maxTw = 0, maxGr = 0;
-    for (int i = 0; i < keyCount; i++) {
+    for (i = 0; i < keyCount; i++) {
         GsKeyObject* key = &keys[i];
 #ifdef __MWERKS__
         key->entry = (tagGsFilePrimObjectEntry*)(base + keyOffsets[i]);
@@ -816,8 +745,8 @@ bool GsShapeRender::LoadShapeRender(void* file) {
         key->entry = (tagGsFilePrimObjectEntry*)(base + GC_AT(u32, &keyOffsets[i], 0));
         key->frames = (tagGsFilePrimKeyFrame**)GC_PCONLY(GSmemAlloc(key->entry->count * sizeof(tagGsFilePrimKeyFrame*)));
 #endif
-        entry = key->entry;
-        for (s32 j = 0; j < key->entry->count; j++) {
+        tagGsFilePrimObjectEntry* entry = key->entry;
+        for (j = 0; j < key->entry->count; j++) {
 #ifdef __MWERKS__
             tagGsFilePrimKeyFrame* kf = (tagGsFilePrimKeyFrame*)(base + (u32)key->frames[j]);
             key->frames[j] = kf;
@@ -907,12 +836,8 @@ bool GsShapeRender::LoadShapeRender(void* file) {
     shapeCount = pcShapeCount;
 #endif
     shapes = (GsShapeObject*)GSmemAlloc(GC_SIZE(shapeCount * sizeof(GsShapeObject), shapeCount * 2212));
-#ifdef __MWERKS__
-    bool needRefract = relocShapes(this, base, shapeOffsets, false);
-#else
-    s32 i;
-    bool needRefract;
-    for (i = 0, needRefract = false; i < shapeCount; i++) {
+    needRefract = false;
+    for (i = 0; i < shapeCount; i++) {
 #ifdef __MWERKS__
         u8* sd = base + shapeOffsets[i];
         shapes[i].data = (GsShapeData*)sd;
@@ -923,9 +848,9 @@ bool GsShapeRender::LoadShapeRender(void* file) {
             *(u32*)(sd + 0x1C) += (u32)base;
         }
         GsShapeData* d = (GsShapeData*)sd;
-        for (s32 k = 0; k < d->texCount; k++) {
-            if (*(u32*)(sd + 0x28 + k * 4) != 0) {
-                *(u32*)(sd + 0x28 + k * 4) += (u32)base;
+        for (j = 0; j < d->texCount; j++) {
+            if (*(u32*)(sd + 0x28 + j * 4) != 0) {
+                *(u32*)(sd + 0x28 + j * 4) += (u32)base;
             }
         }
 #else
@@ -937,7 +862,6 @@ bool GsShapeRender::LoadShapeRender(void* file) {
         }
         memset(shapes[i].drawBuf, 0, sizeof(shapes[i].drawBuf));
     }
-#endif
 #ifdef __MWERKS__
     u8* texSec = base + *(u32*)(base + 0x14);
     u32* texOffsets = (u32*)(base + *(u32*)(texSec + 8));
@@ -958,12 +882,39 @@ bool GsShapeRender::LoadShapeRender(void* file) {
     } else {
         texes = 0;
     }
-    loadTexes(this, base, texOffsets);
-    calcTevAll(this);
-    for (s32 i = 0; i < shapeCount; i++) {
-        GsShapeData* d;
+    for (i = 0; i < texCount; i++) {
+#ifdef __MWERKS__
+        u8* ti = base + texOffsets[i];
+        texes[i].info = ti;
+        texes[i].tex = GStextureLoad(base + *(u32*)(ti + 0x14));
+#else
+        u8* ti = base + GC_AT(u32, &texOffsets[i], 0);
+        texes[i].info = ti;
+        texes[i].tex = GStextureLoad(base + GC_AT(u32, ti, 0x14));
+#endif
+        GStextureSetWrap(texes[i].tex, 1, 1);
+    }
+    for (i = 0; i < shapeCount; i++) {
+        u8 n = 0;
+        for (j = 0; j < shapes[i].data->texCount; j++) {
+            GsShapeTexInfo* ti = shapes[i].data->texInfo[j];
+            n++;
+            if (j < 2) {
+                if (*((u8*)texes[ti->index].info + 0xE) != 0) {
+                    n += 2;
+                } else {
+                    n += 1;
+                }
+            }
+        }
+        if (n != 0) {
+            n++;
+        }
+        shapes[i].numTev = n;
+    }
+    for (i = 0; i < shapeCount; i++) {
         s = &shapes[i];
-        d = s->data;
+        GsShapeData* d = s->data;
         s32 attrs[4] = {13, 14, 15, 16};
         s->posArray = 0;
         s->colArray = 0;
@@ -975,8 +926,8 @@ bool GsShapeRender::LoadShapeRender(void* file) {
         GSgfxVFCreate((GSgfxVF*)s->vf);
         GSgfxVFSetElement((GSgfxVF*)s->vf, 9, 1, 4, 0);
         GSgfxVFSetElement((GSgfxVF*)s->vf, 0xB, 1, 5, 0);
-        for (s32 k = 0; k < d->texCount; k++) {
-            GSgfxVFSetElement((GSgfxVF*)s->vf, attrs[k], 1, 4, 0);
+        for (j = 0; j < d->texCount; j++) {
+            GSgfxVFSetElement((GSgfxVF*)s->vf, attrs[j], 1, 4, 0);
         }
         s->dl = 0;
         s->MakeDisplayListShape();
@@ -1010,7 +961,10 @@ bool GsShapeRender::LoadShapeRender(void* file) {
         }
     }
 #endif
-    countPolys(this);
+    polygonCount = 0;
+    for (i = 0; i < shapeCount; i++) {
+        polygonCount += shapes[i].GetPolygonCount();
+    }
     loaded = 1;
     usedMemory = 0;
     usedMemory += 0x964;
@@ -1042,6 +996,7 @@ static inline u32 calcFrame(const GsShapeAnimHeader* hdr, f32 time) {
 }
 
 void GsShapeRender::Update(f32 time, s16 id) {
+    s32 i;
     GsKeyObject* key;
     tagGsFilePrimObjectEntry* entry;
     GsShapeObject* shape;
@@ -1049,6 +1004,11 @@ void GsShapeRender::Update(f32 time, s16 id) {
     s32 deformTex;
     s32 twistTex;
     u8 k;
+    int n;
+    GsShapeTexInfo* info;
+    bool twistOn;
+    bool deformOn;
+    u32 idx;
     if (loaded == 0) {
         return;
     }
@@ -1065,7 +1025,7 @@ void GsShapeRender::Update(f32 time, s16 id) {
             tokens[bufIndex][id] = 0;
         }
     }
-    for (s32 i = 0; i < keyCount; i++) {
+    for (i = 0; i < keyCount; i++) {
         f32 ox;
         GSmtx* m;
         key = &keys[i];
@@ -1079,24 +1039,23 @@ void GsShapeRender::Update(f32 time, s16 id) {
             continue;
         }
         key->enabled = (a->visible != 0);
-        switch (a->visible) {
-        case 0:
-                continue;
-            break;
+        if (a->visible == 0) {
+            continue;
         }
-        if (id >= 0 && id < 0x100 && shape->drawBuf[id] != 0) {
+        u8* p;
+        if (id >= 0 && id < 0x100 && (p = (u8*)shape->drawBuf[id]) != 0) {
             u32 off = 0;
             u32 vc = data->vertCount;
             if (bufIndex != 0) {
                 off = vc * (data->texCount * 8 + 0x10);
             }
-            u8* base = (u8*)shape->drawBuf[id] + off;
-            shape->posArray = base;
-            u8* col = base + vc * 0xC;
-            shape->colArray = col;
+            p += off;
+            shape->posArray = p;
+            p += vc * 0xC;
+            shape->colArray = p;
             for (s32 k = 0; k < 4; k++) {
                 if (k < data->texCount) {
-                    shape->texArray[k] = col + vc * (k * 8 + 4);
+                    shape->texArray[k] = p + vc * (k * (sizeof(f32) * 2) + sizeof(tagGScol4ub));
                 }
             }
         } else {
@@ -1140,8 +1099,8 @@ void GsShapeRender::Update(f32 time, s16 id) {
             if (twistKey == 1) {
                 key->GetTwistParameter(paramTwist, a, b, t);
             }
-            shape->DeformVertexCoord(deformKey != 0, paramU, paramV, entry->radius != 0, r0, r1,
-                                     entry->showAngle != 0, s0, s1, (bool)twistKey, paramTwist);
+            shape->DeformVertexCoord(deformKey, paramU, paramV, entry->radius, r0, r1, entry->showAngle, s0, s1, twistKey,
+                                     paramTwist);
         }
         GsShapeAnimHeader* h = anim;
 #ifdef __MWERKS__
@@ -1161,9 +1120,8 @@ void GsShapeRender::Update(f32 time, s16 id) {
         } else {
             twistTex = 0;
         }
-        bool twistOn = twistTex != 0;
-        bool deformOn;
-        for (k = 0, deformOn = deformTex != 0; k < data->texCount; k++) {
+        twistOn = twistTex != 0;
+        for (k = 0, deformOn = deformTex != 0; (n = k) < data->texCount; k++) {
             if ((deformTex == 1 || twistTex == 1) && (refractTex == 0 || k != 0)) {
                 if (deformTex != 0) {
                     key->GetDeformParameterU(paramU, a, b, t);
@@ -1181,68 +1139,71 @@ void GsShapeRender::Update(f32 time, s16 id) {
                 off.v[1] = off.v[1] * scl.v[1];
                 shape->WaveTextureCoord(k, off.v[0], off.v[1], &key->mtxA, false);
             }
-            GsShapeTexInfo* info = shape->data->texInfo[k];
+            info = shape->data->texInfo[n];
             if (data->mode == 8 && k == 0) {
                 memcpy(&key->texMtx[k], &mtxIdent, 0x30);
-            } else if (entry->texAnim[k] == 1) {
-                f32 oy;
-                f32 sx;
-                f32 sy;
-                if (entry->texAnim[k] == 1) {
-                    GsVec2 off = key->GetTextureOffset(a, b, t, k);
-                    oy = off.v[1];
-                    ox = off.v[0];
-                    GsVec2 scl = key->GetTextureScale(a, b, t, k);
-                    sy = scl.v[1];
-                    sx = scl.v[0];
-                }
-                if (a->texAnim[k] != 0) {
-                    if (info->kind == 0) {
-                        m = &key->texMtx[k];
-                        m->m[0][0] = 0.0f;
-                        m->m[0][1] = 1.0f;
-                        m->m[0][2] = 0.0f;
-                        m->m[0][3] = 0.0f;
-                        m->m[1][0] = 1.0f;
-                        m->m[1][1] = 0.0f;
-                        m->m[1][2] = 0.0f;
-                        m->m[1][3] = 0.0f;
-                        m->m[2][0] = 0.0f;
-                        m->m[2][1] = 0.0f;
-                        m->m[2][2] = 1.0f;
-                        m->m[2][3] = 0.0f;
-                        PSMTXTransApply(m->m, m->m, -ox, -oy, 0.0f);
+            } else {
+                idx = k;
+                if (entry->texAnim[idx] == 1) {
+                    f32 oy;
+                    f32 sx;
+                    f32 sy;
+                    if (entry->texAnim[idx] == 1) {
+                        GsVec2 off = key->GetTextureOffset(a, b, t, idx);
+                        oy = off.v[1];
+                        ox = off.v[0];
+                        GsVec2 scl = key->GetTextureScale(a, b, t, idx);
+                        sy = scl.v[1];
+                        sx = scl.v[0];
+                    }
+                    if (a->texAnim[idx] != 0) {
+                        if (info->kind == 0) {
+                            m = &key->texMtx[idx];
+                            m->m[0][0] = 0.0f;
+                            m->m[0][1] = 1.0f;
+                            m->m[0][2] = 0.0f;
+                            m->m[0][3] = 0.0f;
+                            m->m[1][0] = 1.0f;
+                            m->m[1][1] = 0.0f;
+                            m->m[1][2] = 0.0f;
+                            m->m[1][3] = 0.0f;
+                            m->m[2][0] = 0.0f;
+                            m->m[2][1] = 0.0f;
+                            m->m[2][2] = 1.0f;
+                            m->m[2][3] = 0.0f;
+                            PSMTXTransApply(m->m, m->m, -ox, -oy, 0.0f);
+                            PSMTXScaleApply(m->m, m->m, sx, sy, 0.0f);
+                        } else {
+                            m = &key->texMtx[idx];
+                            m->m[0][0] = 0.0f;
+                            m->m[0][1] = 1.0f;
+                            m->m[0][2] = 0.0f;
+                            m->m[0][3] = 0.0f;
+                            m->m[1][0] = 1.0f;
+                            m->m[1][1] = 0.0f;
+                            m->m[1][2] = 0.0f;
+                            m->m[1][3] = 0.0f;
+                            m->m[2][0] = 0.0f;
+                            m->m[2][1] = 0.0f;
+                            m->m[2][2] = 1.0f;
+                            m->m[2][3] = 0.0f;
+                            PSMTXScaleApply(m->m, m->m, sx, sy, 0.0f);
+                            PSMTXTransApply(m->m, m->m, -ox, -oy, 0.0f);
+                        }
+                    } else if (info->kind == 0) {
+                        m = &key->texMtx[idx];
+                        PSMTXTrans(m->m, -ox, -oy, 0.0f);
                         PSMTXScaleApply(m->m, m->m, sx, sy, 0.0f);
                     } else {
-                        m = &key->texMtx[k];
-                        m->m[0][0] = 0.0f;
-                        m->m[0][1] = 1.0f;
-                        m->m[0][2] = 0.0f;
-                        m->m[0][3] = 0.0f;
-                        m->m[1][0] = 1.0f;
-                        m->m[1][1] = 0.0f;
-                        m->m[1][2] = 0.0f;
-                        m->m[1][3] = 0.0f;
-                        m->m[2][0] = 0.0f;
-                        m->m[2][1] = 0.0f;
-                        m->m[2][2] = 1.0f;
-                        m->m[2][3] = 0.0f;
-                        PSMTXScaleApply(m->m, m->m, sx, sy, 0.0f);
+                        m = &key->texMtx[idx];
+                        PSMTXScale(m->m, sx, sy, 0.0f);
                         PSMTXTransApply(m->m, m->m, -ox, -oy, 0.0f);
                     }
-                } else if (info->kind == 0) {
-                    m = &key->texMtx[k];
-                    PSMTXTrans(m->m, -ox, -oy, 0.0f);
-                    PSMTXScaleApply(m->m, m->m, sx, sy, 0.0f);
                 } else {
-                    m = &key->texMtx[k];
-                    PSMTXScale(m->m, sx, sy, 0.0f);
-                    PSMTXTransApply(m->m, m->m, -ox, -oy, 0.0f);
+                    GSmtx* m = &key->texMtx[idx];
+                    PSMTXScale(m->m, info->u1 - info->u0, info->v1 - info->v0, 0.0f);
+                    PSMTXTransApply(m->m, m->m, info->u0, info->v0, 0.0f);
                 }
-            } else {
-                GSmtx* m = &key->texMtx[k];
-                PSMTXScale(m->m, info->u1 - info->u0, info->v1 - info->v0, 0.0f);
-                PSMTXTransApply(m->m, m->m, info->u0, info->v0, 0.0f);
             }
         }
         if (data->vertexColorKind == 0) {

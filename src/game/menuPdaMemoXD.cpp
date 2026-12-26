@@ -232,22 +232,34 @@ void menuPdaMemoXD::_menuClose(s32 menuID, bool sync) {
 }
 
 extern "C++" {
-bool menuPdaMemoXD::TaskCloseCheck() {
+enum MemoPage {
+    MEMO_PAGE_0,
+    MEMO_PAGE_1,
+    MEMO_PAGE_2,
+    MEMO_PAGE_3
+};
+
+static inline u16 memoPageMenuID(MemoPage page) {
     u16 id = 0;
-    switch (item) {
-    case 0:
+    switch (page) {
+    case MEMO_PAGE_0:
         id = 0x7C;
         break;
-    case 1:
+    case MEMO_PAGE_1:
         id = 0x7D;
         break;
-    case 2:
+    case MEMO_PAGE_2:
         id = 0x7D;
         break;
-    case 3:
+    case MEMO_PAGE_3:
         id = 0x7E;
         break;
     }
+    return id;
+}
+
+bool menuPdaMemoXD::TaskCloseCheck() {
+    u16 id = memoPageMenuID((MemoPage)item);
     if (id == 0) {
         return true;
     }

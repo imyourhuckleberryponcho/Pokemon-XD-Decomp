@@ -46,6 +46,7 @@ struct CAnt {
     GCsptr a4;
     PocketVec<short> pos;
     f32 aC;
+    void setPos(PocketVec<short> v) { pos = v; }
     u8 a10;
     s32 a14;
     s16 a18, a1A;
@@ -487,12 +488,10 @@ s32 relivehallGetLastViewStage();
 void menuPtSpriteDraw(u16, s32, s32);
 void menuPtPlaySe(u32);
 
-static inline PocketVec<short> lerpPos(PocketVec<short>& from, PocketVec<short>& to, f32 t)
+static inline void lerpPos(PocketVec<short>& r, PocketVec<short>& from, PocketVec<short>& to, f32 t)
 {
-    PocketVec<short> r;
     r.x = (short)(t * (f32)(to.x - from.x) + (f32)from.x);
     r.y = (short)(t * (f32)(to.y - from.y) + (f32)from.y);
-    return r;
 }
 
 static inline f32 clamp1(f32 x)
@@ -587,7 +586,7 @@ void CMenuPokemonLeave::init(CMenuGlobalState& st)
     scroll = 0.0f;
     memset(model, 0, sizeof(model));
     modelFlag = 0;
-    pokemonInit((GCuptr)&displayPokemon);
+    pokemonInit(&displayPokemon);
     displayFlag = 0;
     if (st.tutorial) {
         tutorialMode = 1;
@@ -1035,8 +1034,8 @@ void _depositMenuDrawHook(CMetaMenu* menu, s32 windowId)
 
 void CMenuPokemonLeave::stateDepositToPcBoxProc()
 {
-    bool done;
     int saved = depositBox;
+    bool done;
     info2.open(0x3BD3, false);
     localWindowEntry(0x89, 0, _depositMenuDrawHook);
     done = false;
@@ -1052,7 +1051,8 @@ void CMenuPokemonLeave::stateDepositToPcBoxProc()
             break;
         case 0x10:
             if (pcBoxEmptyQuantity(depositBox) != 0) {
-                done = cursor->isCatchPokemon();
+                bool caught = cursor->isCatchPokemon();
+                done = caught;
                 Pokemon* p = currentPokemonGetPointer();
                 menuPtPlaySe(0x442);
                 pcBoxPokemonAdd(p, depositBox);
@@ -1099,9 +1099,9 @@ void CMenuPokemonLeave::boxNameDraw(int box, s32 windowId, u32 itemId)
     tagSPRITE_WORK* sp = menuPtSpriteWorkGetByItemID(w, itemId, 0);
     void* name = PCBOX::getPointer()->getPokemonBoxName(box);
     msgctrlSetValue(0x37, (GCuptr)name);
-    s16 tw = GSmsgGetRect(0x4276) >> 16;
+    int tw = (s16)(GSmsgGetRect(0x4276) >> 16);
     s16 off = sp->w / 2 - tw / 2;
-    GSmsgPrint2(w->layer, w->x + sp->x + off, sp->y + w->y, -1, 0x4276);
+    GSmsgPrint2(w->layer, w->x + sp->x + off, w->y + sp->y, -1, 0x4276);
 }
 
 void CMenuPokemonLeave::markingMenuItemCallBack(tagWINDOW_WORK* w, tagSPRITE_WORK* s)
@@ -1659,7 +1659,9 @@ void CMenuPokemonLeave::animationStateUpdate()
         PocketVec<short> a = getTemochiSlotPosition(idx - 4);
         PocketVec<short> b = getTemochiSlotPosition(dst);
         CAnt* ant = &temochiAnt[dst];
-        ant->pos = lerpPos(a, b, t);
+        PocketVec<short> p;
+        lerpPos(p, a, b, t);
+        ant->setPos(p);
         if (t >= 1.0f) {
             animState.change(0);
         }
@@ -1676,11 +1678,11 @@ void CMenuPokemonLeave::animationStateUpdate()
         f32 t = animState.time / 0.2f;
         for (int i = cursor->index - 4; i < 6; i++) {
             if (temochiAnt[i].a0 != 0) {
-                PocketVec<short> a;
-                PocketVec<short> b;
-                a = getTemochiSlotPosition(i);
-                b = getTemochiSlotPosition(i + 1);
-                temochiAnt[i].pos = lerpPos(b, a, t);
+                PocketVec<short> a = getTemochiSlotPosition(i);
+                PocketVec<short> b = getTemochiSlotPosition(i + 1);
+                PocketVec<short> p;
+                lerpPos(p, b, a, t);
+                temochiAnt[i].setPos(p);
             }
         }
         if (t >= 1.0f) {
@@ -1893,11 +1895,21 @@ void CMenuPokemonLeave::drawTemochiArea()
     }
 }
 
+static inline bool isViewBox(int b, int prev, const s32& cur, int next)
+{
+    bool show = true;
+    bool near = false;
+    if (prev == b || cur == b) {
+        near = true;
+    }
+    if (!near && next != b) {
+        show = false;
+    }
+    return show;
+}
+
 void CMenuPokemonLeave::resetViewAntAll()
 {
-    int next;
-    int prev;
-    int b;
     CAnt::systemUsecountReset();
     for (int i = 0; i < 6; i++) {
         CAnt* ant = &temochiAnt[i];
@@ -1910,18 +1922,10 @@ void CMenuPokemonLeave::resetViewAntAll()
             ant->setAnimation(0);
         }
     }
-    prev = PC_PCBOX_PREV(boxIndex);
-    next = PC_PCBOX_NEXT(boxIndex);
-    for (b = 0; b < PC_PCBOX_COUNT(); b++) {
-        bool near;
-        bool show = true;
-        near = false;
-        if (prev == b || boxIndex == b) {
-            near = true;
-        }
-        if (!near && b != next) {
-            show = false;
-        }
+    int prev = PC_PCBOX_PREV(boxIndex);
+    int next = PC_PCBOX_NEXT(boxIndex);
+    for (int b = 0; b < PC_PCBOX_COUNT(); b++) {
+        bool show = isViewBox(b, prev, boxIndex, next);
         s8 box = b;
         for (int slot = 0; slot < 30; slot++) {
             CAnt* ant = &boxAnt[b][slot];
@@ -1978,7 +1982,7 @@ void CMenuPokemonLeave::temochiPokemonSet(Pokemon* p, int slot)
 
 void CMenuPokemonLeave::temochiPokemonDel(int slot)
 {
-    pokemonInit((GCuptr)temochiPokemonGetPointer(slot));
+    pokemonInit(temochiPokemonGetPointer(slot));
 }
 
 void CMenuPokemonLeave::temochiPokemonDelShift(int slot)
@@ -2178,7 +2182,7 @@ void CMenuPokemonLeave::setStatusAndModelDisplayPokemon(Pokemon* p)
 {
     displayFlag = 1;
     if (p == 0) {
-        pokemonInit((GCuptr)&displayPokemon);
+        pokemonInit(&displayPokemon);
     } else {
         memcpy(&displayPokemon, p, 0xC4);
     }
@@ -2186,7 +2190,7 @@ void CMenuPokemonLeave::setStatusAndModelDisplayPokemon(Pokemon* p)
 
 void CMenuPokemonLeave::resetStatusAndModelDisplayPokemon()
 {
-    pokemonInit((GCuptr)&displayPokemon);
+    pokemonInit(&displayPokemon);
     displayFlag = 0;
 }
 

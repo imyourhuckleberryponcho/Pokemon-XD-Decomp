@@ -174,7 +174,7 @@ void GSgfxSelectTexture(u8 map, GStexture* texture) {
 
 void GSgfxCullMode(u32 mode) {
     GSgfxLayer* l = gsgfxState->layer;
-    l->hw.cullMode = mode;
+    l->hw.cullMode = (GSgfxCullType)mode;
     GFX_DIRTY(l, 3, 2, 2)
 }
 

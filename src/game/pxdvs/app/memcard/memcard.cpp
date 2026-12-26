@@ -148,7 +148,14 @@ struct MemcardStatus {
 };
 
 static u8 _memcardStatusBuf[0x210] __attribute__((aligned(8)));
-static u16 _memcard_encrypt_key[4];
+union MemcardKey {
+    u16 v[4];
+    struct {
+        u16 a, b, c, d;
+    } s;
+};
+
+static MemcardKey _memcard_encrypt_key;
 static u8 _memcardInitializeFlag;
 static u8 _memcard_new_saveDataCrateFlag;
 static volatile MemcardStatus* _memcardStatusPtr;
@@ -271,10 +278,15 @@ static inline void _memcardKeyStep(u16* key)
         v[i] = key[i];
         v[i] += inc[i];
     }
-    _memcard_encrypt_key[0] = (v[0] & 0x000F) | ((v[1] & 0x000F) << 4) | ((v[2] & 0x000F) << 8) | ((v[3] & 0x000F) << 12);
-    _memcard_encrypt_key[1] = ((v[0] & 0x00F0) >> 4) | (v[1] & 0x00F0) | ((v[2] & 0x00F0) << 4) | ((v[3] & 0x00F0) << 8);
-    _memcard_encrypt_key[2] = ((v[0] & 0x0F00) >> 8) | ((v[1] & 0x0F00) >> 4) | (v[2] & 0x0F00) | ((v[3] & 0x0F00) << 4);
-    _memcard_encrypt_key[3] = ((v[0] & 0xF000) >> 12) | ((v[1] & 0xF000) >> 8) | ((v[2] & 0xF000) >> 4) | (v[3] & 0xF000);
+    _memcard_encrypt_key.s.a = (v[0] & 0x000F) | ((v[1] & 0x000F) << 4) | ((v[2] & 0x000F) << 8) | ((v[3] & 0x000F) << 12);
+    _memcard_encrypt_key.s.b = ((v[0] & 0x00F0) >> 4) | (v[1] & 0x00F0) | ((v[2] & 0x00F0) << 4) | ((v[3] & 0x00F0) << 8);
+    _memcard_encrypt_key.s.c = ((v[0] & 0x0F00) >> 8) | ((v[1] & 0x0F00) >> 4) | (v[2] & 0x0F00) | ((v[3] & 0x0F00) << 4);
+    _memcard_encrypt_key.s.d = ((v[0] & 0xF000) >> 12) | ((v[1] & 0xF000) >> 8) | ((v[2] & 0xF000) >> 4) | (v[3] & 0xF000);
+}
+
+static inline void key_chenge_job(void)
+{
+    _memcardKeyStep(_memcard_encrypt_key.v);
 }
 
 static u8 _memcardMsgOpen(MEMCARD_MSGTYPE type);
@@ -636,107 +648,60 @@ static u8 _memcardMsgOpen(MEMCARD_MSGTYPE type)
     return ask;
 }
 
+struct SaveOfs { u16 lo, hi; };
+static inline u32 saveOfsGet(SaveOfs* q) { return q->lo + (q->hi << 16); }
 static void* _memcardGetMultiSaveDataToSTRUCT(void* data, s32 idx)
 {
     u8* p = (u8*)data;
-    u32 hi, lo;
     GCuptr ret = (GCuptr)p + 0xa0;
     switch (idx) {
     case 1:
-        hi = *(u16*)(p + 0x3a);
-        lo = *(u16*)(p + 0x38);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x38)) + ret;
         break;
     case 2:
-        hi = *(u16*)(p + 0x3e);
-        lo = *(u16*)(p + 0x3c);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x3c)) + ret;
         break;
     case 3:
-        hi = *(u16*)(p + 0x42);
-        lo = *(u16*)(p + 0x40);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x40)) + ret;
         break;
     case 23:
-        hi = *(u16*)(p + 0x5a);
-        lo = *(u16*)(p + 0x58);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x58)) + ret;
         break;
     case 10:
-        hi = *(u16*)(p + 0x46);
-        lo = *(u16*)(p + 0x44);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x44)) + ret;
         break;
     case 11:
-        hi = *(u16*)(p + 0x4a);
-        lo = *(u16*)(p + 0x48);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x48)) + ret;
         break;
     case 12:
-        hi = *(u16*)(p + 0x4e);
-        lo = *(u16*)(p + 0x4c);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x4c)) + ret;
         break;
     case 14:
-        hi = *(u16*)(p + 0x52);
-        lo = *(u16*)(p + 0x50);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x50)) + ret;
         break;
     case 15:
-        hi = *(u16*)(p + 0x56);
-        lo = *(u16*)(p + 0x54);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x54)) + ret;
         break;
     case 16:
-        hi = *(u16*)(p + 0x5e);
-        lo = *(u16*)(p + 0x5c);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x5c)) + ret;
         break;
     case 22:
-        hi = *(u16*)(p + 0x76);
-        lo = *(u16*)(p + 0x74);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x74)) + ret;
         break;
     case 17:
-        hi = *(u16*)(p + 0x62);
-        lo = *(u16*)(p + 0x60);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x60)) + ret;
         break;
     case 18:
-        hi = *(u16*)(p + 0x66);
-        lo = *(u16*)(p + 0x64);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x64)) + ret;
         break;
     case 19:
-        hi = *(u16*)(p + 0x6a);
-        lo = *(u16*)(p + 0x68);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x68)) + ret;
         break;
     case 20:
-        hi = *(u16*)(p + 0x6e);
-        lo = *(u16*)(p + 0x6c);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x6c)) + ret;
         break;
     case 21:
-        hi = *(u16*)(p + 0x72);
-        lo = *(u16*)(p + 0x70);
-        ret = (hi << 16) + ret;
-        ret = lo + ret;
+        ret = saveOfsGet((SaveOfs*)(p + 0x70)) + ret;
         break;
     }
     return (void*)ret;
@@ -782,11 +747,12 @@ static inline void _memcardDecryptHeader(u8* pack)
     int j;
     int i;
 
-    for (i = 0; i < 4; i++) {
-        _memcard_encrypt_key[i] = data[i];
-    }
+    _memcard_encrypt_key.s.a = data[0];
+    _memcard_encrypt_key.s.b = data[1];
+    _memcard_encrypt_key.s.c = data[2];
+    _memcard_encrypt_key.s.d = data[3];
     for (i = 4; i < size; i += 4) {
-        u16* key = _memcard_encrypt_key;
+        u16* key = _memcard_encrypt_key.v;
         for (j = 0; j < 4; j++) {
             u16 k = key[j];
             k = data[i + j] - k;
@@ -895,42 +861,261 @@ struct MemcardSave21 {
     MemcardTeam team[9];
 };
 
-#define MEMCARD_SECTION(data, off) ((u8*)(data) + 0xA0 + (off))
 #define MEMCARD_SET_OFFSET(h, i, off) ((h)[i] = (off), (h)[(i) + 1] = (off) >> 16)
+
+struct SAVEDATA;
+
+static inline u32 _memcard_hero_save(u32 off, SAVEDATA* data)
+{
+    u8* base;
+    if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
+        Hero::getHeroPtr()->setRestertPos();
+    }
+    MEMCARD_SET_OFFSET((u16*)data, 0x3C / 2, off);
+    base = (u8*)data;
+    base += 0xA0;
+    base += off;
+    memcpy(base, savedataGetStatus(0, 2), 0x978);
+    return off + 0x990;
+}
+
+static inline u32 _memcard_pcbox_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x40 / 2, off);
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        *(MemcardPcBoxes*)dst = *(MemcardPcBoxes*)savedataGetStatus(0, 3);
+    }
+    return off + 0xBC60;
+}
+
+static inline u32 _memcard_mailbox_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x44 / 2, off);
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        void* src = savedataGetStatus(0, 10);
+        *(MemcardSave10*)dst = *(MemcardSave10*)src;
+    }
+    return off + 0x60;
+}
+
+static inline u32 _memcard_sodateya_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x48 / 2, off);
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        void* src = savedataGetStatus(0, 11);
+        *(MemcardSave11*)dst = *(MemcardSave11*)src;
+    }
+    return off + 0xE0;
+}
+
+static inline u32 _memcard_memodata_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x4C / 2, off);
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        void* src = savedataGetStatus(0, 12);
+        *(MemcardSave12*)dst = *(MemcardSave12*)src;
+    }
+    return off + 0x1790;
+}
+
+static inline u32 _memcard_tool_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x50 / 2, off);
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        void* src = savedataGetStatus(0, 14);
+        *(MemcardSave14*)dst = *(MemcardSave14*)src;
+    }
+    return off + 0x380;
+}
+
+static inline u32 _memcard_darkpokemon_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x54 / 2, off);
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        void* src = savedataGetStatus(0, 15);
+        *(MemcardSave15*)dst = *(MemcardSave15*)src;
+    }
+    return off + 0x2410;
+}
+
+static inline u32 _memcard_flag_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x58 / 2, off);
+    ((u16*)data)[0x78 / 2] = (GCuptr)savedataGetStatus(0, 7) * 4;
+    ((u16*)data)[0x7A / 2] = (GCuptr)savedataGetStatus(0, 8) * 4;
+    ((u16*)data)[0x7C / 2] = (GCuptr)savedataGetStatus(0, 9) * 4;
+    ((u16*)data)[0x7E / 2] = (GCuptr)savedataGetStatus(0, 0x19) * 4;
+    ((u16*)data)[0x82 / 2] = (GCuptr)savedataGetStatus(0, 0x1C) * 4;
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        void* src = savedataGetStatus(0, 0x17);
+        *(MemcardSave23*)dst = *(MemcardSave23*)src;
+    }
+    return off + 0x6D0;
+}
+
+static inline u32 _memcard_exribbon_save(u32 off, SAVEDATA* data)
+{
+    u8* base;
+    MEMCARD_SET_OFFSET((u16*)data, 0x5C / 2, off);
+    base = (u8*)data;
+    base += 0xA0;
+    base += off;
+    u16* src = (u16*)savedataGetStatus(0, 0x10);
+    __copy(base, src, 0xB);
+    return off + 0x20;
+}
+
+static inline u32 _memcard_yobi1_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x60 / 2, off);
+    return off + 0x410;
+}
+
+static inline u32 _memcard_yobi2_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x64 / 2, off);
+    return off + 0x810;
+}
+
+static inline u32 _memcard_yobi3_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x68 / 2, off);
+    return off + 0x1010;
+}
+
+static inline u32 _memcard_yobi4_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x6C / 2, off);
+    return off + 0x2010;
+}
+
+static inline u32 _memcard_relive_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x70 / 2, off);
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        void* src = savedataGetStatus(0, 0x15);
+        *(MemcardSave21*)dst = *(MemcardSave21*)src;
+    }
+    return off + 0x22B0;
+}
+
+static inline u32 _memcard_anywaySave_save(u32 off, SAVEDATA* data)
+{
+    u8* base;
+    u8* floorData;
+    u32 floorSize;
+    if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
+#ifndef __MWERKS__
+        floorData = 0;
+        floorSize = 0;
+#endif
+        floorMakeSaveData(&floorData, &floorSize);
+    }
+    MEMCARD_SET_OFFSET((u16*)data, 0x74 / 2, off);
+    base = (u8*)data;
+    base += 0xA0;
+    base += off;
+    {
+        void* floorSave = savedataGetStatus(0, 0x16);
+#ifdef __MWERKS__
+        if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
+            memcpy(floorSave, floorData, floorSize);
+            GSmemFree(floorData);
+        }
+        if (!_memcard_anySaveOFF_Flag) {
+            memcpy(base, floorSave, 0xC800);
+        } else {
+            memset(base, 0, 0xC800);
+        }
+#else
+        bool roomTooBig = false;
+        if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
+            if (floorData != 0 && floorSize <= 0xC800) {
+                memcpy(floorSave, floorData, floorSize);
+            } else {
+                roomTooBig = true;
+                if (floorData != 0) {
+                    GSlogWrite("[save] the room part of the save is too big (%u bytes, limit %u): saved without it\n",
+                               (unsigned)floorSize, 0xC800u);
+                }
+                memset(floorSave, 0, 0xC800);
+            }
+            if (floorData != 0) {
+                GSmemFree(floorData);
+            }
+        }
+        if (!_memcard_anySaveOFF_Flag && !roomTooBig) {
+            memcpy(base, floorSave, 0xC800);
+        } else {
+            memset(base, 0, 0xC800);
+        }
+#endif
+    }
+    return off + 0xC810;
+}
+
+static inline u32 _memcard_gamedata_save(u32 off, SAVEDATA* data)
+{
+    MEMCARD_SET_OFFSET((u16*)data, 0x38 / 2, off);
+    {
+        u8* dst = (u8*)data;
+        dst += 0xA0;
+        dst += off;
+        void* src = savedataGetStatus(0, 1);
+        *(MemcardSave1*)dst = *(MemcardSave1*)src;
+    }
+    return off + 0xA0;
+}
 
 static void _memcardDuplicateSaveData_multi(void* data)
 {
     u16* d = (u16*)data;
-    u8* base;
-    u32 off;
-    s16 left;
     s16 pick;
-    s8* slot;
+    u32 off;
+    s8* entry;
+    s16 left;
     s16 j;
     int i;
-    u8 k;
+    int n;
     s8 order[16];
-    u32 floorSize;
-    u8* floorData;
 
     if (_memcardStatusPtr->kind == 0xB) {
         s32 tmp2 = floorGetNextFloorID();
         gamedatasaveSetStatus(0, 5, tmp2);
     }
-    {
-        u16* key = _memcard_encrypt_key;
-        for (i = 0; i < 4; i++) {
-            *key++ = HSD_Rand();
-        }
+    for (i = 0; i < 4; i++) {
+        _memcard_encrypt_key.v[i] = HSD_Rand();
     }
-    for (int i_loop = 0; i_loop < 0x13FE8; i_loop += 4) {
-        u16* encKey = _memcard_encrypt_key;
-        for (j = 0; j < 4; j++) {
-            u16 kk = encKey[j];
-            kk = d[i_loop + j] + kk;
-            d[i_loop + j] = kk;
+    for (i = 0; i < 0x13FE8; i += 4) {
+        for (n = 0; n < 4; n++) {
+            u16 kk = d[i + n];
+            d[i + n] = kk + _memcard_encrypt_key.v[n];
         }
-        _memcardKeyStep(encKey);
+        key_chenge_job();
     }
     d[0x18 / 2] = 0x88;
     d[0x1A / 2] = 0x978;
@@ -957,150 +1142,61 @@ static void _memcardDuplicateSaveData_multi(void* data)
         order[j] = j + 1;
     }
     order[15] = -1;
-    d[0x38 / 2] = 0;
-    d[0x3A / 2] = 0;
-    *(MemcardSave1*)((u8*)data + 0xA0) = *(MemcardSave1*)savedataGetStatus(0, 1);
-    off = 0xA0;
+    off = _memcard_gamedata_save(0, (SAVEDATA*)data);
     left = 15;
     while (left != 0) {
         pick = (u16)HSD_Rand() % left;
-        slot = &order[pick];
-        switch (*slot) {
+        entry = &order[pick];
+        switch (*entry) {
         case 1:
-            if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
-                Hero::getHeroPtr()->setRestertPos();
-            }
-            MEMCARD_SET_OFFSET(d, 0x3C / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            memcpy(base, savedataGetStatus(0, 2), 0x978);
-            off += 0x990;
+            off = _memcard_hero_save(off, (SAVEDATA*)data);
             break;
         case 2:
-            MEMCARD_SET_OFFSET(d, 0x40 / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            *(MemcardPcBoxes*)base = *(MemcardPcBoxes*)savedataGetStatus(0, 3);
-            off += 0xBC60;
+            off = _memcard_pcbox_save(off, (SAVEDATA*)data);
             break;
         case 3:
-            MEMCARD_SET_OFFSET(d, 0x44 / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            *(MemcardSave10*)base = *(MemcardSave10*)savedataGetStatus(0, 10);
-            off += 0x60;
+            off = _memcard_mailbox_save(off, (SAVEDATA*)data);
             break;
         case 4:
-            MEMCARD_SET_OFFSET(d, 0x48 / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            *(MemcardSave11*)base = *(MemcardSave11*)savedataGetStatus(0, 11);
-            off += 0xE0;
+            off = _memcard_sodateya_save(off, (SAVEDATA*)data);
             break;
         case 5:
-            MEMCARD_SET_OFFSET(d, 0x4C / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            *(MemcardSave12*)base = *(MemcardSave12*)savedataGetStatus(0, 12);
-            off += 0x1790;
+            off = _memcard_memodata_save(off, (SAVEDATA*)data);
             break;
         case 6:
-            MEMCARD_SET_OFFSET(d, 0x50 / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            *(MemcardSave14*)base = *(MemcardSave14*)savedataGetStatus(0, 14);
-            off += 0x380;
+            off = _memcard_tool_save(off, (SAVEDATA*)data);
             break;
         case 7:
-            MEMCARD_SET_OFFSET(d, 0x54 / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            *(MemcardSave15*)base = *(MemcardSave15*)savedataGetStatus(0, 15);
-            off += 0x2410;
+            off = _memcard_darkpokemon_save(off, (SAVEDATA*)data);
             break;
         case 8:
-            MEMCARD_SET_OFFSET(d, 0x58 / 2, off);
-            d[0x78 / 2] = (GCuptr)savedataGetStatus(0, 7) * 4;
-            d[0x7A / 2] = (GCuptr)savedataGetStatus(0, 8) * 4;
-            d[0x7C / 2] = (GCuptr)savedataGetStatus(0, 9) * 4;
-            d[0x7E / 2] = (GCuptr)savedataGetStatus(0, 0x19) * 4;
-            d[0x82 / 2] = (GCuptr)savedataGetStatus(0, 0x1C) * 4;
-            base = MEMCARD_SECTION(data, off);
-            *(MemcardSave23*)base = *(MemcardSave23*)savedataGetStatus(0, 0x17);
-            off += 0x6D0;
+            off = _memcard_flag_save(off, (SAVEDATA*)data);
             break;
         case 9:
-            MEMCARD_SET_OFFSET(d, 0x5C / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            __copy(base, (u16*)savedataGetStatus(0, 0x10), 0xB);
-            off += 0x20;
+            off = _memcard_exribbon_save(off, (SAVEDATA*)data);
             break;
         case 15:
-            if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
-#ifndef __MWERKS__
-                floorData = 0;
-                floorSize = 0;
-#endif
-                floorMakeSaveData(&floorData, &floorSize);
-            }
-            MEMCARD_SET_OFFSET(d, 0x74 / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            {
-                void* floorSave = savedataGetStatus(0, 0x16);
-#ifdef __MWERKS__
-                if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
-                    memcpy(floorSave, floorData, floorSize);
-                    GSmemFree(floorData);
-                }
-                if (!_memcard_anySaveOFF_Flag) {
-                    memcpy(base, floorSave, 0xC800);
-                } else {
-                    memset(base, 0, 0xC800);
-                }
-#else
-                bool roomTooBig = false;
-                if (_memcardStatusPtr->kind != 8 && _memcardStatusPtr->kind != 0xD && _memcardStatusPtr->kind != 7 && !_memcard_anySaveOFF_Flag) {
-                    if (floorData != 0 && floorSize <= 0xC800) {
-                        memcpy(floorSave, floorData, floorSize);
-                    } else {
-                        roomTooBig = true;
-                        if (floorData != 0) {
-                            GSlogWrite("[save] the room part of the save is too big (%u bytes, limit %u): saved without it\n",
-                                       (unsigned)floorSize, 0xC800u);
-                        }
-                        memset(floorSave, 0, 0xC800);
-                    }
-                    if (floorData != 0) {
-                        GSmemFree(floorData);
-                    }
-                }
-                if (!_memcard_anySaveOFF_Flag && !roomTooBig) {
-                    memcpy(base, floorSave, 0xC800);
-                } else {
-                    memset(base, 0, 0xC800);
-                }
-#endif
-            }
-            off += 0xC810;
+            off = _memcard_anywaySave_save(off, (SAVEDATA*)data);
             break;
         case 10:
-            MEMCARD_SET_OFFSET(d, 0x60 / 2, off);
-            off += 0x410;
+            off = _memcard_yobi1_save(off, (SAVEDATA*)data);
             break;
         case 11:
-            MEMCARD_SET_OFFSET(d, 0x64 / 2, off);
-            off += 0x810;
+            off = _memcard_yobi2_save(off, (SAVEDATA*)data);
             break;
         case 12:
-            MEMCARD_SET_OFFSET(d, 0x68 / 2, off);
-            off += 0x1010;
+            off = _memcard_yobi3_save(off, (SAVEDATA*)data);
             break;
         case 13:
-            MEMCARD_SET_OFFSET(d, 0x6C / 2, off);
-            off += 0x2010;
+            off = _memcard_yobi4_save(off, (SAVEDATA*)data);
             break;
         case 14:
-            MEMCARD_SET_OFFSET(d, 0x70 / 2, off);
-            base = MEMCARD_SECTION(data, off);
-            *(MemcardSave21*)base = *(MemcardSave21*)savedataGetStatus(0, 0x15);
-            off += 0x22B0;
+            off = _memcard_relive_save(off, (SAVEDATA*)data);
             break;
         }
         for (; pick < left; pick++) {
-            order[pick] = order[pick + 1];
+            *entry = order[pick + 1];
+            entry++;
         }
         left--;
     }
@@ -2535,9 +2631,10 @@ static void _memcard_Encryption(void* data)
     int j;
     int i;
 
-    for (i = 0; i < 4; i++) {
-        _memcard_encrypt_key[i] = d[i];
-    }
+    _memcard_encrypt_key.s.a = d[0];
+    _memcard_encrypt_key.s.b = d[1];
+    _memcard_encrypt_key.s.c = d[2];
+    _memcard_encrypt_key.s.d = d[3];
     sums[0] = 0;
     sums[1] = 0;
     sums[2] = 0;
@@ -2561,7 +2658,7 @@ static void _memcard_Encryption(void* data)
     d[4] = sums[3];
     d[5] = sums[3] >> 16;
     for (i = 4; i < size; i += 4) {
-        u16* encKey = _memcard_encrypt_key;
+        u16* encKey = _memcard_encrypt_key.v;
         for (j = 0; j < 4; j++) {
             u16 k = encKey[j];
             s32 word = d[i + j];
@@ -2580,15 +2677,16 @@ static u8 _memcard_Decryption(void* data)
     int j;
     int i;
 
-    for (i = 0; i < 4; i++) {
-        _memcard_encrypt_key[i] = d[i];
-    }
+    _memcard_encrypt_key.s.a = d[0];
+    _memcard_encrypt_key.s.b = d[1];
+    _memcard_encrypt_key.s.c = d[2];
+    _memcard_encrypt_key.s.d = d[3];
     sums[0] = 0;
     sums[1] = 0;
     sums[2] = 0;
     sums[3] = 0;
     for (i = 4; i < size; i += 4) {
-        u16* encKey = _memcard_encrypt_key;
+        u16* encKey = _memcard_encrypt_key.v;
         for (j = 0; j < 4; j++) {
             u16 k = encKey[j];
             k = d[i + j] - k;

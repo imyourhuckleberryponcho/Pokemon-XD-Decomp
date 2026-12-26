@@ -104,6 +104,7 @@ public:
 
     void setStepMessage();
     void dispPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
+    void dispClosePanel(u32 n, tagWINDOW_WORK* w, s32 layer);
     void dispOpenPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
     void dispShufflePanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
     void dispPkmPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
@@ -293,16 +294,16 @@ inline bool cBingo::canMove(int pos) {
         int col = v % 4;
         int row = v / 4;
         if ((u32)(v - 4) == pos && row - 1 >= 0) {
-            return flagAtP(pos) == 0;
+            return !flagAtP(pos);
         }
         if ((u32)(v + 4) == pos && row + 1 <= 3) {
-            return flagAtP(pos) == 0;
+            return !flagAtP(pos);
         }
         if ((u32)(v - 1) == pos && col - 1 >= 0) {
-            return flagAtP(pos) == 0;
+            return !flagAtP(pos);
         }
         if ((u32)(v + 1) == pos && col + 1 <= 3) {
-            return flagAtP(pos) == 0;
+            return !flagAtP(pos);
         }
     } else {
         int col = pos % 4;
@@ -361,10 +362,10 @@ u32 GSmsgGetRect(u32 msg);
 char* GSmsgGetGSchar(u32 msg);
 StatusU32 pokemonGetStatus(void* ptr, u16 pokemonDataId, u16 kind, u16 index);
 s32 menuSubGetPokemonSexForDisp(void* pokemon);
-u16 zokuseiGetPokemonSpriteID(void* pokemon, u16 idx);
+u32 zokuseiGetPokemonSpriteID(void* pokemon, u16 idx);
 MenuSpriteVal* menuSpriteBiosGetValPtr(void* sprite);
 void FlashSystemSetNowFrame(u32 id, u32 frame);
-void windowDrawSprite2(s16 x, s16 y, s16 w, s16 h, u32 color, void* ctx, u16 key, u32 flags, s32 layer);
+void windowDrawSprite2(s16 x, s16 y, s16 w, s16 h, u32 color, void* ctx, u32 key, u32 flags, s32 layer);
 f32 timeGetLastFrameSec(void);
 u8 pokemonDataBiosGetZokuseiDataId(void* pdata, u16 index);
 double cos(double x);
@@ -1158,7 +1159,7 @@ s32 menuBingoPkmDraw(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
     case 0x53E:
         k++;
     case 0x53D: {
-        int j = findPokemonOrder(k + 2);
+        int j = findPokemonNo(k + 1);
         winSpriteSetDisp(sp, false);
         if (j < 0) {
             int limit = hasGrid1() ? 4 : 3;
@@ -1917,6 +1918,28 @@ static inline void waitFlash(const char* s, const char* e) {
     }
 }
 
+static inline int askAgain() {
+    int ok;
+    if (sheetCleared(gBingo.sheet)) {
+        if ((int)gBingo.countLines() < 2) {
+            gBingo.f13c = 0xDAFA;
+        } else {
+            gBingo.f13c = 0xDB3B;
+        }
+        GSthreadSwitch();
+        if ((s8)menuSubOpenYesNo(0, 0x1BD, 0x104, 0) != 0) {
+            ok = 0;
+        } else {
+            ok = 1;
+            u8 no = BIOS->getNo(gBingo.sheet);
+            gBingo.ResetSheet(no);
+        }
+    } else {
+        ok = 0;
+    }
+    return ok;
+}
+
 void menuBingoMain(void) {
     u32 again = 1;
     int ok = 0;
@@ -2152,22 +2175,7 @@ void menuBingoMain(void) {
             gBingo.f124 = -1;
             switch (st) {
             case 3:
-                if (sheetCleared(gBingo.sheet)) {
-                    if ((int)gBingo.countLines() < 2) {
-                        gBingo.f13c = 0xDAFA;
-                    } else {
-                        gBingo.f13c = 0xDB3B;
-                    }
-                    GSthreadSwitch();
-                    if ((s8)menuSubOpenYesNo(0, 0x1BD, 0x104, 0) != 0) {
-                        ok = 0;
-                    } else {
-                        ok = 1;
-                        { u8 no = BIOS->getNo(gBingo.sheet); gBingo.ResetSheet(no); }
-                    }
-                } else {
-                    ok = 0;
-                }
+                ok = askAgain();
                 break;
             case 2:
                 GSsndPlayNow(0x5B6);
@@ -2208,22 +2216,7 @@ void menuBingoMain(void) {
                     }
                     GSthreadSwitch();
                 }
-                if (sheetCleared(gBingo.sheet)) {
-                    if ((int)gBingo.countLines() < 2) {
-                        gBingo.f13c = 0xDAFA;
-                    } else {
-                        gBingo.f13c = 0xDB3B;
-                    }
-                    GSthreadSwitch();
-                    if ((s8)menuSubOpenYesNo(0, 0x1BD, 0x104, 0) != 0) {
-                        ok = 0;
-                    } else {
-                        ok = 1;
-                        { u8 no = BIOS->getNo(gBingo.sheet); gBingo.ResetSheet(no); }
-                    }
-                } else {
-                    ok = 0;
-                }
+                ok = askAgain();
                 break;
             }
         }
@@ -2505,6 +2498,26 @@ void cBingo::setStepMessage() {
     }
 }
 
+inline void cBingo::dispClosePanel(u32 n, tagWINDOW_WORK* w, s32 layer) {
+    s16 x = 0;
+    s16 y = 0;
+    if (pkmState() != 1 && f144 != 13 && f144 != 14 && n == w->cursor) {
+        x = y = -4;
+    }
+    if (x != 0) {
+        windowDrawSprite2(0, 0, 0x46, 0x43, 0x7F, w, 0x2D5, 0, layer);
+    }
+    if (panel[n].state != 0) {
+        windowDrawSprite2(x, y, 0x46, 0x43, -1, w, 0x29E, 0, layer);
+    } else {
+        u16 key = faceKey(this, &panel[n], n);
+        windowDrawSprite2(x, y, 0x46, 0x43, -1, w, key, 0, layer);
+    }
+    if (pkmState() != 1 && f144 != 13 && f144 != 14 && n != w->cursor) {
+        windowDrawSprite2(x, y, 0x46, 0x43, 0x7F, w, 0x2D5, 0, layer);
+    }
+}
+
 void cBingo::dispPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
     winSpriteSetDisp(sp, false);
     if (f144 == 15) {
@@ -2515,24 +2528,7 @@ void cBingo::dispPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
         dispOpenPanel(n, w, sp);
     } else {
         s32 layer = winSpriteGetLayerID(w, sp);
-        s16 x = 0;
-        s16 y = 0;
-        if (pkmState() != 1 && f144 != 13 && f144 != 14 && n == w->cursor) {
-            y = -4;
-            x = -4;
-        }
-        if (x != 0) {
-            windowDrawSprite2(0, 0, 0x46, 0x43, 0x7F, w, 0x2D5, 0, layer);
-        }
-        if (panel[n].state != 0) {
-            windowDrawSprite2(x, y, 0x46, 0x43, -1, w, 0x29E, 0, layer);
-        } else {
-            u16 key = faceKey(this, &panel[n], n);
-            windowDrawSprite2(x, y, 0x46, 0x43, -1, w, key, 0, layer);
-        }
-        if (pkmState() != 1 && f144 != 13 && f144 != 14 && n != w->cursor) {
-            windowDrawSprite2(x, y, 0x46, 0x43, 0x7F, w, 0x2D5, 0, layer);
-        }
+        dispClosePanel(n, w, layer);
         panel[n].scale = 1.0f;
     }
     if (n == f134 && mode != 0 && f144 == 7) {
@@ -2569,6 +2565,7 @@ void cBingo::dispPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
 }
 
 void cBingo::dispOpenPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
+    int x0;
     s32 layer = winSpriteGetLayerID(w, sp);
     if (panel[n].scale > 0.0f) {
         f32 ang = 3.14f * panel[n].scale;
@@ -2580,7 +2577,9 @@ void cBingo::dispOpenPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
                 f32 kc304 = 35.0f;
                 windowDrawSprite2(a + 0x23, 0, (s16)(c * kc304 - (f32)a), 0x43, -1, w, 0x29E, 0, layer);
             } else {
-                int key = faceKey(this, &panel[n], n);
+                void* pdata = mPokemon[panel[n].idx].pkm.getPokemonDataPtr();
+                u8 type = ((bingo_bios*)this)->getPanelType(sheet, panel[(u16)n].idx);
+                int key = ClosePanelIdx[pokemonDataBiosGetZokuseiDataId(pdata, (u16)(type % 18))];
                 f32 c = (f32)fabsInline(cosfInline(ang));
                 f32 ka = -35.0f;
                 s16 a = (s16)(c * ka);
@@ -2645,7 +2644,7 @@ void cBingo::dispOpenPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
             sp->h = 0x2A;
             sp->w = 0x2A;
             if (ang > 0.0f) {
-                int x0 = (int)pos.x;
+                x0 = (int)pos.x;
                 f32 c = (f32)fabsInline(cosfInline(ang));
                 s16 a = x0 - 0x23;
                 s16 b = a + sp->w;
@@ -2657,15 +2656,17 @@ void cBingo::dispOpenPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
             memcpy(sp, saved, BINGO_SPRITE_BYTES);
             f32 c3 = (f32)fabsInline(cosfInline(ang));
             f32 ka3 = -35.0f;
-            s16 a3 = (s16)(c3 * ka3);
+            s16 x3 = (s16)(c3 * ka3);
             f32 kpa3 = 35.0f;
-            windowDrawSprite2(a3 + 0x23, 0, (s16)(c3 * kpa3 - (f32)a3), 0x43, -1, w, 0x280, 0, layer);
+            s16 w3 = (s16)(c3 * kpa3 - (f32)x3);
+            x3 = x3 + 0x23;
+            windowDrawSprite2(x3, 0, w3, 0x43, -1, w, 0x280, 0, layer);
             f32 c4 = (f32)fabsInline(cosfInline(ang));
             f32 ka4 = 10.0f;
             s16 a4 = (s16)(c4 * ka4);
             f32 kpa4 = 31.0f;
-            windowDrawSprite2(a4 + 0x23, 0x2E, (s16)(c4 * kpa4 - (f32)a4), 0x12, -1, w,
-                              OpenPanelType[wazaDB_GetZokuseiDataId(((bingo_bios*)this)->getPanelWaza(sheet, panel[n].idx))], 0, layer);
+            const u16* key = &OpenPanelType[wazaDB_GetZokuseiDataId(((bingo_bios*)this)->getPanelWaza(sheet, panel[n].idx))];
+            windowDrawSprite2(a4 + 0x23, 0x2E, (s16)(c4 * kpa4 - (f32)a4), 0x12, -1, w, *key, 0, layer);
             panel[n].scale = panel[n].scale - 4.0f * timeGetLastFrameSec();
             if (panel[n].scale < 0.0f) {
                 panel[n].scale = 0.0f;
@@ -2717,7 +2718,9 @@ void cBingo::dispShufflePanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
         if (panel[n].state != 0) {
             windowDrawSprite2(0, 0, 0x46, 0x43, -1, w, 0x29E, 0, layer);
         } else {
-            int key = faceKey(this, &panel[n], n);
+            void* pdata = mPokemon[panel[n].idx].pkm.getPokemonDataPtr();
+            u8 type = ((bingo_bios*)this)->getPanelType(sheet, panel[(u16)n].idx);
+            int key = cBingo::ClosePanelIdx[pokemonDataBiosGetZokuseiDataId(pdata, (u16)(type % 18))];
             windowDrawSprite2(0, 0, 0x46, 0x43, -1, w, key, 0, layer);
         }
         panel[n].scale -= 8.0f * timeGetLastFrameSec();
@@ -2731,7 +2734,9 @@ void cBingo::dispShufflePanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
             f32 kc658 = 35.0f;
             windowDrawSprite2(a + 0x23, 0, (s16)(c * kc658 - (f32)a), 0x43, -1, w, 0x29E, 0, layer);
         } else {
-            int key = faceKey(this, &panel[n], n);
+            void* pdata = mPokemon[panel[n].idx].pkm.getPokemonDataPtr();
+            u8 type = ((bingo_bios*)this)->getPanelType(sheet, panel[(u16)n].idx);
+            int key = cBingo::ClosePanelIdx[pokemonDataBiosGetZokuseiDataId(pdata, (u16)(type % 18))];
             f32 c = (f32)fabsInline(cosfInline(ang));
             f32 ka = -35.0f;
             s16 a = (s16)(c * ka);
@@ -2762,13 +2767,20 @@ void cBingo::dispShufflePanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
 }
 
 void cBingo::dispPkmPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
-    int idx;
+    int cnt;
     s32 layer;
-    int xoff = 0;
+    int idx;
+    BingoPokemon* pk;
+    u16 spr;
+    MenuSpriteVal* val;
+    u32 sexMsg;
+    GCuptr str;
+    int xoff;
     layer = winSpriteGetLayerID(w, sp);
     idx = findPokemonOrder(n + 1);
     if (idx >= 0) {
-        int cnt = countPokemon();
+        xoff = 0;
+        cnt = countPokemon();
         lbl_804EAA00 = 0;
         switch (f144) {
         default:
@@ -2822,11 +2834,10 @@ void cBingo::dispPkmPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
         GSmsgPrint2(layer, xoff + 0x4F, 0x2D, color | w->alpha, 0x4271);
         msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(0xDAD6));
         GSmsgPrintRect(layer, xoff + 0x3F, 0x19, sp->w, sp->h, color | w->alpha, 0x4278);
-        BingoPokemon* pk = &mPokemon[no];
-        s32 tmp1 = pokemonGetStatus(pk, 0, 0x77, 0);
-        msgctrlSetValue(0x37, tmp1);
+        pk = &mPokemon[no];
+        str = pokemonGetStatus(pk, 0, 0x77, 0);
+        msgctrlSetValue(0x37, str);
         GSmsgPrintRect(layer, xoff + 0x40, 9, sp->w, sp->h, color | w->alpha, 0x4279);
-        u32 sexMsg;
         u8 sex = menuSubGetPokemonSexForDisp(pk);
         switch (sex) {
         case 0:
@@ -2840,15 +2851,18 @@ void cBingo::dispPkmPanel(u32 n, tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
             break;
         }
         if (sexMsg != 0) {
-            msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(sexMsg));
+            str = (GCuptr)GSmsgGetGSchar(sexMsg);
+            msgctrlSetValue(0x37, str);
             GSmsgPrint2(layer, xoff + 0xA0, 9, color | w->alpha, 0x4278);
         }
-        u32 spr = zokuseiGetPokemonSpriteID(pk->pkm.getPokemonDataPtr(), 0);
-        MenuSpriteVal* val = menuSpriteBiosGetValPtr(menuSpriteBiosGetPtr(spr));
+        spr = zokuseiGetPokemonSpriteID(pk->pkm.getPokemonDataPtr(), 0);
+        val = menuSpriteBiosGetValPtr(menuSpriteBiosGetPtr(spr));
         if (spr != 0) {
             windowDrawSprite2((s16)(xoff + 0x66), 0x19, val->w, val->h, color | w->alpha, w, spr, 0, layer);
-            if (spr != zokuseiGetPokemonSpriteID(pk->pkm.getPokemonDataPtr(), 1)) {
-                MenuSpriteVal* val2 = menuSpriteBiosGetValPtr(menuSpriteBiosGetPtr(zokuseiGetPokemonSpriteID(pk->pkm.getPokemonDataPtr(), 1)));
+            u16 spr2 = zokuseiGetPokemonSpriteID(pk->pkm.getPokemonDataPtr(), 1);
+            if (spr != spr2) {
+                u16 id = zokuseiGetPokemonSpriteID(pk->pkm.getPokemonDataPtr(), 1);
+                MenuSpriteVal* val2 = menuSpriteBiosGetValPtr(menuSpriteBiosGetPtr(id));
                 windowDrawSprite2((s16)(xoff + 0x66), 0x2D, val2->w, val2->h, color | w->alpha, w,
                                   zokuseiGetPokemonSpriteID(pk->pkm.getPokemonDataPtr(), 1), 0, layer);
             }

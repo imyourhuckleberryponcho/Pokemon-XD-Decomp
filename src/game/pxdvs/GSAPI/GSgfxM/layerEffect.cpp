@@ -131,9 +131,9 @@ struct GStexture {
 
 extern "C" {
 GSgfxVF* GSgfxVFGetPredef(s32 id);
-void GSgfxVideoGetClearColor(s32*);
+void GSgfxVideoGetClearColor(void*);
 void GSgfxVideoGetEFBSize(u16* w, u16* h);
-void GSgfxVideoSetClearColor(s32*);
+void GSgfxVideoSetClearColor(void*);
 s32 GSgfx_GCWriteCopyFilter(u8, void*, s32, s32*);
 s32 GSgfx_GCWriteCopyTex(s16*, s32);
 void GSmtx44Ortho(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f);
@@ -141,17 +141,23 @@ s32 GStextureGetGXformat(GStexture* tex, u8 alpha);
 void* memcpy(void* dst, const void* src, size_t n);
 struct XdBlob30 { u8 data[0x30]; };
 extern XdBlob30 mtxIdent;
+union LeColor {
+    struct {
+        u8 r, g, b, a;
+    } channels;
+    u32 rgba;
+};
 #ifdef __MWERKS__
-extern s32 jtbl_1978;
+static __declspec(section ".sdata2") LeColor jtbl_1978;
 #else
-static const s32 jtbl_1978 = 0;
+static const LeColor jtbl_1978 = {{0, 0, 0, 0}};
 #endif
 }
 extern "C++" {
 struct GSgfxVideoState* GSgfxVideoGetRenderMode();
 void GSgfxVideoResetViewport(bool b);
 }
-static s32 _layerTexCopyDefaultFilter = 0x08080A0C;
+static u8 _layerTexCopyDefaultFilter[7] = {0x08, 0x08, 0x0A, 0x0C, 0x0A, 0x08, 0x08};
 #ifdef __MWERKS__
 extern "C" {
 GStexture* fbTexPtr__10GSgfxLayer;
@@ -290,7 +296,7 @@ void GSgfxLayer::EffectTextureCopy(GStexture* tex, bool filter, unsigned char* c
     FlushState();
     if (filter) {
         if (coeffs == NULL) {
-            GSgfx_GCWriteCopyFilter(rm[0x19], rm + 0x1A, 1, &_layerTexCopyDefaultFilter);
+            GSgfx_GCWriteCopyFilter(rm[0x19], rm + 0x1A, 1, (s32*)_layerTexCopyDefaultFilter);
         } else {
             GSgfx_GCWriteCopyFilter(rm[0x19], rm + 0x1A, 1, (s32*)coeffs);
         }
@@ -505,30 +511,20 @@ void GSgfxLayer::EffectDistortion() {
 }
 extern "C++" {
 void GSgfxLayer::PrepareDistortion() {
-    volatile s32 sp10;
-    s32 spC;
-    s32 sp8;
+    LeColor black = jtbl_1978;
+    LeColor savedClearColor;
+    LeColor color;
 
-    sp10 = jtbl_1978;
-    if (!(LAYER_F(this, s32 *, 0x4, flags) & 0x200) || (LAYER_TEXCOPY(this) != LAYER_TEXCOPY_VAL(fbTexPtr__10GSgfxLayer))) {
-        if ((s32) LAYER_F(this, s32 *, 0x1994, curPass) != 1) {
-            LAYER_F(this, s32 *, 0x1994, curPass) = 1;
-            LAYER_F(this, u8 **, 0x1990, curFifo) = LAYER_CUR_PASS(this);
-        }
-        LAYER_F(this, s32 *, 0x1604, hw.swapTab[0][0]) = 2;
-        LAYER_F(this, s32 *, 0x1608, hw.swapTab[0][1]) = 2;
-        LAYER_F(this, s32 *, 0x160C, hw.swapTab[0][2]) = 2;
-        LAYER_F(this, s32 *, 0x1610, hw.swapTab[0][3]) = 3;
-        LAYER_F(this, s32 *, 0x1708, dirty[0].swapTab) = (s32) (LAYER_F(this, s32 *, 0x1708, dirty[0].swapTab) | 1);
-        LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) = (s32) (LAYER_F(this, s32 *, 0x16A8, dirty[0].groups) | 0x20);
-        LAYER_F(this, s32 *, 0x17C0, dirty[1].swapTab) = (s32) (LAYER_F(this, s32 *, 0x17C0, dirty[1].swapTab) | 1);
-        LAYER_F(this, s32 *, 0x1760, dirty[1].groups) = (s32) (LAYER_F(this, s32 *, 0x1760, dirty[1].groups) | 0x20);
-        spC = LAYER_F(this, s32 *, 0x19B4, pad19b4);
-        GSgfxVideoGetClearColor(&spC);
-        sp8 = sp10;
-        GSgfxVideoSetClearColor(&sp8);
-        ((GSgfxLayer*)(this))->EffectTextureCopy((GStexture*)(fbTexPtr__10GSgfxLayer), 0U, (unsigned char*)(NULL), 1U, 1U, 0U);
-    }
+    if ((LAYER_F(this, u32 *, 0x4, flags) & 0x200) != 0 && LAYER_TEXCOPY(this) == LAYER_TEXCOPY_VAL(fbTexPtr__10GSgfxLayer))
+        return;
+
+    SetRenderPass(1);
+    tunitSwapSel(0, 2, 2, 2, 3);
+    savedClearColor = *(LeColor*)&LAYER_F(this, s32 *, 0x19B4, pad19b4);
+    GSgfxVideoGetClearColor(&savedClearColor);
+    color = black;
+    GSgfxVideoSetClearColor(&color);
+    ((GSgfxLayer*)(this))->EffectTextureCopy((GStexture*)(fbTexPtr__10GSgfxLayer), 0U, (unsigned char*)(NULL), 1U, 1U, 0U);
 }
 }
 

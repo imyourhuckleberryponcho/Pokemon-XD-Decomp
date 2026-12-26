@@ -126,7 +126,7 @@ static inline s32 countDancers(CReliveStage* s) {
     return n;
 }
 
-static inline s32 jyoutaiLevel(u16 st);
+static inline s32 calcJyoutaiLevelFromZokusei(int x, int y);
 
 static inline s32 pairAisyou(Pokemon* a, Pokemon* b) {
     Pokemon* ps[2];
@@ -144,60 +144,11 @@ static inline s32 pairAisyou(Pokemon* a, Pokemon* b) {
         for (int j = 0; j < 2; j++) {
             s32 y = z[1][j];
             s32 x = z[0][i];
-            s32 v;
-            if (x == 0 && y == 0) {
-                v = 2;
-            } else {
-                v = jyoutaiLevel((u16)(zokuseiGetWazaJoutai((u16)x, (u16)y)));
-            }
+            s32 v = calcJyoutaiLevelFromZokusei(x, y);
             if (best < v) best = v;
         }
     }
     return best;
-}
-
-static inline s32 pairScore(s32 n, s32 rel) {
-    s32 add;
-    switch (rel) {
-    case -1:
-        add = 0;
-        break;
-    case 0:
-        add = 0;
-        break;
-    case 1:
-        add = _tempoNormal[n];
-        break;
-    case 2:
-        add = _tempoGood[n];
-        break;
-    }
-    return add;
-}
-
-static inline s32 pairSum(CReliveStage* s, s32 n) {
-    s32 add;
-    s32 i;
-    s32 sum = 0;
-    for (i = 0; i < n; i++) {
-        s32 rel = pairAisyou(validOrNull(stageDancer(s, i)), validOrNull(stageDancer(s, (i + 1) % n)));
-        switch (rel) {
-        case -1:
-            add = 0;
-            break;
-        case 0:
-            add = 0;
-            break;
-        case 1:
-            add = _tempoNormal[n];
-            break;
-        case 2:
-            add = _tempoGood[n];
-            break;
-        }
-        sum += add;
-    }
-    return sum;
 }
 
 static inline s32 stageTempo(CReliveStage* st) {
@@ -252,7 +203,7 @@ static inline void pokemonSetupAfterInsert(CReliveHall* hall, CReliveStage* stag
 void CReliveStage::init() {
     memset(this, 0, 0x3D8);
     pokemonInitAry((GCuptr)stageDancer(this, 0), 4);
-    pokemonInit((GCuptr)stageVisitor(this));
+    pokemonInit(stageVisitor(this));
 }
 
 Pokemon* CReliveStage::getVisitorPointer() {
@@ -262,7 +213,7 @@ Pokemon* CReliveStage::getVisitorPointer() {
 void CReliveStage::putVisitor(Pokemon& p) {
     memcpy(visitor, &p, 0xC4);
     pokemonSetupAfterInsert(0, this, (Pokemon*)visitor);
-    pokemonInit((GCuptr)&p);
+    pokemonInit(&p);
 }
 
 Pokemon* CReliveStage::getDancerPointer(s32 i) {
@@ -301,7 +252,7 @@ void CReliveStage::pickupDancer(Pokemon& out, s32 slot) {
     s32 next = slot + 1;
     s32 cnt = 4 - next;
     if (cnt != 0) memmove(src, dancer[next], cnt * 0xC4);
-    pokemonInit((GCuptr)(Pokemon*)dancer[3]);
+    pokemonInit((Pokemon*)dancer[3]);
 }
 
 void CReliveStage::insertDancer(Pokemon& in, s32 slot) {
@@ -311,12 +262,12 @@ void CReliveStage::insertDancer(Pokemon& in, s32 slot) {
     Pokemon* dst = stageDancer(this, slot);
     memcpy(dst, &in, 0xC4);
     pokemonSetupAfterInsert(0, this, dst);
-    pokemonInit((GCuptr)&in);
+    pokemonInit(&in);
 }
 
 void CReliveStage::pickupVisitor(Pokemon& out) {
     memcpy(&out, visitor, 0xC4);
-    pokemonInit((GCuptr)stageVisitor(this));
+    pokemonInit(stageVisitor(this));
 }
 
 s32 CReliveStage::getPassion() {
@@ -334,21 +285,25 @@ bool CReliveStage::isBonusGet() {
     return r;
 }
 
+static inline f32 aisyouRate(Pokemon* a, Pokemon* b) {
+    f32 mult[3] = { 1.0f, 1.5f, 2.0f };
+    s32 rel = pairAisyou(a, b);
+    if (rel == -1) return 0.0f;
+    return mult[rel];
+}
+
+static inline Pokemon* getVisitor(CReliveStage* s) {
+    if (pokemonCheckValid(stageVisitor(s))) return stageVisitor(s);
+    return 0;
+}
+
 s32 CReliveStage::getPassionWoBonus() {
-    Pokemon* v = VISITOR_OR_NULL(this);
+    Pokemon* v = getVisitor(this);
     if (v == 0) return 0;
-    s32 n = countDancers(this);
-    s32 base = _tempoBase[n];
-    s32 sum = pairSum(this, n);
-    s32 total = sum + base;
+    int total = stageTempo(this);
     if (total == 0) return 0;
     Pokemon* hit = validOrNull(stageDancer(this, this->hit));
-    f32 mult[3] = { 1.0f, 1.5f, 2.0f };
-    s32 rel = pairAisyou(v, hit);
-    f32 m;
-    if (rel == -1) m = 0.0f;
-    else m = mult[rel];
-    return (s32)((f32)total * m);
+    return (s32)((f32)total * aisyouRate(v, hit));
 }
 
 s32 CReliveStage::getTempo() {
@@ -470,7 +425,7 @@ static inline void hallInit(CReliveHall* hall) {
         CReliveStage* s = &hall->stage[i];
         memset(s, 0, 0x3D8);
         pokemonInitAry((GCuptr)stageDancer(s, 0), 4);
-        pokemonInit((GCuptr)stageVisitor(s));
+        pokemonInit(stageVisitor(s));
     }
 }
 
@@ -479,18 +434,25 @@ void CReliveHall::init() {
     for (u32 i = 0; i < 9; i++) {
         memset(&stage[i], 0, 0x3D8);
         pokemonInitAry((GCuptr)stageDancer(&stage[i], 0), 4);
-        pokemonInit((GCuptr)stageVisitor(&stage[i]));
+        pokemonInit(stageVisitor(&stage[i]));
     }
+}
+
+static inline bool stageIsGive(CReliveStage* st) {
+    s32 t = stageTempo(st);
+    bool ok = 0;
+    if (st->isPokemonZokuseiAllUnique(false) && t == 0x60) ok = 1;
+    return ok;
+}
+
+static inline CReliveStage* hallStage(s32 i) {
+    return &hallPtr()->stage[i];
 }
 
 s32 CReliveHall::getReliveGiveStageQuantity() {
     s32 count = 0;
     for (s32 i = 0; i < 9; i++) {
-        CReliveStage* st = &hallPtr()->stage[i];
-        s32 t = stageTempo(st);
-        u8 ok = 0;
-        if (st->isPokemonZokuseiAllUnique(false) && t == 0x60) ok = 1;
-        if (ok != 0) count++;
+        if (stageIsGive(hallStage(i))) count++;
     }
     return count;
 }
@@ -529,10 +491,7 @@ bool CReliveHall::isReliveReadyDarkLugiaExist() {
 found:
     for (u32 s = 0; s < 9; s++) {
         CReliveStage* st = &stage[s];
-        s32 n = countDancers(st);
-        s32 tb = _tempoBase[n];
-        s32 sum = pairSum(st, n);
-        if (sum + tb != 0x60) return false;
+        if (stageTempo(st) != 0x60) return false;
     }
     return true;
 }
@@ -591,13 +550,13 @@ static inline void putDancer(CReliveStage* st, Pokemon& p) {
     Pokemon* dst = stageDancer(st, slot);
     memcpy(dst, &p, 0xC4);
     pokemonSetupAfterInsert(0, st, dst);
-    pokemonInit((GCuptr)&p);
+    pokemonInit(&p);
 }
 
 static inline void putVisitorHere(CReliveStage* st, Pokemon& p) {
     memcpy(st->visitor, &p, 0xC4);
     pokemonSetupAfterInsert(0, st, (Pokemon*)st->visitor);
-    pokemonInit((GCuptr)&p);
+    pokemonInit(&p);
 }
 
 void CReliveHall::debugPokemonSetup(s32 mode) {
@@ -642,10 +601,12 @@ void CReliveHall::debugPokemonSetup(s32 mode) {
     }
 }
 
-static inline s32 jyoutaiLevel(u16 st) {
+static inline s32 calcJyoutaiLevelFromZokusei(int x, int y) {
+    if (x == 0 && y == 0) return 2;
+    int st = zokuseiGetWazaJoutai((u16)x, (u16)y);
     static u16 jyoutai2levelTbl[4] = { 0x43, 0x42, 0x3F, 0x41 };
     for (s32 k = 0; k < 4; k++) {
-        if ((s32)st == (s32)jyoutai2levelTbl[k]) {
+        if (st == jyoutai2levelTbl[k]) {
             s32 r = k - 1;
             return r & ~(r >> 31);
         }
@@ -669,12 +630,7 @@ s32 reliveHallPokemonToAisyou(Pokemon* a, Pokemon* b) {
         for (int j = 0; j < 2; j++) {
             s32 x = z[0][i];
             s32 y = z[1][j];
-            s32 v;
-            if (x == 0 && y == 0) {
-                v = 2;
-            } else {
-                v = jyoutaiLevel((u16)(zokuseiGetWazaJoutai((u16)x, (u16)y)));
-            }
+            s32 v = calcJyoutaiLevelFromZokusei(x, y);
             if (best < v) best = v;
         }
     }

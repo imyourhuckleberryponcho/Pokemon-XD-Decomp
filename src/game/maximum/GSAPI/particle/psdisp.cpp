@@ -1,7 +1,6 @@
 
 
 
-
 #define HSD_FILE_NAME "psdisp.c"
 
 #ifndef __MWERKS__
@@ -135,16 +134,16 @@ static_assert(offsetof(HSD_Generator, pos) == 0x28 && offsetof(HSD_Generator, ca
 
 #ifdef __MWERKS__
 
-static inline void __OSf32tos16(register f32 arg, volatile register s16* out)
+static inline s16 OSf32tos16(register f32 in)
 {
-    asm { psq_st arg, 0(out), 1, 6 }
-}
-
-static inline s16 OSf32tos16(f32 in)
-{
-    s32 out;
-    __OSf32tos16(in, (s16*) &out);
-    return *(s16*) &out;
+    u32 tmp;
+    register u32* p = &tmp;
+    register s16 out;
+    asm {
+        psq_st in, 0(p), 1, 6
+        lha out, 0(p)
+    }
+    return out;
 }
 #else
 
@@ -166,7 +165,16 @@ static inline s16 psdisp_OSf32tos16(f32 in)
 #define psPosition3(x, y, z)     GXPosition3s16(OSf32tos16(x), OSf32tos16(y), OSf32tos16(z))
 
 
-#define psColorRGBA4(r, g, b, a)     GXColor1u16((((r) << 8) & 0xF000) | (((g) << 4) & 0xF00) | ((b) & 0xF0) | (((a) >> 4) & 0xF))
+static inline void psVertex3(const f32 x, const f32 y, const f32 z)
+{
+    psPosition3(x, y, z);
+}
+
+
+static inline void psColorRGBA4(u8 r, u8 g, u8 b, u8 a)
+{
+    GXColor1u16(((r << 8) & 0xF000) | ((g << 4) & 0xF00) | (b & 0xF0) | ((a >> 4) & 0xF));
+}
 void HSD_MtxGetRotationMtx(Mtx m, Mtx out, char a, char b);
 extern int __float_epsilon[];
 #undef FLT_MIN
@@ -1128,23 +1136,23 @@ PS_INLINE void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x, f32 y,
                 setVtxDesc(3);
                 GXBegin(GX_QUADS, GX_VTXFMT3, 4);
             }
-            psPosition3(prev_x - rx, prev_y - ry, prev_z - rz);
+            psVertex3(prev_x - rx, prev_y - ry, prev_z - rz);
             psColorRGBA4(color.r, color.g, color.b,
                        (u8) ((f32) color.a * pp->trail));
             if (pp->kind & DispTexture) {
                 GXTexCoord1x8((pp->kind >> 16) & 0xC);
             }
-            psPosition3(x - ux, y - uy, z - uz);
+            psVertex3(x - ux, y - uy, z - uz);
             psColorRGBA4(color.r, color.g, color.b, color.a);
             if (pp->kind & DispTexture) {
                 GXTexCoord1x8(((pp->kind >> 16) & 0xC) + 1);
             }
-            psPosition3(x + rx, y + ry, z + rz);
+            psVertex3(x + rx, y + ry, z + rz);
             psColorRGBA4(color.r, color.g, color.b, color.a);
             if (pp->kind & DispTexture) {
                 GXTexCoord1x8(((pp->kind >> 16) & 0xC) + 2);
             }
-            psPosition3(prev_x + ux, prev_y + uy, prev_z + uz);
+            psVertex3(prev_x + ux, prev_y + uy, prev_z + uz);
             psColorRGBA4(color.r, color.g, color.b,
                        (u8) ((f32) color.a * pp->trail));
             if (pp->kind & DispTexture) {
@@ -1215,7 +1223,7 @@ PS_INLINE void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x, f32 y,
                         if (pp->kind & TexFlipT) {
                             t = 1.0f - t;
                         }
-                        psPosition3(ux * tx + (rx * sx + x),
+                        psVertex3(ux * tx + (rx * sx + x),
                                        uy * tx + (ry * sx + y),
                                        uz * tx + (rz * sx + z));
                         psColorRGBA4(color.r, color.g, color.b, alpha);
@@ -1234,19 +1242,19 @@ PS_INLINE void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x, f32 y,
             setVtxDesc(1);
             GXBegin(GX_QUADS, GX_VTXFMT1, 4);
         }
-        psPosition3(x - rx, y - ry, z - rz);
+        psVertex3(x - rx, y - ry, z - rz);
         if (pp->kind & DispTexture) {
             GXTexCoord1x8((pp->kind >> 16) & 0xC);
         }
-        psPosition3(x - ux, y - uy, z - uz);
+        psVertex3(x - ux, y - uy, z - uz);
         if (pp->kind & DispTexture) {
             GXTexCoord1x8(((pp->kind >> 16) & 0xC) + 1);
         }
-        psPosition3(x + rx, y + ry, z + rz);
+        psVertex3(x + rx, y + ry, z + rz);
         if (pp->kind & DispTexture) {
             GXTexCoord1x8(((pp->kind >> 16) & 0xC) + 2);
         }
-        psPosition3(x + ux, y + uy, z + uz);
+        psVertex3(x + ux, y + uy, z + uz);
         if (pp->kind & DispTexture) {
             GXTexCoord1x8(((pp->kind >> 16) & 0xC) + 3);
         }
@@ -1284,7 +1292,7 @@ PS_INLINE void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x, f32 y,
                 if (pp->kind & TexFlipT) {
                     t = 1.0f - t;
                 }
-                psPosition3(ux * tx + (rx * sx + x), uy * tx + (ry * sx + y),
+                psVertex3(ux * tx + (rx * sx + x), uy * tx + (ry * sx + y),
                                uz * tx + (rz * sx + z));
                 if (pp->kind & DispTexture) {
                     GXTexCoord2f32(s, t);
@@ -1425,10 +1433,6 @@ PS_INLINE void psDispSub(HSD_Particle* pp, u8* texform)
 
 #define PS_FLAG_HIDDEN 0x20000000
 
-
-
-#pragma push
-#pragma optimization_level 3
 static void _psDispParticlesSub(u32 target_link, u32 sw, HSD_Generator* gp, void* camera)
 {
     s32 linkNo;
@@ -1804,7 +1808,6 @@ static void _psDispParticlesSub(u32 target_link, u32 sw, HSD_Generator* gp, void
         HSD_StateInvalidate(-1);
     }
 }
-#pragma pop
 
 void psDispSetProjection(void* proj)
 {

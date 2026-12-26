@@ -79,6 +79,15 @@ enum GSgfxLayerID {};
 enum GSgfxLayerType {};
 #include <game/gsgfxlayer.h>
 #include <game/ppcops.h>
+#ifdef __MWERKS__
+#define MFS_FIFO (*(PPCWGPipe*)GXFIFO_ADDR)
+#else
+#define MFS_FIFO GXWGFifo
+#endif
+static inline void statusVertexPosition(s16 x, s16 y) {
+    MFS_FIFO.s16 = x;
+    MFS_FIFO.s16 = y;
+}
 
 struct GSgfxLayer : public GSgfxLayerData {
 public:
@@ -132,8 +141,13 @@ void* memcpy(void*, const void*, u32);
 f32 timeGetLastFrameSec(void);
 void* GSmsgGetGSchar(u32);
 u32 GSmsgGetRect(u32);
+#ifdef __MWERKS__
+s32 GSmsgPrint2(s32, s32, s32, u32, u32);
+void msgctrlSetValue(int, unsigned long);
+#else
 void GSmsgPrint2(s32, PCARG(s16, s32), s32, u32, u32);
 void msgctrlSetValue(s32, GCuptr);
+#endif
 s32 winSpriteGetLayerID(tagWINDOW_WORK*, tagSPRITE_WORK*);
 void winSpriteSetDisp(tagSPRITE_WORK*, u8);
 u8 winSpriteGetDisp(tagSPRITE_WORK*);
@@ -144,8 +158,16 @@ void menuFightSetSeq(void);
 void menuFightSetStatus(s32);
 GCuptr menuSeqBiosGetPtr(s32);
 void* windowAllocMemory(tagWINDOW_WORK*, s32);
+#ifdef __MWERKS__
+u8 menuFaceDispFromID(tagWINDOW_WORK*, tagSPRITE_WORK*, u16);
+#else
 void menuFaceDispFromID(tagWINDOW_WORK*, tagSPRITE_WORK*, u16);
+#endif
+#ifdef __MWERKS__
+void windowDrawSprite2(s16, s16, s16, s16, u32, tagWINDOW_WORK*, u16, s32, s32);
+#else
 void windowDrawSprite2(s32, s32, s32, s32, s32, tagWINDOW_WORK*, u16, s32, s32);
+#endif
 s32 menuCloseSync(s32, s32);
 s32 menuGetCursorItemID(s32);
 u16 gamedataBiosGetFlag(void*, u16, u16);
@@ -271,6 +293,17 @@ void menuFightStatusSetHP(s32 id, s16 hp) {
 static void menuUpdateStatusTime(void);
 static f32 menuStatusTime;
 static f32 menuStatusOldTime;
+static inline void mfsLayerLineWidth(GSgfxLayer* layer, u8 width, s32 texOffset) {
+    (*(u8*)&layer->hw.lineWidth) = width;
+    (*(u32*)&layer->hw.lineOffset) = texOffset;
+    (*(u32*)&layer->dirty[0].geom) |= 4;
+    (*(u32*)&layer->dirty[0].groups) |= 1;
+    (*(u32*)&layer->dirty[1].geom) |= 4;
+    (*(u32*)&layer->dirty[1].groups) |= 1;
+}
+static inline void GSprimLayerLineWidth(GSgfxLayer* layer, u8 width) {
+    mfsLayerLineWidth(layer, width, 0);
+}
 static s32 menuFightDrawDarkPanel(tagWINDOW_WORK*, tagSPRITE_WORK*, Pokemon*, MENU_POKEMON_STATUS*);
 
 extern "C" {
@@ -282,7 +315,6 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
     u32 color;
     s16 flag = 0;
     u32 barColor;
-    s32 bar;
     s32 hp;
     void* trainer;
 #ifdef __MWERKS__
@@ -293,16 +325,10 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
     s32 count;
     u32 msg;
     GSgfxLayer* layer;
-    f32 cur;
-    f32 max;
     s16 shown;
-    u16 barID;
-    s32 x;
-    s16 from;
     s32 curI;
     s32 maxI;
     u8 c;
-    f32 ratio;
     s32 hit;
     s32 item;
     u32 t;
@@ -338,28 +364,21 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
     case 0xF4:
         flag = 1;
     case 0xE8: {
-        if (fightFloorGetStatus(0, 0, 0x32, 0) != 0 && flag != 0) {
-            break;
-        }
-        if (anim->hpFrames != 0) {
-            f32 v = (f32)anim->hpTime / (f32)anim->hpFrames * (f32)(state->hp - anim->hpFrom) + (f32)anim->hpFrom;
-            hp = (s32)v;
-            if ((s16)hp == 0 && v > 0.0f) {
-                hp = 1;
-            }
-        } else {
-            hp = state->hp;
-        }
-        GSmsgPrint2(winSpriteGetLayerID(window, sprite), 0x20, 0, color, 0x42C2);
-        msgctrlSetValue(0x5F, (s16)hp);
-        {
-            s16 w = GSmsgGetRect(0x4272) >> 16;
-            shown = 0x18 - w;
-        }
-        GSmsgPrint2(winSpriteGetLayerID(window, sprite), shown, 1, color, 0x4272);
+        s32 floorStatus = fightFloorGetStatus(0, 0, 0x32, 0);
+        if (floorStatus && flag) break;
+        s16 hp;
+        if (anim->hpFrames) {
+            f32 value = (f32)anim->hpTime / anim->hpFrames * (state->hp - anim->hpFrom) + anim->hpFrom;
+            hp = value;
+            if (!hp && value > 0.0f) hp = 1;
+        } else hp = state->hp;
+        GSmsgPrint2(winSpriteGetLayerID(window, sprite), 32, 0, color, 0x42C2);
+        msgctrlSetValue(0x5F, hp);
+        s16 x = 24 - (s16)(GSmsgGetRect(0x4272) >> 16);
+        GSmsgPrint2(winSpriteGetLayerID(window, sprite), x, 1, color, 0x4272);
         msgctrlSetValue(0x5F, state->maxHP);
-        shown = GSmsgGetRect(0x4272) >> 16;
-        GSmsgPrint2(winSpriteGetLayerID(window, sprite), sprite->width - shown, 1, color, 0x4272);
+        x = GSmsgGetRect(0x4272) >> 16;
+        GSmsgPrint2(winSpriteGetLayerID(window, sprite), (s16)(sprite->width - x), 1, color, 0x4272);
         break;
     }
     case 0xEA:
@@ -415,29 +434,23 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
             }
                 msgctrlSetValue(0x5F, state->level);
             shown = GSmsgGetRect(0x4272) >> 16;
-            GSmsgPrint2(winSpriteGetLayerID(window, sprite), sprite->width - shown, 1, window->colorAlpha | 0xFFFFFF00, 0x4272);
+            GSmsgPrint2(winSpriteGetLayerID(window, sprite), (s16)(sprite->width - shown), 1, window->colorAlpha | 0xFFFFFF00, 0x4272);
         }
         break;
     case 0xE7:
     case 0xF3: {
         msgctrlSetValue(0x37, (GCuptr)state->unk0);
         GSmsgPrint2(winSpriteGetLayerID(window, sprite), 0, 1, color, 0x4279);
-        shown = (GSmsgGetRect(0x4279) >> 16) + 4;
+        s16 x = (GSmsgGetRect(0x4279) >> 16) + 4;
+        int message;
         switch (state->kind) {
-        case 0:
-            msg = 0x9C5;
-            break;
-        case 1:
-            msg = 0x9C6;
-            break;
-        case 2:
-        default:
-            msg = 0;
-            break;
+        case 0: message = 0x9C5; break;
+        case 1: message = 0x9C6; break;
+        case 2: default: message = 0; break;
         }
-        if (msg != 0) {
-            msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(msg));
-            GSmsgPrint2(winSpriteGetLayerID(window, sprite), shown, 0, color, 0x4278);
+        if ((u32)message != 0) {
+            msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(message));
+            GSmsgPrint2(winSpriteGetLayerID(window, sprite), x, 0, color, 0x4278);
         }
         break;
     }
@@ -447,54 +460,56 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
         break;
     case 0xDA:
     case 0xF2: {
+        s16 width;
         layer = GSgfxLayerFindByID(winSpriteGetLayerID(window, sprite));
         if (layer == 0) {
             break;
         }
+        f32 hp;
         if (anim->hpFrames != 0) {
-            cur = (f32)anim->hpTime / (f32)anim->hpFrames * (f32)(state->hp - anim->hpFrom) + (f32)anim->hpFrom;
+            hp = (f32)anim->hpTime / (f32)anim->hpFrames * (f32)(state->hp - anim->hpFrom) + (f32)anim->hpFrom;
         } else {
-            cur = state->hp;
+            hp = state->hp;
         }
-        max = state->maxHP;
+        f32 maxHP = state->maxHP;
         if (anim->hpFrames != 0) {
-            from = anim->hpFrom;
-            if (from <= 0) {
+            if (anim->hpFrom <= 0) {
                 barColor = 0;
-            } else if ((f32)from <= 20.0f * max / 100.0f) {
+            } else if ((f32)anim->hpFrom <= 20.0f * maxHP / 100.0f) {
                 barColor = 0x80000000;
-            } else if ((f32)from <= 50.0f * max / 100.0f) {
+            } else if ((f32)anim->hpFrom <= 50.0f * maxHP / 100.0f) {
                 barColor = 0x64640000;
             } else {
                 barColor = 0x00800000;
             }
             barColor |= window->colorAlpha;
-            x = (s32)((max - 1.0f + (f32)(from * sprite->width)) / max);
+            width = (maxHP - 1.0f + (f32)(anim->hpFrom * sprite->width)) / maxHP;
             (*(u32*)&layer->unk1998) = 0x98;
             layer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 3, 0, 0, 1, 5, 0, 0, 0));
             layer->beginSurface(4);
-            GXPosition2s16(0, 0);
-            GXColor1u32(barColor);
-            GXPosition2s16(x, 0);
-            GXColor1u32(barColor);
-            GXPosition2s16(0, sprite->height);
-            GXColor1u32(barColor);
-            GXPosition2s16(x, sprite->height);
-            GXColor1u32(barColor);
+            statusVertexPosition(0, 0);
+            MFS_FIFO.u32 = barColor;
+            statusVertexPosition(width, 0);
+            MFS_FIFO.u32 = barColor;
+            statusVertexPosition(0, sprite->height);
+            MFS_FIFO.u32 = barColor;
+            statusVertexPosition(width, sprite->height);
+            MFS_FIFO.u32 = barColor;
             layer->endSurface();
         }
-        if (cur <= 0.0f) {
-            barID = 0;
-        } else if (cur <= 20.0f * max / 100.0f) {
-            barID = 0xA0;
-        } else if (cur <= 50.0f * max / 100.0f) {
-            barID = 0x9F;
+        u16 texture;
+        if (hp <= 0.0f) {
+            texture = 0;
+        } else if (hp <= 20.0f * maxHP / 100.0f) {
+            texture = 0xA0;
+        } else if (hp <= 50.0f * maxHP / 100.0f) {
+            texture = 0x9F;
         } else {
-            barID = 0x90;
+            texture = 0x90;
         }
-        x = (s32)((cur * (f32)sprite->width + (max - 1.0f)) / max);
-        if (barID != 0) {
-            windowDrawSprite2(0, 0, x, sprite->height, color, window, barID, 0, winSpriteGetLayerID(window, sprite));
+        width = (hp * (f32)sprite->width + (maxHP - 1.0f)) / maxHP;
+        if (texture != 0) {
+            windowDrawSprite2(0, 0, width, sprite->height, color, window, texture, 0, winSpriteGetLayerID(window, sprite));
         }
         break;
     }
@@ -509,32 +524,38 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
             curI = maxI;
         }
         if (maxI > 0) {
-            shown = (maxI - 1 + curI * sprite->width) / maxI;
-            if (shown != 0) {
+            s16 width = (maxI - 1 + curI * sprite->width) / maxI;
+            if (width != 0) {
                 cFlash = 0.0f;
-                windowDrawSprite2(0, 0, shown, sprite->height, color, window, 0x92, 0, winSpriteGetLayerID(window, sprite));
+                windowDrawSprite2(0, 0, width, sprite->height, color, window, 0x92, 0, winSpriteGetLayerID(window, sprite));
             } else if (anim->expDone != 0) {
                 windowDrawSprite2(0, 0, sprite->width, sprite->height, color, window, 0x92, 0, winSpriteGetLayerID(window, sprite));
-                GSgfxLayer* found = GSgfxLayerFindByID(winSpriteGetLayerID(window, sprite));
-                layer = found;
-                c = (s32)(255.0f - 254.0f * cFlash);
+                layer = GSgfxLayerFindByID(winSpriteGetLayerID(window, sprite));
+                u8 flash = 255.0f - 254.0f * cFlash;
                 (*(u32*)&layer->unk1998) = 0x80;
-                (*(u8*)&layer->hw.lineWidth) = 6;
-                (*(u32*)&layer->hw.lineOffset) = 0;
-                (*(u32*)&layer->dirty[0].geom) |= 4;
-                (*(u32*)&layer->dirty[0].groups) |= 1;
-                (*(u32*)&layer->dirty[1].geom) |= 4;
-                (*(u32*)&layer->dirty[1].groups) |= 1;
+                GSprimLayerLineWidth(layer, 6);
                 layer->setRenderStateAndSelect(GSgfxVFGetPredef(3));
                 layer->beginSurface(4);
-                GXPosition2s16(0, 0);
-                GXColor4u8(c, c, c, c);
-                GXPosition2s16(sprite->width, 0);
-                GXColor4u8(c, c, c, c);
-                GXPosition2s16(sprite->width, sprite->height);
-                GXColor4u8(c, c, c, c);
-                GXPosition2s16(0, sprite->height);
-                GXColor4u8(c, c, c, c);
+                statusVertexPosition(0, 0);
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                statusVertexPosition(sprite->width, 0);
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                statusVertexPosition(sprite->width, sprite->height);
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                statusVertexPosition(0, sprite->height);
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
+                MFS_FIFO.u8 = flash;
                 layer->endSurface();
                 cFlash += timeGetLastFrameSec();
                 if (1.0 <= cFlash) {
@@ -546,68 +567,48 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
         break;
     }
     case 0xE6: {
-        ratio = state->expF / state->maxExpF;
-        if (ratio < 0.2f) {
-            bar = (s32)((f32)sprite->width * (ratio / 0.2f));
-        } else {
-            bar = sprite->width;
-        }
-        if ((s16)bar < 0) {
-            bar = 0;
-        }
-        windowDrawSprite2(0, 0, bar, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
+        f32 progress = state->expF / state->maxExpF;
+        s16 width;
+        if (progress < 0.2f) width = sprite->width * (progress / 0.2f);
+        else width = sprite->width;
+        if (width < 0) width = 0;
+        windowDrawSprite2(0, 0, width, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
         break;
     }
     case 0xE5: {
-        ratio = state->expF / state->maxExpF;
-        if (ratio < 0.4f) {
-            bar = (s32)((f32)sprite->width * ((ratio - 0.2f) / 0.2f));
-        } else {
-            bar = sprite->width;
-        }
-        if ((s16)bar < 0) {
-            bar = 0;
-        }
-        windowDrawSprite2(0, 0, bar, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
+        f32 progress = state->expF / state->maxExpF;
+        s16 width;
+        if (progress < 0.4f) width = sprite->width * ((progress - 0.2f) / 0.2f);
+        else width = sprite->width;
+        if (width < 0) width = 0;
+        windowDrawSprite2(0, 0, width, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
         break;
     }
     case 0xE4: {
-        ratio = state->expF / state->maxExpF;
-        if (ratio < 0.6f) {
-            bar = (s32)((f32)sprite->width * ((ratio - 0.4f) / 0.2f));
-        } else {
-            bar = sprite->width;
-        }
-        if ((s16)bar < 0) {
-            bar = 0;
-        }
-        windowDrawSprite2(0, 0, bar, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
+        f32 progress = state->expF / state->maxExpF;
+        s16 width;
+        if (progress < 0.6f) width = sprite->width * ((progress - 0.4f) / 0.2f);
+        else width = sprite->width;
+        if (width < 0) width = 0;
+        windowDrawSprite2(0, 0, width, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
         break;
     }
     case 0xE3: {
-        ratio = state->expF / state->maxExpF;
-        if (ratio < 0.8f) {
-            bar = (s32)((f32)sprite->width * ((ratio - 0.6f) / 0.2f));
-        } else {
-            bar = sprite->width;
-        }
-        if ((s16)bar < 0) {
-            bar = 0;
-        }
-        windowDrawSprite2(0, 0, bar, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
+        f32 progress = state->expF / state->maxExpF;
+        s16 width;
+        if (progress < 0.8f) width = sprite->width * ((progress - 0.6f) / 0.2f);
+        else width = sprite->width;
+        if (width < 0) width = 0;
+        windowDrawSprite2(0, 0, width, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
         break;
     }
     case 0xE2: {
-        ratio = state->expF / state->maxExpF;
-        if (ratio < 1.0f) {
-            bar = (s32)((f32)sprite->width * ((ratio - 0.8f) / 0.2f));
-        } else {
-            bar = sprite->width;
-        }
-        if ((s16)bar < 0) {
-            bar = 0;
-        }
-        windowDrawSprite2(0, 0, bar, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
+        f32 progress = state->expF / state->maxExpF;
+        s16 width;
+        if (progress < 1.0f) width = sprite->width * ((progress - 0.8f) / 0.2f);
+        else width = sprite->width;
+        if (width < 0) width = 0;
+        windowDrawSprite2(0, 0, width, sprite->height, color, window, 0x91, 0, winSpriteGetLayerID(window, sprite));
         break;
     }
     case 0xF6:
@@ -654,7 +655,8 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
             sprite->rgba[2] -= val;
             if (hit != 0) {
                 if (flag != 0) {
-                    if (fightFloorGetStatus(0, 0, 0x32, 0) != 0) {
+                    s32 floorStatus = fightFloorGetStatus(0, 0, 0x32, 0);
+        if (floorStatus) {
                         winSpriteSetDisp(sprite, 1);
                     }
                 } else {
@@ -689,7 +691,7 @@ static s32 menuFightDrawDarkPanel(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite
     if (pokemon != 0 && pokemon->isDarkPokemon()) {
         msgctrlSetValue(0x37, (GCuptr)_getMsgStr(0x4443));
         x = GSmsgGetRect(0x4278) >> 16;
-        GSmsgPrint2(winSpriteGetLayerID(window, sprite), sprite->width - x, 0, window->colorAlpha | 0xFFFFFF00, 0x4278);
+        GSmsgPrint2(winSpriteGetLayerID(window, sprite), (s16)(sprite->width - x), 0, window->colorAlpha | 0xFFFFFF00, 0x4278);
         msgctrlSetValue(0x5F, deckGetDeckDarkPokemon(pokemon->getDarkPokemon()->getDarkPokemonID())->getPlayerLevel());
         x = sprite->width - x - (GSmsgGetRect(0x4272) >> 16);
         GSmsgPrint2(winSpriteGetLayerID(window, sprite), x, 1, window->colorAlpha | 0xFFFFFF00, 0x4272);

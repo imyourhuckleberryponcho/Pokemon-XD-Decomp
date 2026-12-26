@@ -7,7 +7,25 @@ SECTIONS
 {
     GROUP:
     {
-        $SECTIONS
+        .init ALIGN(0x4):{}
+        extab ALIGN(0x20):{}
+        extabindex ALIGN(0x4):{}
+        .text ALIGN(0x20):{}
+        .ctors ALIGN(0x8):{}
+        .dtors ALIGN(0x10):{}
+        // The US game's .rodata ends 2 bytes after the last table (fightTrainerAiWaza.o, size 0x16; the same size in
+        // the JP map). What rounds it up is unknown, so it is stated here. The section list is written out for this.
+        .rodata ALIGN(0x20):
+        {
+            *(.rodata)
+            . = (. + 0x3) & ~0x3;
+        }
+        .data ALIGN(0x10):{}
+        .bss ALIGN(0x40):{}
+        .sdata ALIGN(0x20):{}
+        .sbss ALIGN(0x20):{}
+        .sdata2 ALIGN(0x10):{}
+        .sbss2 ALIGN(0x10):{}
         .stack ALIGN(0x100):{}
     } > text
 
@@ -27,8 +45,69 @@ FORCEACTIVE
     menuColosseumBattleMain
     menuShopMain
     menuShopGetCouponMsgID
+    // menuBingo.cpp: used by nothing in main.dol (probably by a REL module, not checked).
+    menuBingoExit
+    menuBingoInit
+    menuBingoMain
+    menuColosseumBattleConnectionExit
+    menuColosseumBattleConnectionInit
+    menuColosseumBattleConnectionMain
+    // fightSeq.cpp: in the game but used by nothing in main.dol.
+    fight_seq_value_20
+    fight_seq_value_40
+    fight_seq_fightout_pokemon_ptr
+    fight_seq_fightout_pokemon_ptr2
     dbgMenuFlagCheck
     dbgMenuFlagSetEtc
+    dbgMenuColisionDisp
+    dbgMenuDbgPokemonGet
+    dbgMenuFrameLockToggle
+    dbgMenuFrameRate15
+    dbgMenuFrameRate20
+    dbgMenuFrameRate30
+    dbgMenuFrameRate60
+    dbgMenuGirlPTin
+    dbgMenuGSmemCheck
+    dbgMenuGSmemDispMap
+    dbgMenuGSmemOptimize
+    dbgMenuGSresDumpGroup
+    dbgMenuKleinPTin
+    dbgMenuManaPTin
+    dbgMenuMovieTest
+    dbgMenuPeopleViewerAnim
+    dbgMenuPeopleViewerChara
+    dbgMenuPeopleViewerEyeOnOff
+    dbgMenuPeopleViewerMotion
+    dbgMenuPeopleViewerMouthOnOff
+    dbgMenuPeopleViewerPlaySpeed
+    dbgMenuPeopleViewerRintoOnOff
+    dbgMenuPTout
+    dbgMenuScreenFilterDefault
+    dbgMenuScreenFilterHi
+    dbgMenuScreenFilterLow
+    dbgMenuScreenFilterMed
+    dbgMenuScreenFilterOff
+    dbgMenuScriptDispLine
+    dbgMenuScriptFlagAllClear
+    dbgMenuScriptHumanColision
+    dbgMenuScriptLightEdt
+    dbgMenuScriptMsgTest
+    dbgMenuScriptSoundTest
+    dbgMenuScriptYesNoMsgTest
+    dbgMenuSendAllMail
+    dbgMenuSendMail
+    dbgMenuSetHeroStyleNormal
+    dbgMenuSetHeroStyleSnatch
+    dbgMenuSetHeroStyleVisor
+    dbgMenuSetPAL50
+    dbgMenuSetPAL60
+    dbgMenuSoundVolumeDisp
+    debugMenuChangeAMemInfo
+    debugMenuChangeMemInfo
+    debugMenuChangePerfBar
+    debugMenuColorBarDisp
+    debugMenuNodrawArea
+    debugMenuShadowBorderDisp
     menuColosseumBattleInit
     toolBattleTempSaveData
     menuWorldMapMoveDemoExit

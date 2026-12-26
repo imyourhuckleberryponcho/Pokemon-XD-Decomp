@@ -391,6 +391,11 @@ void menuFaceDispFromID(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id) {
 }
 }
 
+static inline tagSPRITE_WORK& _menuFaceSpriteWork() {
+    static tagSPRITE_WORK sprite_work;
+    return sprite_work;
+}
+
 static s32 _menuFaceDispFromID3(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id, GSivec2* a, GSivec2* b) {
     static tagSPRITE_WORK sprite_work;
     if (menuFaceSearchEnable(id) != 1) {
@@ -432,7 +437,6 @@ static s32 _menuFaceDispFromID3(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id, G
 }
 
 static s32 _menuFaceDispFromID(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id, GSvec2* ofs) {
-    static tagSPRITE_WORK sprite_work;
     if (menuFaceSearchEnable(id) != 1) {
         return 0;
     }
@@ -444,31 +448,31 @@ static s32 _menuFaceDispFromID(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u16 id, GS
     if (tex == 0) {
         return 0;
     }
-    sprite_work = *sp;
-    sprite_work.tex = texID;
+    _menuFaceSpriteWork() = *sp;
+    _menuFaceSpriteWork().tex = texID;
     if (ofs != 0) {
-        sprite_work.x = ofs->x;
-        sprite_work.y = ofs->y;
+        _menuFaceSpriteWork().x = ofs->x;
+        _menuFaceSpriteWork().y = ofs->y;
     } else {
-        sprite_work.x = 0;
-        sprite_work.y = 0;
+        _menuFaceSpriteWork().x = 0;
+        _menuFaceSpriteWork().y = 0;
     }
-    sprite_work.sx = 0;
-    sprite_work.sy = 0;
-    sprite_work.sw = 42;
-    sprite_work.sh = 42;
+    _menuFaceSpriteWork().sx = 0;
+    _menuFaceSpriteWork().sy = 0;
+    _menuFaceSpriteWork().sw = 42;
+    _menuFaceSpriteWork().sh = 42;
     if (menuFaceBiosGetRareFlag(id) && GStextureGetYsize(tex) > 42) {
-        sprite_work.sy = 42;
+        _menuFaceSpriteWork().sy = 42;
     }
-    if (sprite_work.w < 0 && GStextureGetXsize(tex) > 42) {
-        int v = sprite_work.w;
-        sprite_work.sx = 42;
+    if (_menuFaceSpriteWork().w < 0 && GStextureGetXsize(tex) > 42) {
+        int v = _menuFaceSpriteWork().w;
+        _menuFaceSpriteWork().sx = 42;
         if (v < 0) {
             v = -v;
         }
-        sprite_work.w = (s16)v;
+        _menuFaceSpriteWork().w = (s16)v;
     }
-    winSpriteDrawTexture(w, &sprite_work);
+    winSpriteDrawTexture(w, &_menuFaceSpriteWork());
     return 1;
 }
 

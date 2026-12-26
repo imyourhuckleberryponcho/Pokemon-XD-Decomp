@@ -1469,6 +1469,20 @@ static void getRot(GSvec* rot, HEROMOVE_MEMBER member) { GSmodelGetRotation(getM
 
 static void setRot(HEROMOVE_MEMBER member, GSvec* rot) { GSmodelSetRotation(getModel(member), rot); }
 
+#ifdef __MWERKS__
+static f32 clipRad(f32);
+static f32 getDiffAng(f32 a, f32 b) { return clipRad(a - b); }
+
+static f32 clipRad(f32 rad) {
+    if (rad > 3.1415927f) {
+        rad -= 6.2831855f;
+    } else if (rad < -3.1415927f) {
+        rad += 6.2831855f;
+    }
+    return rad;
+}
+#endif
+
 static void updateAnimation(f32 rate, HEROMOVE_MEMBER member) {
     u32 group;
     u32 id;
@@ -1911,6 +1925,19 @@ u8 heroMoveChkHinderClear(s32 memberArg) {
 }
 }
 
+#ifdef __MWERKS__
+extern "C" u8 heroMoveChkHinderClearPos(s32 memberArg, GSvec* pos) {
+    Vec3 memberPos;
+    Vec3 targetPos;
+    getPos((GSvec*)&memberPos, (HEROMOVE_MEMBER)memberArg);
+    memberPos.y += 8.5f;
+    targetPos.x = pos->x;
+    targetPos.y = pos->y + 8.5f;
+    targetPos.z = pos->z;
+    return !GScolsys2HitCollision(&memberPos, &targetPos, 0.5f, 0);
+}
+#endif
+
 extern "C" {
 void heroMoveSetLockFrame(s32 frames) {
     if (frames >= 0) {
@@ -2056,8 +2083,17 @@ static s32 abs(s8 v) {
     return (s8)((sign ^ v) - sign);
 }
 
-static inline s8 _stickLX(s32 m) { return GSinputGetLeftStickXData(PC_HERO_PAD, m); }
-static inline s8 _stickLY(s32 m) { return GSinputGetLeftStickYData(PC_HERO_PAD, m); }
+static inline void _readLeftStick(s8& lx, s8& ly, s8& rx, s8& ry) {
+    s8 x0 = GSinputGetLeftStickXData(PC_HERO_PAD, 1);
+    s8 y0 = GSinputGetLeftStickYData(PC_HERO_PAD, 1);
+    s8 x1 = GSinputGetLeftStickXData(PC_HERO_PAD, 0);
+    s8 y1 = GSinputGetLeftStickYData(PC_HERO_PAD, 0);
+    lx = x0;
+    ly = y0;
+    rx = x1;
+    ry = y1;
+}
+
 static void _getStickData(s8& a, s8& b, s8& c, s8& d) {
     s8 lx;
     s8 ly;
@@ -2069,10 +2105,7 @@ static void _getStickData(s8& a, s8& b, s8& c, s8& d) {
         rx = HeroMove.stickData[2];
         ry = HeroMove.stickData[3];
     } else {
-        lx = _stickLX(1);
-        ly = _stickLY(1);
-        rx = _stickLX(0);
-        ry = _stickLY(0);
+        _readLeftStick(lx, ly, rx, ry);
         if (lx == 0 && ly == 0) {
             if (GSinputButtonsPressed(PC_HERO_PAD) & 8) {
                 ly = -0x38;

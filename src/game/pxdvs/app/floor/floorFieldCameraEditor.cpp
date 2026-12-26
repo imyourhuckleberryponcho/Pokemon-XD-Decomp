@@ -14,7 +14,6 @@ enum GSgfxPrimType {};
 enum GSgfxBlendType {};
 enum GSgfxBlendFactor {};
 enum GSgfxLayerPass {};
-enum GSgfxCullType {};
 enum GSgfxACmpFunc {};
 enum GSgfxAlphaOp {};
 enum GSgfxZCmpFunc {};
@@ -368,7 +367,7 @@ void GSgfxLayer::SetRenderPass(GSgfxLayerPass pass) {
 }
 
 void GSgfxLayer::cullMode(GSgfxCullType mode) {
-    hw.cullMode = (u32)mode;
+    hw.cullMode = mode;
     GFX_DIRTY(3, 2, 2)
 }
 

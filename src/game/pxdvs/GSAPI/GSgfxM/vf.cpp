@@ -53,7 +53,7 @@ struct GSgfxVFAttr {
     u8 padD[3];
 };
 struct GSgfxVFComp {
-    s32 type;
+    int type;
     s32 unk4;
 };
 struct GSgfxVFFmt {
@@ -96,7 +96,7 @@ GSgfxVF* GSgfxVFGetPredef(s32 id);
 s32 GSgfxVFHasElement(GCsptr p0, s32 p1);
 void GSgfxVFInit(GSgfxVF* vf);
 void GSgfxVFSetArray(GSgfxVF* vf, s32, s32, void*, s32, u32);
-void GSgfxVFSetElement(GSgfxVF* vf, s32, s32, s32, s32);
+void GSgfxVFSetElement(GSgfxVF* vf, s32, s32, s32, u8);
 void* memset(void* dst, int val, size_t n);
 }
 extern "C++" {
@@ -159,11 +159,11 @@ static GSgfxVF _vfPredefFmt[9] = {
         { { 0, 0, 0, 0xFF, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 } },
     },
 };
-static s32 _vfElemTable[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xA, 0x19, 0xB, 0xC, 0xD, 0xE, 0xF, 0x10, 0x11, 0x12, 0x13, 0x14, 0xFF };
+static int _vfElemTable[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xA, 0x19, 0xB, 0xC, 0xD, 0xE, 0xF, 0x10, 0x11, 0x12, 0x13, 0x14, 0xFF };
 static s32 _vfLocal[0x110];
 
 extern "C" {
-void GSgfxVFRemoveElement(GSgfxVF* vf, s32 type);
+void GSgfxVFRemoveElement(GSgfxVF* vf, int type);
 }
 
 u8 GSgfxVFGetTextureCount(GSgfxVF* vf) {
@@ -174,33 +174,30 @@ u8 GSgfxVFGetColorCount(GSgfxVF* vf) {
     return vf->colorCount;
 }
 extern "C" {
-static inline GSgfxVFComp* vfFindComp(GSgfxVF* vf, s32 type) {
+static inline GSgfxVFComp* vfFindComp(GSgfxVF* vf, int type) {
     GSgfxVFComp* c;
-    s32 t;
-    for (c = vf->comp; (t = c->type) != 0xFF; c++) {
-        if (t == type) {
+    for (c = vf->comp; c->type != 0xFF; c++) {
+        if (c->type == type) {
             return c;
         }
     }
     return NULL;
 }
 
-static inline GSgfxVFAttr* vfFindAttr(GSgfxVF* vf, s32 type) {
+static inline GSgfxVFAttr* vfFindAttr(GSgfxVF* vf, int type) {
     GSgfxVFAttr* a;
-    s32 t;
-    for (a = vf->attr; (t = a->type) != 0xFF; a++) {
-        if (t == type) {
+    for (a = vf->attr; a->type != 0xFF; a++) {
+        if (a->type == type) {
             return a;
         }
     }
     return NULL;
 }
 
-static inline GSgfxVFFmt* vfFindFmt(GSgfxVF* vf, s32 type) {
+static inline GSgfxVFFmt* vfFindFmt(GSgfxVF* vf, int type) {
     GSgfxVFFmt* f;
-    s32 t;
-    for (f = vf->fmt; (t = f->type) != 0xFF; f++) {
-        if (t == type) {
+    for (f = vf->fmt; f->type != 0xFF; f++) {
+        if (f->type == type) {
             return f;
         }
     }
@@ -219,9 +216,9 @@ static inline GSgfxVFFmt* vfFindInsertPos(GSgfxVF* vf, u32 idx) {
     return NULL;
 }
 
-static inline u32 vfElemIndex(s32 type) {
+static inline u32 vfElemIndex(int type) {
     u32 idx;
-    s32 t;
+    int t;
     for (idx = 0; (t = _vfElemTable[idx]) != 0xFF; idx++) {
         if (type == t) {
             return idx;
@@ -230,7 +227,7 @@ static inline u32 vfElemIndex(s32 type) {
     return 0;
 }
 
-static inline GSgfxVFFmt* vfAddFmt(GSgfxVF* vf, s32 type) {
+static inline GSgfxVFFmt* vfAddFmt(GSgfxVF* vf, int type) {
     GSgfxVFFmt* f;
     GSgfxVFFmt* ins = vfFindInsertPos(vf, vfElemIndex(type));
     if (ins == NULL) {
@@ -247,26 +244,28 @@ static inline GSgfxVFFmt* vfAddFmt(GSgfxVF* vf, s32 type) {
 }
 
 void GSgfxVFSetArray(GSgfxVF* vf, s32 type, s32 compData, void* array, s32 size, u32 stride) {
+    int attr = type;
+    u32 bytes = stride;
     GSgfxVFFmt* fmt;
 
-    if (array == NULL && stride != 0xFFFFFFFF) {
+    if (array == NULL && bytes != 0xFFFFFFFF) {
         if (array == NULL) {
             return;
         }
-        if (stride == 0) {
+        if (bytes == 0) {
             return;
         }
     }
-    vfFindComp(vf, type)->unk4 = compData;
-    fmt = vfFindFmt(vf, type);
+    vfFindComp(vf, attr)->unk4 = compData;
+    fmt = vfFindFmt(vf, attr);
     if (fmt == NULL) {
-        fmt = vfAddFmt(vf, type);
+        fmt = vfAddFmt(vf, attr);
     }
     fmt->flags = 0;
-    fmt->type = type;
+    fmt->type = attr;
     fmt->unk8 = GC_ADDR32(array);
     fmt->unk2 = size;
-    fmt->unkC = stride;
+    fmt->unkC = bytes;
 #ifdef __MWERKS__
     if ((fmt->unk8 & 0xC0000000) == 0x80000000) {
 #else
@@ -289,10 +288,7 @@ extern "C" {
 static inline void vfRemoveComp(GSgfxVFComp* c) {
     GSgfxVFComp* n = c + 1;
     while (c->type != 0xFF) {
-        c->type = n->type;
-        c->unk4 = n->unk4;
-        n++;
-        c++;
+        *c++ = *n++;
     }
 }
 
@@ -350,7 +346,7 @@ static inline void vfUpdate(GSgfxVF* vf) {
     vf->flags |= 6;
 }
 
-void GSgfxVFRemoveElement(GSgfxVF* vf, s32 type) {
+void GSgfxVFRemoveElement(GSgfxVF* vf, int type) {
     u8 removed = 0;
     GSgfxVFComp* c;
     GSgfxVFAttr* a;
@@ -383,7 +379,8 @@ void GSgfxVFRemoveElement(GSgfxVF* vf, s32 type) {
 
 extern "C" {
 extern "C" {
-static inline GSgfxVFComp* vfFindCompInsertPos(GSgfxVF* vf, u32 idx) {
+static inline GSgfxVFComp* vfFindCompInsertPos(GSgfxVF* vf, int type) {
+    u32 idx = vfElemIndex(type);
     GSgfxVFComp* prev;
     while (idx != 0) {
         idx--;
@@ -395,7 +392,8 @@ static inline GSgfxVFComp* vfFindCompInsertPos(GSgfxVF* vf, u32 idx) {
     return NULL;
 }
 
-static inline GSgfxVFAttr* vfFindAttrInsertPos(GSgfxVF* vf, u32 idx) {
+static inline GSgfxVFAttr* vfFindAttrInsertPos(GSgfxVF* vf, int type) {
+    u32 idx = vfElemIndex(type);
     GSgfxVFAttr* prev;
     while (idx != 0) {
         idx--;
@@ -407,8 +405,8 @@ static inline GSgfxVFAttr* vfFindAttrInsertPos(GSgfxVF* vf, u32 idx) {
     return NULL;
 }
 
-static inline GSgfxVFComp* vfInsertComp(GSgfxVF* vf, s32 type) {
-    GSgfxVFComp* ins = vfFindCompInsertPos(vf, vfElemIndex(type));
+static inline GSgfxVFComp* vfInsertComp(GSgfxVF* vf, int type) {
+    GSgfxVFComp* ins = vfFindCompInsertPos(vf, type);
     GSgfxVFComp* c;
     if (ins == NULL) {
         ins = vf->comp;
@@ -416,14 +414,13 @@ static inline GSgfxVFComp* vfInsertComp(GSgfxVF* vf, s32 type) {
     for (c = ins; c->type != 0xFF; c++) {
     }
     for (; c >= ins; c--) {
-        c[1].type = c->type;
-        c[1].unk4 = c->unk4;
+        c[1] = c[0];
     }
     return ins;
 }
 
-static inline GSgfxVFAttr* vfInsertAttr(GSgfxVF* vf, s32 type) {
-    GSgfxVFAttr* ins = vfFindAttrInsertPos(vf, vfElemIndex(type));
+static inline GSgfxVFAttr* vfInsertAttr(GSgfxVF* vf, int type) {
+    GSgfxVFAttr* ins = vfFindAttrInsertPos(vf, type);
     GSgfxVFAttr* a;
     if (ins == NULL) {
         ins = vf->attr;
@@ -439,21 +436,22 @@ static inline GSgfxVFAttr* vfInsertAttr(GSgfxVF* vf, s32 type) {
     return ins;
 }
 
-void GSgfxVFSetElement(GSgfxVF* vf, s32 type, s32 compType, s32 compCount, s32 frac) {
+void GSgfxVFSetElement(GSgfxVF* vf, s32 type, s32 compType, s32 compCount, u8 frac) {
+    int at = type;
     GSgfxVFComp* comp;
     GSgfxVFAttr* attr;
 
-    GSgfxVFRemoveElement(vf, type);
+    GSgfxVFRemoveElement(vf, at);
 
-    comp = vfInsertComp(vf, type);
-    comp->type = type;
+    comp = vfInsertComp(vf, at);
+    comp->type = at;
     comp->unk4 = 1;
 
-    if (type >= 9 || type < 0) {
-        attr = vfInsertAttr(vf, type);
-        attr->unk8 = compCount;
-        attr->type = type;
+    if (at >= 9 || at < 0) {
+        attr = vfInsertAttr(vf, at);
+        attr->type = at;
         attr->unk4 = compType;
+        attr->unk8 = compCount;
         attr->unkC = frac;
     }
 
@@ -467,7 +465,7 @@ struct GSgfxVFElement {
     s32 data;
 };
 
-static inline GSgfxVFElement* vfFindElement(GSgfxVF* vf, s32 type) {
+static inline GSgfxVFElement* vfFindElement(GSgfxVF* vf, int type) {
     GSgfxVFElement* e;
     s32 t;
     for (e = (GSgfxVFElement*)((u8*)vf + 0x1B8); (t = e->type) != 0xFF; e++) {

@@ -484,12 +484,18 @@ static inline u16 _esabaGetPokemonId(u32 index, u8 k) {
 
 static inline u8 _esabaGetMaxLevel(u32 index, u8 k) {
     EsaTable* table = _esabaGetPokemonTable(index);
-    return table != 0 ? table->entries[k].maxLevel : 0;
+    if (table != 0) {
+        return table->entries[k].maxLevel;
+    }
+    return 0;
 }
 
 static inline u8 _esabaGetMinLevel(u32 index, u8 k) {
     EsaTable* table = _esabaGetPokemonTable(index);
-    return table != 0 ? table->entries[k].minLevel : 0;
+    if (table != 0) {
+        return table->entries[k].minLevel;
+    }
+    return 0;
 }
 
 #ifndef __MWERKS__
@@ -1249,35 +1255,43 @@ u8 fightTrainerCheckTrainerDataIdValid(u16 id, s32 allowNoAi) {
     return 1;
 }
 
+static inline u32 createPokemonRnd(Pokemon* pokemon, s8 sex, s8 seikaku, u32 rare, u32 rnd) {
+    return pokemonCreateRndFit(pokemon, sex, seikaku, rare, rnd);
+}
+
+static inline void setPokemonRnd(Pokemon* pokemon, u32 rnd) {
+    pokemon_SetRnd(pokemon, rnd);
+}
+
 u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(u16 id, Pokemon* pokemon, u32 unused, u16 darkId, u16 encountId) {
-    Hero* save;
+    u8 darkFlag;
+    u8 fightKind;
     u8 random;
+    DeckPokemon* deck;
+    DarkPokemon* dark;
+    Hero* save;
+    u32 friendLevel;
+    u32 heroRnd;
+    u8 seikaku;
+    u8 sex;
+    u8 tokusei;
+    u8 combo;
+    u16 item;
     u8 statusRnd[6];
     u8 statusEffort[6];
     u16 waza[4];
-    DeckPokemon* deck;
-    DarkPokemon* dark;
     u16 rndKinds[6] = {0x93, 0x94, 0x95, 0x96, 0x97, 0x98};
-    u8 fightKind;
-    u32 heroRnd;
     u16 pokemonId;
     u8 level;
-    u32 friendLevel;
     u16 effortKinds[6] = {0x8D, 0x8E, 0x8F, 0x90, 0x91, 0x92};
-    u8 tokusei;
-    u16 item;
-    u8 combo;
-    u8 seikaku;
     u8 i;
-    u8 darkFlag;
     u32 floorId;
-    u8 sex;
     u16 total;
     u8 j;
     u8 done;
     u16 w;
-    u32 rnd;
     u16 tries;
+    u32 rnd;
 
     deck = DeckPokemon::getDeckPokemonObj(id);
     darkFlag = 0;
@@ -1323,13 +1337,13 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(u16 id, Pokemon* pokemon
             s32 tmp4 = (u16)darkPokemonBiosGetStatusRnd(darkId, i);
             pokemonSetStatus(pokemon, 0, rndKinds[i], 0, tmp4);
         }
-        pokemon_SetRnd(pokemon, darkPokemonBiosGetRnd(darkId));
+        setPokemonRnd(pokemon, darkPokemonBiosGetRnd(darkId));
     }
     if (darkId == 0) {
         pokemon_SetFriend(pokemon, friendLevel);
         if (random == 0) {
-            pokemon_SetRnd(pokemon, pokemonCreateRndFit(pokemon, sex, seikaku, XG(0, (s8)((const u8*)deck)[0x1D]), heroRnd));
-            pokemonSetTokuseiFlag(pokemon, tokusei != 0);
+            setPokemonRnd(pokemon, createPokemonRnd(pokemon, sex, seikaku, XG(0, (s8)((const u8*)deck)[0x1D]), heroRnd));
+            pokemonSetTokuseiFlag(pokemon, (bool)tokusei);
             for (i = 0; i < 6; i++) {
                 pokemonSetStatus(pokemon, 0, rndKinds[i], 0, statusRnd[i]);
             }
@@ -1338,7 +1352,7 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(u16 id, Pokemon* pokemon
             }
         }
         if (random == 1) {
-            pokemon_SetRnd(pokemon, pokemonCreateRndFit(pokemon, -1, -1, 0, heroRnd));
+            setPokemonRnd(pokemon, createPokemonRnd(pokemon, -1, -1, 0, heroRnd));
             for (i = 0; i < 6; i++) {
                 statusEffort[i] = 0;
             }
@@ -1403,7 +1417,7 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(u16 id, Pokemon* pokemon
     }
     pokemon_SetComboPartnerAll(pokemon, combo);
     pokemonDoItemSoubi(pokemon, item, 1);
-    for (i = 0; i < 4; i++) {
+    for (u8 i = 0; i < 4; i++) {
         w = waza[i];
         if (w == 0 && wazaCheckDarkWaza(w) == 1 && w == 0x176 && w == 0x163) {
             pokemonWazaInit(pokemon, (s32)i);
@@ -1414,9 +1428,9 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(u16 id, Pokemon* pokemon
     if (darkId != 0) {
         pokemonSetDarkPokemonStatus(pokemon, darkId);
         if (darkFlag == 0) {
-            rnd = pokemonCreateRndFit(pokemon, -1, -1, XG(0, -1), heroRnd);
+            rnd = createPokemonRnd(pokemon, -1, -1, XG(0, -1), heroRnd);
             darkPokemonBiosSetRnd(darkId, rnd);
-            pokemon_SetRnd(pokemon, rnd);
+            setPokemonRnd(pokemon, rnd);
             if (dark != 0) {
                 dark->setRnd(rnd);
             }
@@ -1531,15 +1545,15 @@ static void _fightTrainerCreateDeckUnderTaker(u16 id, Hero* hero, u16 encountId)
 #ifndef __MWERKS__
     memset(&pokemon, 0, sizeof(pokemon));
 #endif
-    u8 i;
     u32 deck;
     u16 trainerId;
+    u8 i;
     u16 ballId;
     u16 pokemonId;
     u16 darkId;
     u8 count;
 
-    for (i = 0; i < 0x80; i++) {
+    for (u8 i = 0; i < 0x80; i++) {
         list[i] = 0;
     }
     switch (GSflagGet(0x5DC)) {
@@ -1587,7 +1601,7 @@ static void _fightTrainerCreateDeckUnderTaker(u16 id, Hero* hero, u16 encountId)
     count = _fightTrainer_GetListUnderTakerDarkPoke(list);
     if (count != 0) {
         _fightTrainer_SortUnderTakerDarkPoke(list, count);
-        _fightTrainer_GetUnderTakerDarkPoke(list, count, i, hero, count >= 7 ? 2 : 1, (s32)encountId);
+        _fightTrainer_GetUnderTakerDarkPoke(list, count, i, hero, count >= 7 ? (u8)2 : (u8)1, encountId);
     }
 }
 
@@ -1658,32 +1672,31 @@ static void _fightTrainerCreateDeckUnderTakerInColosseum(u16 id, Hero* hero, u16
 }
 
 static void _fightTrainerCreateDeckBingo(u16 id, Hero* hero) {
-    u16 trainerPokemonId;
     u8 i;
     u8 index;
-    BINGO_DATA_dd_* sheet;
     u8 hoseiKind;
     u8 level;
-    u32 rnd;
     u16 no;
+    u16 waza;
+    u8 tokusei;
+    u8 sex;
+    u8 seikaku;
+    u16 hosei;
+    u8 hoseiVal;
+    u32 pokemonRnd;
+    u16 trainerPokemonId;
+    u32 rnd;
     Pokemon pokemon;
 #ifndef __MWERKS__
     memset(&pokemon, 0, sizeof(pokemon));
 #endif
-    u16 waza;
-    u8 tokusei;
-    u8 hoseiVal;
-    u32 pokemonRnd;
-    u8 sex;
-    u8 seikaku;
-    u16 hosei;
 
     trainerPokemonId = fightTrainerDB_GetTemotiPokemonId(id, 0);
     rnd = heroGetStatus(hero, 2, 0);
     u16 effortKinds[6] = {0x93, 0x94, 0x95, 0x96, 0x97, 0x98};
     u16 hoseiKinds[7] = {0, 0x8D, 0x8E, 0x8F, 0x90, 0x91, 0x92};
 
-    sheet = bingo_bios::getStaticSheet();
+    BINGO_DATA_dd_* sheet = bingo_bios::getStaticSheet();
     if (sheet == 0) {
         return;
     }
@@ -1702,7 +1715,7 @@ static void _fightTrainerCreateDeckBingo(u16 id, Hero* hero) {
     hoseiKind = bingo_bios::getPanelHoseiKind(sheet, index);
     hoseiVal = bingo_bios::getPanelHoseiVal(sheet, index);
     pokemonCreate(&pokemon, no, level, gamedataGetStatus(0, 1));
-    pokemonSetTokuseiFlag(&pokemon, tokusei != 0);
+    pokemonSetTokuseiFlag(&pokemon, (bool)tokusei);
     pokemonRnd = pokemonCreateRndFit(&pokemon, sex, seikaku, 0, rnd);
     pokemon_SetRnd(&pokemon, pokemonRnd);
     for (i = 0; i < 4; i++) {
@@ -1763,28 +1776,32 @@ static void _fightTrainerCreateDeckVirtual(u16 id, Hero* hero, u16 encountId) {
 }
 
 static void _fightTrainerCreateDeckWildPoke(u16 id, Hero* hero) {
-    u16 trainerPokemonId;
-    u8 itemRnd = (u16)HSD_Rand() % 100;
-    u16 floorId = fightFloor_GetFightFloorDataId(0);
-    u8 slot;
-    u16 pokemonId;
-    u32 rnd;
-    s32 esabaIndex;
-    u8 k;
-    s16 maxLevel;
-    u8 minLevel;
     u16 levelRnd;
+    u8 k;
+    u8 slot;
+    u32 rnd;
+    u16 pokemonId;
+    u16 item0;
+    u16 floorId;
+    u8 itemRnd;
+    u16 trainerPokemonId;
+    s32 floor;
+    s32 esabaIndex;
+    u8 maxLevel;
+    u8 minLevel;
+    u16 item1;
     Pokemon pokemon;
 #ifndef __MWERKS__
     memset(&pokemon, 0, sizeof(pokemon));
 #endif
-    u16 item0;
-    u16 item1;
+    s32 tmp1;
 
-    s32 tmp1 = heroGetStatus(0, 2, 0);
+    itemRnd = (u16)HSD_Rand() % 100;
+    floorId = fightFloor_GetFightFloorDataId(0);
+    tmp1 = heroGetStatus(0, 2, 0);
 
     heroBiosSetRnd(hero, tmp1);
-    switch (floorId) {
+    switch (floor = floorId) {
     case 0x39:
         esabaIndex = 0;
         break;
@@ -1827,7 +1844,7 @@ static void _fightTrainerCreateDeckWildPoke(u16 id, Hero* hero) {
     pokemonId = esabaGetPokemonID(esabaIndex);
     rnd = esabaGetPokemonRnd(esabaIndex);
     if (pokemonId == 0) {
-        switch (floorId) {
+        switch (floor) {
         case 0x39:
             pokemonId = 0x1b;
             break;
@@ -1926,6 +1943,8 @@ static bool _fightTrainerCreateDeckPokemon(Hero* hero, u16 pokemonId, u16 darkId
     u32 swapDeck;
     DarkPokemon* dark;
     u8 addId;
+    DeckDarkPokemon* deckDark;
+    DarkPokemon* addDark;
     u32 fightMode;
     u32 swapMode;
     u8 addPlace;
@@ -1957,19 +1976,19 @@ static bool _fightTrainerCreateDeckPokemon(Hero* hero, u16 pokemonId, u16 darkId
                 return true;
             }
             pokemonId = fightTrainerDB_GetTemotiPokemonId(darkId, index);
-            darkId = DeckTrainer::getDeckTrainerObj(darkId)->getDarkPokemonDataID(0);
+            darkId = DeckTrainer::getDeckTrainerObj((u16)darkId)->getDarkPokemonDataID(0);
         }
     }
     if (addMode == 1 && addPlace == index) {
         u8 deckId = addId;
-        DeckDarkPokemon* deckDark = DeckDarkPokemon::getDeckDarkPokemonObj(deckId);
-        DarkPokemon* addDark = darkPokemonGetDarkPokemon(deckId);
+        deckDark = DeckDarkPokemon::getDeckDarkPokemonObj(deckId);
+        addDark = darkPokemonGetDarkPokemon(deckId);
         pokemonId = deckDark->getDeckPokemonID();
         darkId = addDark->getDarkPokemonID();
     } else if (addMode == 2 && addPlace == index) {
         u8 deckId = addId;
-        DeckDarkPokemon* deckDark = DeckDarkPokemon::getDeckDarkPokemonObj(deckId);
-        DarkPokemon* addDark = darkPokemonGetDarkPokemon(deckId);
+        deckDark = DeckDarkPokemon::getDeckDarkPokemonObj(deckId);
+        addDark = darkPokemonGetDarkPokemon(deckId);
         pokemonId = deckDark->getDeckPokemonID();
         darkId = addDark->getDarkPokemonID();
     }
@@ -2042,6 +2061,15 @@ static void _fightTrainerCreateRndCheckRare(Hero* hero, bool rare) {
 
 extern "C" {
 
+static inline u16* getHeroName(Hero* hero) {
+    u16* name = heroBiosGetNamePtr(hero);
+    return name;
+}
+static inline u16* getTrainerName(u16 id) {
+    u16* name = GSmsgGetGSchar(fightTrainerDB_GetName(id));
+    return name;
+}
+
 void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi, Hero* hero, u16 encountId) {
     u8 maxLevel;
     u8 i;
@@ -2082,15 +2110,15 @@ void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi, Hero* her
             _fightTrainerCreateDeckBingo(id, hero);
             _fightTrainerCreateRndCheckRare(hero, false);
         } else if (fightKind == 15 || fightKind == 14) {
-            heroCreate(hero, heroBiosGetNamePtr(player), 0);
+            heroCreate(hero, getHeroName(player), 0);
             _fightTrainerCreateDeckVirtual(id, hero, encountId);
-            id = fightEncountDataBiosGetDiskId(fightEncountDataBiosGetPtr(encountId));
+            encountId = fightEncountDataBiosGetDiskId(fightEncountDataBiosGetPtr(encountId));
             for (i = 0; i < 4; i++) {
-                item = deckDataVirtualDB_GetItemID(id, i);
+                item = deckDataVirtualDB_GetItemID(encountId, i);
                 if (item == 0) {
                     continue;
                 }
-                num = deckDataVirtualDB_GetItemNum(id, i);
+                num = deckDataVirtualDB_GetItemNum(encountId, i);
                 if (num == 0) {
                     continue;
                 }
@@ -2105,7 +2133,7 @@ void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi, Hero* her
     }
     _fightTrainerGetHeroKind(id);
     sex = fightTrainerDB_GetSexDataId(id);
-    heroCreate(hero, GSmsgGetGSchar(fightTrainerDB_GetName(id)), sex);
+    heroCreate(hero, getTrainerName(id), sex);
     if (encountId == 0x73) {
         _fightTrainerCreateDeckUnderTakerInColosseum(id, hero, encountId);
         _fightTrainerCreateRndCheckRare(hero, false);
@@ -2140,13 +2168,12 @@ void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi, Hero* her
     }
     if (fightKind == 15 || fightKind == 14) {
         u16 diskId = fightEncountDataBiosGetDiskId(fightEncountDataBiosGetPtr(encountId));
-        id = diskId;
         for (i = 0; i < 4; i++) {
-            item = deckDataVirtualDB_GetItemID(id, i);
+            item = deckDataVirtualDB_GetItemID(diskId, i);
             if (item == 0) {
                 continue;
             }
-            num = deckDataVirtualDB_GetItemNum(id, i);
+            num = deckDataVirtualDB_GetItemNum(diskId, i);
             if (num == 0) {
                 continue;
             }

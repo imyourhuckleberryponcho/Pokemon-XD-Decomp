@@ -327,20 +327,20 @@ s32 dbgMenuMovieTest(void) {
         {0xC0, 0x90}, {0x280, 0x1E0}, {0x280, 0x1E0}, {0x280, 0x1E0}, {0x280, 0x1E0}, {0x280, 0x1E0}, {0x280, 0x1E0}, {0xC0, 0x90},
     };
     static s32 _test_movie_index = 0;
-    s32 index;
     void* tex;
-    u32 i = 0;
-    do {
-        while (GSmoviePlayCheck(_test_movie[i]) == true) {
+    u32 index;
+    u32 i;
+
+    for (i = 0; i < 16; i++) {
+        while (GSmoviePlayCheck(_test_movie[i]) == 1) {
             GSmovieStop(_test_movie[i]);
             GSthreadSwitch();
         }
-        i++;
-    } while (i < 16);
-    if (!menuSubOpenNumberInputID(_test_movie_index, (u32*)&index, _dbgMenuMovieTestGetStr)) {
+    }
+    if (menuSubOpenNumberInputID(_test_movie_index, &index, _dbgMenuMovieTestGetStr) == 0) {
         return 0;
     }
-    if ((u32)index >= 16) {
+    if (index >= 16) {
         index = 15;
     }
     menuSubCloseNumberInput();

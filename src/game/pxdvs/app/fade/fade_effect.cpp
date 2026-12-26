@@ -129,16 +129,28 @@ extern "C" f32 __float_nan[];
 extern f32 __float_nan[];
 #endif
 
-union FadeFloatShape {
-    f32 value;
-    s32 bits;
-};
+static inline s32 fadeFpClassify(f32 value) {
+    switch ((*(s32*)&value) & 0x7F800000) {
+    case 0x7F800000:
+        if ((*(s32*)&value) & 0x007FFFFF) {
+            return 1;
+        } else {
+            return 2;
+        }
+        break;
+    case 0:
+        if ((*(s32*)&value) & 0x007FFFFF) {
+            return 5;
+        } else {
+            return 3;
+        }
+        break;
+    }
+    return 4;
+}
 
 static inline f32 fadeSqrtf(f32 value) {
-    FadeFloatShape shape;
     f64 estimate;
-    s32 exponent;
-    s32 fpclass;
 
     if (value > 0.0f) {
         const f64 half = 0.5;
@@ -154,20 +166,7 @@ static inline f32 fadeSqrtf(f32 value) {
         return __float_nan[0];
     }
 
-    shape.value = value;
-    exponent = shape.bits & 0x7F800000;
-    switch (exponent) {
-    case 0x7F800000:
-        fpclass = (shape.bits & 0x007FFFFF) != 0 ? 1 : 2;
-        break;
-    case 0:
-        fpclass = (shape.bits & 0x007FFFFF) != 0 ? 5 : 3;
-        break;
-    default:
-        fpclass = 4;
-        break;
-    }
-    if (fpclass == 1) {
+    if (fadeFpClassify(value) == 1) {
         return __float_nan[0];
     }
     return value;
@@ -1724,14 +1723,24 @@ static void _fadeEffectSlideBallInit() {
     }
 }
 
+static inline void slideBallVtx(f32 x, f32 y, u8 a, f32 u, f32 v) {
+    GXFifoNV.f32 = x;
+    GXFifoNV.f32 = y;
+    GXFifoNV.u8 = 0xFF;
+    GXFifoNV.u8 = 0xFF;
+    GXFifoNV.u8 = 0xFF;
+    GXFifoNV.u8 = a;
+    GXFifoNV.f32 = u;
+    GXFifoNV.f32 = v;
+}
+
 static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32 elapsed, f32 duration, f32 hookElapsed, f32 hookDuration, void* tex) {
-    FADE_EFFECT_BOUND* e;
+    u8 alpha;
+    int i;
+    GSgfxLayer* layer;
     GSlayerCam* cam;
     f32 mtx[4][4];
     f32 progress;
-    GSgfxLayer* layer;
-    u8 alpha;
-    int i;
     GStexture* t0;
     GStexture* t;
     GSvec c;
@@ -1775,13 +1784,16 @@ static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32
     layer->texSelect(0, t);
     layer->primitiveType(0x80);
     layer->beginSurface(0x30);
-    e = _fadeEffectBound;
-    for (i = 0; i < 12; i++) {
-        FADE_EFFECT_BOUND* b = &e[i];
+    for (int k = 0; k < 12; k++) {
+        FADE_EFFECT_BOUND* b = &_fadeEffectBound[k];
         f32 x0;
         f32 x1;
+        f32 y0;
+        f32 y1;
         f32 u0;
+        f32 v0;
         f32 u1;
+        f32 v1;
         if ((f32)b->vx > 0.0f) {
             x0 = b->x;
             if (x0 < -1.0f) {
@@ -1799,42 +1811,14 @@ static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32
             u1 = 1.0f;
             u0 = (640.0f - x1) / 640.0f;
         }
-        f32 y0 = b->y - 26;
-        f32 y1 = 53.0f + y0;
-        f32 v0 = y0 / 480.0f;
-        f32 v1 = y1 / 480.0f;
-        GXFifoNV.f32 = x0;
-        GXFifoNV.f32 = y0;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = alpha;
-        GXFifoNV.f32 = u0;
-        GXFifoNV.f32 = v0;
-        GXFifoNV.f32 = x1;
-        GXFifoNV.f32 = y0;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = alpha;
-        GXFifoNV.f32 = u1;
-        GXFifoNV.f32 = v0;
-        GXFifoNV.f32 = x1;
-        GXFifoNV.f32 = y1;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = alpha;
-        GXFifoNV.f32 = u1;
-        GXFifoNV.f32 = v1;
-        GXFifoNV.f32 = x0;
-        GXFifoNV.f32 = y1;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = 0xFF;
-        GXFifoNV.u8 = alpha;
-        GXFifoNV.f32 = u0;
-        GXFifoNV.f32 = v1;
+        y0 = b->y - 26;
+        y1 = 53.0f + y0;
+        v0 = y0 / 480.0f;
+        v1 = y1 / 480.0f;
+        slideBallVtx(x0, y0, alpha, u0, v0);
+        slideBallVtx(x1, y0, alpha, u1, v0);
+        slideBallVtx(x1, y1, alpha, u1, v1);
+        slideBallVtx(x0, y1, alpha, u0, v1);
     }
     layer->endSurface();
     layer->setRenderStateAndSelect(GSgfxVFBuildTemp(0, 4, 0, 0, 1, 5, 1, 1, 4));
@@ -1842,7 +1826,8 @@ static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32
     layer->texSelect(0, t0);
     layer->primitiveType(0x80);
     layer->beginSurface(0x60);
-    for (i = 0; i < 12; e++, i++) {
+    for (i = 0; i < 12; i++) {
+        FADE_EFFECT_BOUND* e = &_fadeEffectBound[i];
         f32 xe;
         if (e->vx > 0) {
             xe = e->x - 320.0f;
@@ -3133,6 +3118,10 @@ static void _fadeDistortionDoAverage(u32 amount) {
     }
 }
 
+static inline void _identCam(GSlayerCam* cam) {
+    memcpy(cam->data + 1, &mtxIdent, 0x30);
+    cam->data[0] |= 1;
+}
 static bool fadeEffectHookFunction_distortion_yoko(GSgfxLayerID id, bool pending, f32 elapsed, f32 duration, f32 hookElapsed, f32 hookDuration, void* tex) {
     GSgfxLayer* layer = GSgfxLayerFindByID(id);
     if (layer == 0) {
@@ -3187,9 +3176,7 @@ static bool fadeEffectHookFunction_distortion_yoko(GSgfxLayerID id, bool pending
     f32 mtx[4][4];
     GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
     layer->orthographicProjection(mtx);
-    GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
-    memcpy(cam->data + 1, &mtxIdent, 0x30);
-    cam->data[0] |= 1;
+    _identCam((*(GSlayerCam**)&layer->matrixStack));
     layer->projectionDepthRange(0.0f, 30000.0f);
     layer->blendMode(1, 4, 5, true);
     layer->pixelMode(true, true, false);
@@ -3242,9 +3229,10 @@ static bool fadeEffectHookFunction_distortion_yoko(GSgfxLayerID id, bool pending
         c.y = 240.0f + _fadeEffectWork.value;
         break;
     }
-    f32 dir = _fadeEffectWork.unk0E != 0 ? 3.0f : -3.0f;
     c.z = 0.0f;
-    _fadeEffectSnapshotFadeFunction(layer, t, &c, 1.0f, dir * ((1.0f - progress) * (1.0f - hprogress)), progress, 0.5f);
+    f32 dir = _fadeEffectWork.unk0E != 0 ? 3.0f : -3.0f;
+    dir *= (1.0f - progress) * (1.0f - hprogress);
+    _fadeEffectSnapshotFadeFunction(layer, t, &c, 1.0f, dir, progress, 0.5f);
     return pending;
 }
 
@@ -3519,154 +3507,25 @@ static bool fadeEffectHookFunction_trainer_second(GSgfxLayerID id, bool pending,
     
         layer->tgenFunc(0, (GSgfxTgenFunc)1, (GSgfxTgenSrc)4, 0, false, 0);
         layer->tgenFunc(1, (GSgfxTgenFunc)1, (GSgfxTgenSrc)5, 0, false, 0);
-        LAYER_F(layer, u8*, 0xEAC, hw.nTevStages) = 3;
-        LAYER_F(layer, u32*, 0x16CC, dirty[0].tev) |= 0x1;
-        LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-        LAYER_F(layer, u32*, 0x1784, dirty[1].tev) |= 0x1;
-        LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-        GStexture* t0 = (GStexture*)_fadeEffectWork.tex0;
-        if ((*(void**)&layer->dirty[0].tex[0]) != t0 || (*(void**)&layer->dirty[1].tex[0]) != t0 || t0->unk7 != 0) {
-    (*(void**)&layer->dirty[0].tex[0]) = t0;
-    LAYER_F(layer, u32*, 0x173C, dirty[0].texMask) |= 0x1;
-    (*(void**)&layer->dirty[1].tex[0]) = t0;
-    LAYER_F(layer, u32*, 0x17F4, dirty[1].texMask) |= 0x1;
-        }
-    LAYER_F(layer, u32*, 0xEB0, hw.tevOrder[0][0]) = 0;
-    LAYER_F(layer, u32*, 0xEB4, hw.tevOrder[0][1]) = 0;
-    LAYER_F(layer, u32*, 0xEB8, hw.tevOrder[0][2]) = 4;
-    LAYER_F(layer, u32*, 0x16D0, dirty[0].tevOrder) |= 0x1;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1788, dirty[1].tevOrder) |= 0x1;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1170, hw.colorOp[0].op) = 8;
-    LAYER_F(layer, u32*, 0x1174, hw.colorOp[0].bias) = 0;
-    LAYER_F(layer, u32*, 0x1178, hw.colorOp[0].scale) = 0;
-    LAYER_F(layer, u8*, 0x117C, hw.colorOp[0].clamp) = 0;
-    LAYER_F(layer, u32*, 0x1180, hw.colorOp[0].reg) = 0;
-    LAYER_F(layer, u32*, 0x16DC, dirty[0].colorOp) |= 0x1;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1794, dirty[1].colorOp) |= 0x1;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0xF70, hw.colorIn[0][0]) = 8;
-    LAYER_F(layer, u32*, 0xF74, hw.colorIn[0][1]) = 13;
-    LAYER_F(layer, u32*, 0xF78, hw.colorIn[0][2]) = 12;
-    LAYER_F(layer, u32*, 0xF7C, hw.colorIn[0][3]) = 15;
-    LAYER_F(layer, u32*, 0x16D4, dirty[0].colorIn) |= 0x1;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x178C, dirty[1].colorIn) |= 0x1;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x12B0, hw.alphaOp[0].op) = 0;
-    LAYER_F(layer, u32*, 0x12B4, hw.alphaOp[0].bias) = 0;
-    LAYER_F(layer, u32*, 0x12B8, hw.alphaOp[0].scale) = 0;
-    LAYER_F(layer, u8*, 0x12BC, hw.alphaOp[0].clamp) = 0;
-    LAYER_F(layer, u32*, 0x12C0, hw.alphaOp[0].reg) = 0;
-    LAYER_F(layer, u32*, 0x16E0, dirty[0].alphaOp) |= 0x1;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1798, dirty[1].alphaOp) |= 0x1;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1070, hw.alphaIn[0][0]) = 7;
-    LAYER_F(layer, u32*, 0x1074, hw.alphaIn[0][1]) = 7;
-    LAYER_F(layer, u32*, 0x1078, hw.alphaIn[0][2]) = 7;
-    LAYER_F(layer, u32*, 0x107C, hw.alphaIn[0][3]) = 4;
-    LAYER_F(layer, u32*, 0x16D8, dirty[0].alphaIn) |= 0x1;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= 0x1;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-        GStexture* t1 = (GStexture*)_fadeEffectWork.tex1;
-        if (LAYER_F(layer, GStexture**, 0x1744, dirty[0].tex[1]) != t1 || LAYER_F(layer, GStexture**, 0x17FC, dirty[1].tex[1]) != t1 || t1->unk7 != 0) {
-    LAYER_F(layer, GStexture**, 0x1744, dirty[0].tex[1]) = t1;
-    LAYER_F(layer, u32*, 0x173C, dirty[0].texMask) |= 0x2;
-    LAYER_F(layer, GStexture**, 0x17FC, dirty[1].tex[1]) = t1;
-    LAYER_F(layer, u32*, 0x17F4, dirty[1].texMask) |= 0x2;
-        }
-    LAYER_F(layer, u32*, 0xEBC, hw.tevOrder[1][0]) = 0;
-    LAYER_F(layer, u32*, 0xEC0, hw.tevOrder[1][1]) = 1;
-    LAYER_F(layer, u32*, 0xEC4, hw.tevOrder[1][2]) = 4;
-    LAYER_F(layer, u32*, 0x16D0, dirty[0].tevOrder) |= 0x2;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1788, dirty[1].tevOrder) |= 0x2;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1184, hw.colorOp[1].op) = 0;
-    LAYER_F(layer, u32*, 0x1188, hw.colorOp[1].bias) = 0;
-    LAYER_F(layer, u32*, 0x118C, hw.colorOp[1].scale) = 0;
-    LAYER_F(layer, u8*, 0x1190, hw.colorOp[1].clamp) = 0;
-    LAYER_F(layer, u32*, 0x1194, hw.colorOp[1].reg) = 0;
-    LAYER_F(layer, u32*, 0x16DC, dirty[0].colorOp) |= 0x2;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1794, dirty[1].colorOp) |= 0x2;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0xF80, hw.colorIn[1][0]) = 15;
-    LAYER_F(layer, u32*, 0xF84, hw.colorIn[1][1]) = 15;
-    LAYER_F(layer, u32*, 0xF88, hw.colorIn[1][2]) = 15;
-    LAYER_F(layer, u32*, 0xF8C, hw.colorIn[1][3]) = 0;
-    LAYER_F(layer, u32*, 0x16D4, dirty[0].colorIn) |= 0x2;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x178C, dirty[1].colorIn) |= 0x2;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x12C4, hw.alphaOp[1].op) = 1;
-    LAYER_F(layer, u32*, 0x12C8, hw.alphaOp[1].bias) = 0;
-    LAYER_F(layer, u32*, 0x12CC, hw.alphaOp[1].scale) = 0;
-    LAYER_F(layer, u8*, 0x12D0, hw.alphaOp[1].clamp) = 0;
-    LAYER_F(layer, u32*, 0x12D4, hw.alphaOp[1].reg) = 0;
-    LAYER_F(layer, u32*, 0x16E0, dirty[0].alphaOp) |= 0x2;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1798, dirty[1].alphaOp) |= 0x2;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1080, hw.alphaIn[1][0]) = 4;
-    LAYER_F(layer, u32*, 0x1084, hw.alphaIn[1][1]) = 7;
-    LAYER_F(layer, u32*, 0x1088, hw.alphaIn[1][2]) = 7;
-    LAYER_F(layer, u32*, 0x108C, hw.alphaIn[1][3]) = 0;
-    LAYER_F(layer, u32*, 0x16D8, dirty[0].alphaIn) |= 0x2;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= 0x2;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-        if (LAYER_F(layer, GStexture**, 0x1748, dirty[0].tex[2]) != t || LAYER_F(layer, GStexture**, 0x1800, dirty[1].tex[2]) != t || t->unk7 != 0) {
-    LAYER_F(layer, GStexture**, 0x1748, dirty[0].tex[2]) = t;
-    LAYER_F(layer, u32*, 0x173C, dirty[0].texMask) |= 0x4;
-    LAYER_F(layer, GStexture**, 0x1800, dirty[1].tex[2]) = t;
-    LAYER_F(layer, u32*, 0x17F4, dirty[1].texMask) |= 0x4;
-        }
-    LAYER_F(layer, u32*, 0xEC8, hw.tevOrder[2][0]) = 1;
-    LAYER_F(layer, u32*, 0xECC, hw.tevOrder[2][1]) = 2;
-    LAYER_F(layer, u32*, 0xED0, hw.tevOrder[2][2]) = 4;
-    LAYER_F(layer, u32*, 0x16D0, dirty[0].tevOrder) |= 0x4;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1788, dirty[1].tevOrder) |= 0x4;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1198, hw.colorOp[2].op) = 0;
-    LAYER_F(layer, u32*, 0x119C, hw.colorOp[2].bias) = 0;
-    LAYER_F(layer, u32*, 0x11A0, hw.colorOp[2].scale) = 0;
-    LAYER_F(layer, u8*, 0x11A4, hw.colorOp[2].clamp) = 0;
-    LAYER_F(layer, u32*, 0x11A8, hw.colorOp[2].reg) = 0;
-    LAYER_F(layer, u32*, 0x16DC, dirty[0].colorOp) |= 0x4;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1794, dirty[1].colorOp) |= 0x4;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0xF90, hw.colorIn[2][0]) = 15;
-    LAYER_F(layer, u32*, 0xF94, hw.colorIn[2][1]) = 8;
-    LAYER_F(layer, u32*, 0xF98, hw.colorIn[2][2]) = 0;
-    LAYER_F(layer, u32*, 0xF9C, hw.colorIn[2][3]) = 15;
-    LAYER_F(layer, u32*, 0x16D4, dirty[0].colorIn) |= 0x4;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x178C, dirty[1].colorIn) |= 0x4;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x12D8, hw.alphaOp[2].op) = 0;
-    LAYER_F(layer, u32*, 0x12DC, hw.alphaOp[2].bias) = 0;
-    LAYER_F(layer, u32*, 0x12E0, hw.alphaOp[2].scale) = 0;
-    LAYER_F(layer, u8*, 0x12E4, hw.alphaOp[2].clamp) = 0;
-    LAYER_F(layer, u32*, 0x12E8, hw.alphaOp[2].reg) = 0;
-    LAYER_F(layer, u32*, 0x16E0, dirty[0].alphaOp) |= 0x4;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1798, dirty[1].alphaOp) |= 0x4;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1090, hw.alphaIn[2][0]) = 7;
-    LAYER_F(layer, u32*, 0x1094, hw.alphaIn[2][1]) = 5;
-    LAYER_F(layer, u32*, 0x1098, hw.alphaIn[2][2]) = 0;
-    LAYER_F(layer, u32*, 0x109C, hw.alphaIn[2][3]) = 7;
-    LAYER_F(layer, u32*, 0x16D8, dirty[0].alphaIn) |= 0x4;
-    LAYER_F(layer, u32*, 0x16A8, dirty[0].groups) |= 0x8;
-    LAYER_F(layer, u32*, 0x1790, dirty[1].alphaIn) |= 0x4;
-    LAYER_F(layer, u32*, 0x1760, dirty[1].groups) |= 0x8;
+        layer->tunitStageCount(3);
+        layer->texSelect(0, (GStexture*)_fadeEffectWork.tex0);
+        layer->tunitMapping(0, 0, 0, 0);
+        layer->tunitColorOp(0, 8, 0, 0, false, 0);
+        layer->tunitColorArg(0, 8, 13, 12, 15);
+        layer->tunitAlphaOp(0, 0, 0, 0, false, 0);
+        layer->tunitAlphaArg(0, 7, 7, 7, 4);
+        layer->texSelect(1, (GStexture*)_fadeEffectWork.tex1);
+        layer->tunitMapping(1, 0, 1, 0);
+        layer->tunitColorOp(1, 0, 0, 0, false, 0);
+        layer->tunitColorArg(1, 15, 15, 15, 0);
+        layer->tunitAlphaOp(1, 1, 0, 0, false, 0);
+        layer->tunitAlphaArg(1, 4, 7, 7, 0);
+        layer->texSelect(2, t);
+        layer->tunitMapping(2, 1, 2, 0);
+        layer->tunitColorOp(2, 0, 0, 0, false, 0);
+        layer->tunitColorArg(2, 15, 8, 0, 15);
+        layer->tunitAlphaOp(2, 0, 0, 0, false, 0);
+        layer->tunitAlphaArg(2, 7, 5, 0, 7);
         (*(GSgfxVF**)&layer->curVF) = (GSgfxVF*)_fadeEffectTrainer_vf;
         layer->primitiveType(0x98);
         c.x = 320.0f;
@@ -4299,6 +4158,14 @@ static void _fadeVirtualHexaDecayRibbonUpdate() {
     }
 }
 
+static inline void hexVtx(s16 x, s16 y, u8 r, u8 g, u8 b, u8 a) {
+    GXFifoNV.s16 = x;
+    GXFifoNV.s16 = y;
+    GXFifoNV.u8 = r;
+    GXFifoNV.u8 = g;
+    GXFifoNV.u8 = b;
+    GXFifoNV.u8 = a;
+}
 static void _fadeVirtualHexaDecayLineDraw(GSgfxLayer* layer, f32 alphaf) {
     if (alphaf < 0.00001f) {
         return;
@@ -4328,8 +4195,6 @@ static void _fadeVirtualHexaDecayLineDraw(GSgfxLayer* layer, f32 alphaf) {
         (*(u32*)&layer->dirty[0].groups) |= 1;
         (*(u32*)&layer->dirty[1].geom) |= 4;
         (*(u32*)&layer->dirty[1].groups) |= 1;
-        s16 x;
-        s16 y;
         int side;
         int i;
         int j;
@@ -4349,14 +4214,7 @@ static void _fadeVirtualHexaDecayLineDraw(GSgfxLayer* layer, f32 alphaf) {
                         } else {
                             k = 2;
                         }
-                        x = e->pts[j][0];
-                        y = e->pts[j][1];
-                        GXFifoNV.s16 = x;
-                        GXFifoNV.s16 = y;
-                        GXFifoNV.u8 = cr[k];
-                        GXFifoNV.u8 = cg[k];
-                        GXFifoNV.u8 = cb[k];
-                        GXFifoNV.u8 = a;
+                        hexVtx(e->pts[j][0], e->pts[j][1], cr[k], cg[k], cb[k], a);
                     }
                     layer->endSurface();
                 }

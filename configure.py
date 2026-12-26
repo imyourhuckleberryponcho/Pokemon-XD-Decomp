@@ -779,7 +779,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/dbgMenuItemCreate.cpp"),
             Object(MatchingFor("GXXE01"), "game/dbgMenuRelive.cpp"),
             Object(MatchingFor("GXXE01"), "game/dbgMenuToolBattle.cpp"),
-            Object(NonMatching, "game/dbgMenuSub.cpp", extra_cflags=["-inline deferred"]),
+            Object(MatchingFor("GXXE01"), "game/dbgMenuSub.cpp", mw_version="GC/1.3", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/dbgMenuMenu.cpp", extra_cflags=["-inline noauto,deferred"]),
         ]
     },
@@ -791,7 +791,7 @@ config.libs = [
         "objects": [
             Object(MatchingFor("GXXE01"), "game/menuData.c"),
             Object(MatchingFor("GXXE01"), "game/menuTool.cpp"),
-            Object(NonMatching, "game/menuColosseumBattleConnection.cpp"),
+            Object(MatchingFor("GXXE01"), "game/menuColosseumBattleConnection.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuSeq.c"),
             Object(MatchingFor("GXXE01"), "game/menuSprite.c"),
             Object(MatchingFor("GXXE01"), "game/menuPokeCoupon.cpp"),
@@ -800,17 +800,17 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/menuWorldMapMX.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuItemMX.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuPokemon.cpp", extra_cflags=["-inline noauto,deferred"]),
-            Object(NonMatching, "game/menuFightStatus.cpp"),
+            Object(MatchingFor("GXXE01"), "game/menuFightStatus.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuFight.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/menuPocketTool.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/menuPocket.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuTop.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/menuNameEntry.cpp", extra_cflags=["-inline noauto,deferred"]),
-            Object(NonMatching, "game/menuPokemonStatus.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(Matching, "game/menuPokemonStatus.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuItemTool.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuSaveLoad.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuPda.cpp", extra_cflags=["-inline noauto,deferred"]),
-            Object(NonMatching, "game/menuReliveHall.cpp", extra_cflags=["-inline noauto"]),
+            Object(MatchingFor("GXXE01"), "game/menuReliveHall.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuPdaSearcher.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuPdaMailXD.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuPdaMailList.XD.cpp", extra_cflags=["-inline noauto"]),
@@ -829,9 +829,9 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/menuPdaDPMonitor.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/menuPdaDPMonitorList.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/menuPdaSub.cpp"),
-            Object(NonMatching, "game/menuPdaMemoXD.cpp", extra_cflags=["-inline noauto,deferred"]),
-            Object(NonMatching, "game/menuPdaMemoListXD.cpp", extra_cflags=["-inline noauto"]),
-            Object(NonMatching, "game/menuPcBoxPokemon.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(Matching, "game/menuPdaMemoXD.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(MatchingFor("GXXE01"), "game/menuPdaMemoListXD.cpp", extra_cflags=["-inline noauto"]),
+            Object(MatchingFor("GXXE01"), "game/menuPcBoxPokemon.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuField.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuScript.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuReliveMeter.cpp"),
@@ -843,13 +843,13 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/menuInterrupt.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuPcBoxNew.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/menuPcBoxDouguNew.cpp", extra_cflags=["-inline noauto,deferred"]),
-            Object(NonMatching, "game/menuCB_externDB.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(Matching, "game/menuCB_externDB.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuDataBios.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuPanel.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/menuCB_Sub1.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/menuLogoDemo.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/menuHologram.cpp", extra_cflags=["-inline noauto,deferred"]),
-            Object(NonMatching, "game/menuBingo.cpp"),
+            Object(MatchingFor("GXXE01"), "game/menuBingo.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuItemBT.c"),
             Object(MatchingFor("GXXE01"), "game/menuReliveHallTutorial.cpp"),
             Object(MatchingFor("GXXE01"), "game/menuPokemonChange.cpp", extra_cflags=["-inline noauto,deferred"]),
@@ -901,7 +901,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmemman/memOverride.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmemman/OSAlloc.cpp", extra_cflags=["-opt level=0", "-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmemman/sysdolmem.cpp", extra_cflags=["-opt level=0"]),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSmemman/poolAlloc.cpp", extra_cflags=["-opt level=0"]),
+            Object(Matching, "game/pxdvs/GSAPI/GSmemman/poolAlloc.cpp", extra_cflags=["-opt level=0"]),
 
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GScamera/GScamera.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSlight/GSlight.cpp", extra_cflags=["-inline deferred"]),
@@ -924,7 +924,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmodel/animation.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmodel/GSmodel.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmodel/GSmodelExt.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSmodel/parse.cpp", extra_cflags=["-inline deferred"]),
+            Object(Matching, "game/pxdvs/GSAPI/GSmodel/parse.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmodel/part.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmodel/save_state.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmodel/shadow.cpp"),
@@ -938,7 +938,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSres/GSres.cpp"),
 
             # GSmsg
-            Object(NonMatching, "game/pxdvs/GSAPI/GSmsg/GSmsg.cpp", extra_cflags=["-inline deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmsg/GSmsg.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmsg/sprite.cpp"),
 
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgapp/GSgapp.cpp"),
@@ -958,15 +958,15 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/GSparticle.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peParticle.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peNode.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSparticle/peBank.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSparticle/peEmitter.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peBank.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peEmitter.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peModel.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peContainer.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peDistortion.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peParticleStrip.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/peSpline.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSparticle/particleEngine.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSparticle/peShape.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSparticle/particleEngine.cpp"),
+            Object(Matching, "game/pxdvs/GSAPI/GSparticle/peShape.cpp", extra_cflags=["-inline deferred"]),
 
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSeffect/GSeffect.cpp"),
 
@@ -997,10 +997,10 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmovie/THPDec.cpp", mw_version="GC/1.2.5n", cflags=[f for f in cflags_runtime if f not in ("-gccinc", "-str reuse,pool,readonly")] + ["-lang=c", "-i include/libc"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSmovie/THPAudio.cpp", mw_version="GC/1.2.5n", cflags=[f for f in cflags_runtime if f not in ("-gccinc", "-str reuse,pool,readonly")] + ["-lang=c", "-i include/libc"]),
 
-            Object(NonMatching, "game/pxdvs/GSAPI/GSlensFlare/GSlensFlare.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSlensFlare/GSlensFlare.cpp"),
 
             # GSScript
-            Object(NonMatching, "game/pxdvs/GSAPI/GSScript/tiga.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSScript/tiga.cpp", extra_cflags=["-inline noauto,deferred", "-sym on"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSScript/tvariant.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSScript/chank.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSScript/defobj.cpp"),
@@ -1014,8 +1014,8 @@ config.libs = [
 
             # GSshape
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSshape/shapeAnim.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSshape/shapeObject.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSshape/shapeRender.cpp", extra_cflags=["-inline deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSshape/shapeObject.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSshape/shapeRender.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSshape/GSshape.cpp", extra_cflags=["-inline deferred"]),
 
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSstream/GSstream.cpp"),
@@ -1024,25 +1024,25 @@ config.libs = [
             # GSgfxM
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/backfb.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/GSgfx.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSgfxM/layer.cpp"),
+            Object(Matching, "game/pxdvs/GSAPI/GSgfxM/layer.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/render.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/perfbar.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSgfxM/token.cpp"),
+            Object(Matching, "game/pxdvs/GSAPI/GSgfxM/token.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/project.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/halt.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSgfxM/video.cpp", extra_cflags=["-inline noauto"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/video.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/gpu.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSgfxM/vf.cpp", extra_cflags=["-inline noauto"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/vf.cpp", extra_cflags=["-inline auto"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/dl.cpp", extra_cflags=["-inline deferred"]),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSgfxM/layerState.cpp"),
+            Object(Matching, "game/pxdvs/GSAPI/GSgfxM/layerState.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/matrixStack.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/layerFunc.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/renderModule.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/c_func.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/layerConfig.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/light_gfxm.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSgfxM/layerEffect.cpp"),
-            Object(NonMatching, "game/pxdvs/GSAPI/GSgfxM/gamecube.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/layerEffect.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/gamecube.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/screenshot.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/capture.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/GSAPI/GSgfxM/reset.cpp"),
@@ -1062,7 +1062,7 @@ config.libs = [
             # menu
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/menu/winSprite.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/menu/menu.cpp", extra_cflags=["-inline noauto"]),
-            Object(NonMatching, "game/pxdvs/app/menu/menuFace.cpp", extra_cflags=["-inline noauto"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/menu/menuFace.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/menu/menuFaceBios.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/menu/menuModel.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/menu/menuOffScreen.cpp", extra_cflags=["-inline noauto"]),
@@ -1075,7 +1075,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/zokusei/zokuseiBios.cpp", extra_cflags=["-opt level=0"]),
 
             # floor
-            Object(NonMatching, "game/pxdvs/app/floor/floor.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floor.cpp", extra_cflags=["-inline noauto,deferred", "-sym on"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorEvent.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorCharacterBios.cpp", extra_cflags=["-inline off"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorDataBios.cpp"),
@@ -1083,7 +1083,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorFieldCameraEditor.cpp", extra_cflags=["-inline off"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorOffscreen.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorManager.cpp", extra_cflags=["-inline off"]),
-            Object(NonMatching, "game/pxdvs/app/floor/floorModule.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorModule.cpp", extra_cflags=["-inline off,deferred", "-sym on"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorStack.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorLoad.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/floor/floorScript.cpp"),
@@ -1103,7 +1103,7 @@ config.libs = [
             # hero
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/hero/hero.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/hero/heroBios.cpp"),
-            Object(NonMatching, "game/pxdvs/app/hero/heroMove.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(Matching, "game/pxdvs/app/hero/heroMove.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/hero/heroPokemonGet.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/hero/heroMemberFunctions.cpp", extra_cflags=["-inline noauto"]),
 
@@ -1115,7 +1115,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/msgctrl/msgctrlcode.c"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/msgctrl/msgctrl.cpp", extra_cflags=["-inline deferred"]),
 
-            Object(NonMatching, "game/pxdvs/app/dbgMenu/dbgMenu.cpp", extra_cflags=["-inline auto,deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/dbgMenu/dbgMenu.cpp", extra_cflags=["-inline auto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/pcbox/pcbox.cpp"),
 
             # gamedata
@@ -1168,7 +1168,7 @@ config.libs = [
 
             # fade
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fade/fade.cpp", extra_cflags=["-inline noauto,deferred"]),
-            Object(NonMatching, "game/pxdvs/app/fade/fade_effect.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fade/fade_effect.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fade/fade_fluid.cpp", extra_cflags=["-inline noauto"]),
 
             # script
@@ -1183,7 +1183,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/script/contSave.cpp"),
 
             # memcard
-            Object(NonMatching, "game/pxdvs/app/memcard/memcard.cpp", extra_cflags=["-inline deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/memcard/memcard.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/memcard/savedata.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/memcard/savedataBios.cpp"),
 
@@ -1205,12 +1205,12 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/pokemonWazaWZXData.c"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/unknownPokemonPKXData.c"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/rarePokemonPKXData.c"),
-            Object(NonMatching, "game/pxdvs/app/wazaSequence/wazaSequence.cpp", extra_cflags=["-inline deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/wazaSequence.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/wazaSequenceSys.cpp"),
-            Object(NonMatching, "game/pxdvs/app/wazaSequence/modelSequence.cpp", extra_cflags=["-inline deferred"]),
+            Object(Matching, "game/pxdvs/app/wazaSequence/modelSequence.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/nullSequence.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/wazaResourceData.c"),
-            Object(NonMatching, "game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp", extra_cflags=["-inline deferred"]),
+            Object(Matching, "game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/deoxyspokemonPKXData.c"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/rareDeoxysPokemonPKXData.c"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/wazaSequence/pachiru.cpp"),
@@ -1237,7 +1237,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSideBios.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSide.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSideDB.cpp"),
-            Object(NonMatching, "game/pxdvs/app/fight/fightTrainer.cpp", extra_cflags=["-O4,s", "-inline deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainer.cpp", extra_cflags=["-O4,s", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerBios.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerDB.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerEnemy.cpp", extra_cflags=["-O4,s"]),
@@ -1248,7 +1248,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightPokemonEnemy.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightActionBios.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightAction.cpp", extra_cflags=["-O4,s", "-inline noauto"]),
-            Object(NonMatching, "game/pxdvs/app/fight/fightActionFlow.cpp", extra_cflags=["-O4,s"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightActionFlow.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightActionDisp.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightKouka.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightKoukaBios.cpp"),
@@ -1279,16 +1279,16 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiWazaHit.cpp", extra_cflags=["-O4,s", "-lang=c"]),
 
             # fightSeq
-            Object(NonMatching, "game/pxdvs/app/fight/fightSeq/fightSeqItem.c"),
-            Object(NonMatching, "game/pxdvs/app/fight/fightSeq/fightSeqWaza.c"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqItem.s"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqWaza.s"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp", extra_cflags=["-O4,s"]),
-            Object(NonMatching, "game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp", extra_cflags=["-inline noauto"]),
-            Object(NonMatching, "game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp", extra_cflags=["-O4,s"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp", extra_cflags=["-inline noauto"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqMsg.c"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqStatus.cpp"),
-            Object(NonMatching, "game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp"),
-            Object(NonMatching, "game/pxdvs/app/fight/fightSeq/fightSeq.cpp", extra_cflags=["-O4,s", "-inline noauto"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightSeq.cpp", extra_cflags=["-O4,s", "-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightSeq/fightWazaWzx.cpp"),
 
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/toolentry/toolentry.cpp", extra_cflags=["-O4,s"]),
@@ -1315,7 +1315,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/effectEditor/effectEditor.cpp"),
 
             # flashmenu
-            Object(NonMatching, "game/pxdvs/app/flashmenu/flashmenu.cpp"),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/flashmenu/flashmenu.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/flashmenu/flashcalc.cpp", extra_cflags=["-inline noauto"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/flashmenu/vecGraph.cpp", extra_cflags=["-inline auto"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/flashmenu/flashsystem.cpp"),
@@ -1325,8 +1325,8 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/deck/deckGroupData.c"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/deck/deckDataVirtualBios.cpp"),
 
-            Object(NonMatching, "game/pxdvs/app/reliveHall/reliveHall.cpp", extra_cflags=["-inline noauto,deferred"]),
-            Object(NonMatching, "game/pxdvs/app/ant/ant.cpp", extra_cflags=["-inline deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/reliveHall/reliveHall.cpp", extra_cflags=["-inline noauto,deferred"]),
+            Object(Matching, "game/pxdvs/app/ant/ant.cpp", extra_cflags=["-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/mball/mballBios.cpp"),
 
             # ribbon
@@ -1346,7 +1346,7 @@ config.libs = [
             # people
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/people/peopleInfoBios.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/people/peopleBios.cpp"),
-            Object(NonMatching, "game/pxdvs/app/people/people.cpp", extra_cflags=["-inline noauto"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/people/people.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/people/peopleViewer.cpp", extra_cflags=["-inline noauto,deferred"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/people/peoplePartAnimation.cpp"),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/people/peopleSave.cpp"),
@@ -1357,15 +1357,15 @@ config.libs = [
 
             # mewwaza
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/mewwaza/mewwazadata.c"),
-            Object(NonMatching, "game/pxdvs/app/mewwaza/mewwaza.cpp", extra_cflags=["-O4,s", "-inline noauto,deferred"]),
+            Object(Matching, "game/pxdvs/app/mewwaza/mewwaza.cpp", extra_cflags=["-O4,s", "-inline noauto,deferred"]),
 
             # fightAiM
-            Object(NonMatching, "game/pxdvs/app/fight/fightTrainerAi.cpp", extra_cflags=["-O4,s"]),
-            Object(NonMatching, "game/pxdvs/app/fight/fightTrainerAiCombo.cpp", extra_cflags=["-O4,s"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAi.cpp", extra_cflags=["-O4,s", "-inline noauto,deferred"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiCombo.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiItem.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiIrekae.cpp", extra_cflags=["-O4,s"]),
-            Object(NonMatching, "game/pxdvs/app/fight/fightTrainerAiComboFunc.cpp", extra_cflags=["-O4,s"]),
-            Object(NonMatching, "game/pxdvs/app/fight/fightTrainerAiWaza.cpp", extra_cflags=["-O4,s"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiComboFunc.cpp", extra_cflags=["-O4,s"]),
+            Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiWaza.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiWazaDamage.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiWazaDamageFightPokemon.cpp", extra_cflags=["-O4,s"]),
             Object(MatchingFor("GXXE01"), "game/pxdvs/app/fight/fightTrainerAiWazaValue.cpp", extra_cflags=["-O4,s"]),
@@ -1407,7 +1407,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/particle/pslist.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/particle/particle.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/particle/psappsrt.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
-            Object(NonMatching, "game/maximum/GSAPI/particle/psdisp.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
+            Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/particle/psdisp.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/particle/psdisptev.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/particle/psinterpret.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/particle/generator.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
@@ -1426,7 +1426,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/hash.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/id.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/initialize.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
-            Object(NonMatching, "game/maximum/GSAPI/baselib/jobj.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
+            Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/jobj.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/list.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/lobj.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/memory.cpp", extra_cflags=["-lang=c"]),
@@ -1442,7 +1442,7 @@ config.libs = [
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/spline.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/state.cpp", extra_cflags=["-lang=c", "-inline deferred"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/tev.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
-            Object(NonMatching, "game/maximum/GSAPI/baselib/texp.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
+            Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/texp.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/texpdag.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/texpopt.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),
             Object(MatchingFor("GXXE01"), "game/maximum/GSAPI/baselib/tobj.cpp", extra_cflags=["-lang=c", "-inline deferred", "-i include/hsd_ref", "-i include/libc"]),

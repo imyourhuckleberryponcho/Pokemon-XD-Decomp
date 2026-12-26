@@ -135,23 +135,7 @@ public:
     s32 tell() const { return current - begin; }
 };
 
-class CChank {
-public:
-    char* m_data;
-    char* m_end;
-    s32 m_count;
-
-    CChank();
-    virtual ~CChank() {}
-    char* searchSubChankID(const char* id);
-    char* searchChankID(const char* id, s32 no);
-};
-
-class CChankBlock : public CChank {
-public:
-    virtual ~CChankBlock() {}
-    BOOL loadFromMemory(char* data, char* id);
-};
+#include "game/pxdvs/GSAPI/GSScript/chank.hpp"
 
 void* operator new(size_t);
 void* operator new[](size_t);
@@ -245,6 +229,7 @@ struct tigaVariant {
     inline void setInteger(s32 n) { type = 1; value.integer = n; }
     inline void setSingle(f32 n) { type = 2; value.real = n; }
     inline void clear();
+    inline void setVector(GSvec* v) { type = 4; flags = 0; value.pointer = v; }
     inline void dupIfNeeded();
     inline void assign(tigaVariant* src) {
         type = src->type;
@@ -289,6 +274,8 @@ struct TigaThread {
     void initTiga();
     void setStackArea(int, int);
     void free();
+
+    inline u32 getStackDepth() { return ((u32)ctx.sp - (u32)ctx.stackBase) >> 3; }
 };
 
 class Tiga {
@@ -339,8 +326,8 @@ public:
     virtual bool execExtendGlobalFunction(int, tigaVariant*, tigaVariant*);
     virtual s32 getExtendVariable(tigaVariant*, int, int);
     virtual s32 setExtendVariable(tigaVariant*, int, int);
-    virtual void mapping() {}
-    virtual void unmapping() {}
+    virtual void mapping();
+    virtual void unmapping();
     virtual ~Tiga();
 
     void debugDump();
@@ -393,6 +380,8 @@ inline void tigaVariant::clear()
         type = 0;
     }
 }
+
+#include "game/pxdvs/GSAPI/GSScript/tigaInline.hpp"
 
 struct CurrentGuard {
     Tiga* prev;
@@ -710,10 +699,10 @@ void Tiga::free()
     result = 0;
 }
 
-s32 Tiga::setExtendVariable(tigaVariant*, int, int) { return 0; }
-s32 Tiga::getExtendVariable(tigaVariant*, int, int) { return 0; }
-bool Tiga::execExtendGlobalFunction(int, tigaVariant*, tigaVariant*) { return 0; }
 bool Tiga::execExtendMethod(int, int, tigaVariant*, tigaVariant*) { return 0; }
+bool Tiga::execExtendGlobalFunction(int, tigaVariant*, tigaVariant*) { return 0; }
+s32 Tiga::getExtendVariable(tigaVariant*, int, int) { return 0; }
+s32 Tiga::setExtendVariable(tigaVariant*, int, int) { return 0; }
 
 void Tiga::mappingScript(char* data)
 {
@@ -1139,12 +1128,17 @@ void Tiga::calcExpr2(int op, tigaVariant* result, tigaVariant* a, tigaVariant* b
     }
 }
 
-static inline void clearTop(TigaThread* t, u8 n)
+static inline void makeVector(TigaObjManager* om, TPCCode* pc, tigaVariant* var)
 {
-    for (int i = 0; i < n; i++) {
-        t->ctx.sp->clear();
-        t->ctx.sp++;
+    if (pc[1].a == 4 && var->type != 4) {
+        var->clear();
+        var->setVector(om->newVector());
     }
+}
+
+static inline int getArg(TPCCode* pc)
+{
+    return pc->a;
 }
 
 s32 Tiga::execute(TigaThread* t)
@@ -1152,6 +1146,7 @@ s32 Tiga::execute(TigaThread* t)
     bool running = true;
     TigaContext* prevContext;
     Tiga* prevObject;
+    int i;
     TigaContext* c = &t->ctx;
     tigaVariant tmp;
     prevObject = m_cpCurrentObject;
@@ -1228,36 +1223,13 @@ s32 Tiga::execute(TigaThread* t)
             s16 index = pc->b;
             t->ctx.sp = t->ctx.sp - 1;
             if (scope == 0) {
-                tigaVariant* var = &gvars[index];
-                if (c->pc[1].a == 4 && var->type != 4) {
-                    var->clear();
-                    GSvec* vec = (GSvec*)objManager.newVector();
-                    var->type = 4;
-                    var->flags = 0;
-                    var->value.pointer = vec;
-                }
+                makeVector(&objManager, c->pc, &gvars[index]);
                 t->ctx.sp->assign(&gvars[index]);
             } else if (scope == 1) {
-                tigaVariant* var = &t->ctx.bp[index];
-                if (c->pc[1].a == 4 && var->type != 4) {
-                    var->clear();
-                    GSvec* vec = (GSvec*)objManager.newVector();
-                    var->type = 4;
-                    var->flags = 0;
-                    var->value.pointer = vec;
-                }
+                makeVector(&objManager, c->pc, &t->ctx.bp[index]);
                 t->ctx.sp->assign(&t->ctx.bp[index]);
             } else if (scope == 2) {
-                if (c->pc[1].a == 4) {
-                    tigaVariant* var = &t->ctx.regs[index];
-                    if (t->ctx.regs[index].type != 4) {
-                        var->clear();
-                        GSvec* vec = (GSvec*)objManager.newVector();
-                        t->ctx.regs[index].type = 4;
-                        t->ctx.regs[index].flags = 0;
-                        t->ctx.regs[index].value.pointer = vec;
-                    }
-                }
+                makeVector(&objManager, c->pc, &t->ctx.regs[index]);
                 t->ctx.sp->assign(&t->ctx.regs[index]);
             } else if (scope == 3) {
                 getPresetVar(t->ctx.sp, index, 0);
@@ -1272,20 +1244,14 @@ s32 Tiga::execute(TigaThread* t)
             u8 scope = pc->a & 0xF;
             s16 index = pc->b;
             if (scope == 0) {
-                tigaVariant* var = &gvars[index];
-                var->clear();
+                gvars[index].clear();
                 gvars[index].assign(t->ctx.sp);
             } else if (scope == 1) {
-                tigaVariant* var = &t->ctx.bp[index];
-                var->clear();
+                t->ctx.bp[index].clear();
                 t->ctx.bp[index].assign(t->ctx.sp);
             } else if (scope == 2) {
-                tigaVariant* var = &t->ctx.regs[index];
-                var->clear();
-                tigaVariant* src = t->ctx.sp;
-                var->type = src->type;
-                t->ctx.regs[index].flags = src->flags;
-                t->ctx.regs[index].value = src->value;
+                t->ctx.regs[index].clear();
+                t->ctx.regs[index].assign(t->ctx.sp);
             } else if (scope == 3) {
                 setPresetVar(t->ctx.sp, index, 0);
             }
@@ -1317,8 +1283,7 @@ s32 Tiga::execute(TigaThread* t)
             break;
         }
         case 6: {
-            int i;
-            int n = pc->a;
+            int n = getArg(pc);
             for (i = 0; i < n; i++) {
                 t->ctx.sp->clear();
                 t->ctx.sp++;
@@ -1330,7 +1295,7 @@ s32 Tiga::execute(TigaThread* t)
             t->ctx.sp = t->ctx.sp - 1;
             t->ctx.sp->type = 0x35;
             t->ctx.sp->value.integer = (GCsptr)(c->pc + 1);
-            c->pc = &codes[(c->pc->a << 16) + c->pc->ub];
+            c->pc = &codes[c->pc->ub + (c->pc->a << 16)];
             t->ctx.cp--;
             *t->ctx.cp = (TPCCode*)t->ctx.bp;
             t->ctx.bp = t->ctx.sp;
@@ -1365,7 +1330,7 @@ s32 Tiga::execute(TigaThread* t)
             break;
         case 10: {
             if (t->ctx.sp->value.integer != 0) {
-                c->pc = &codes[(c->pc->a << 16) + c->pc->ub];
+                c->pc = &codes[c->pc->ub + (c->pc->a << 16)];
             } else {
                 c->pc = pc + 1;
             }
@@ -1377,7 +1342,7 @@ s32 Tiga::execute(TigaThread* t)
         }
         case 11: {
             if (t->ctx.sp->value.integer == 0) {
-                c->pc = &codes[(c->pc->a << 16) + c->pc->ub];
+                c->pc = &codes[c->pc->ub + (c->pc->a << 16)];
             } else {
                 c->pc = pc + 1;
             }
@@ -1388,7 +1353,7 @@ s32 Tiga::execute(TigaThread* t)
             break;
         }
         case 12:
-            c->pc = &codes[(c->pc->a << 16) + c->pc->ub];
+            c->pc = &codes[c->pc->ub + (c->pc->a << 16)];
             break;
         case 13: {
             int n = pc->a;
@@ -1403,7 +1368,11 @@ s32 Tiga::execute(TigaThread* t)
             break;
         }
         case 14: {
-            clearTop(t, pc->a);
+            int n = getArg(pc);
+            for (i = 0; i < n; i++) {
+                t->ctx.sp->clear();
+                t->ctx.sp++;
+            }
             c->pc++;
             break;
         }
@@ -1736,7 +1705,6 @@ void Tiga::debugDump()
     GSprint(GSgfxLayerFindByName_C("debug menu"), 0xCC, 0x34, 0xE0D0FFFF, "%3.1f", timers[3]);
     GSprint(GSgfxLayerFindByName_C("debug menu"), 0x10, 0x40, 0xE0D0FFFF, "- : Line  sp  ");
     GSprint(GSgfxLayerFindByName_C("debug menu"), 0x10, 0x4C, 0xE0D0FFFF, "------------------");
-    u32 sp;
     s32 y;
     s32 i;
     for (i = 0, y = 0x58; i < 8; i++, y += 0xC) {
@@ -1744,7 +1712,7 @@ void Tiga::debugDump()
         if (t->state == 0) {
             GSprint(GSgfxLayerFindByName_C("debug menu"), 0x10, y, 0xE0D0FFFF, "%d : --", i);
         } else {
-            sp = ((u32)t->ctx.sp - (u32)t->ctx.stackBase) >> 3;
+            u32 sp = t->getStackDepth();
             FuncEntry* found = 0;
             for (FuncEntry* e = funcs; e != funcs + funcCount; e++) {
                 FuncEntry* prev = found;

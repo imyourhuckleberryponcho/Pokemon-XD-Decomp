@@ -20,11 +20,13 @@ struct GSgfxLayerTevOp {
     u8 clamp;
     s32 reg;
 };
+enum GSgfxCullType { GSGFX_CULL_NONE, GSGFX_CULL_FRONT, GSGFX_CULL_BACK, GSGFX_CULL_ALL };
+
 struct GSgfxLayerTexGen {
     s32 func;
     s32 src;
     u32 mtx;
-    u8 norm;
+    bool norm;
     u32 post;
     u8* tex;
 };
@@ -91,7 +93,7 @@ struct GSgfxLayerHW {
     u16 scissor[4];
     f32 viewport[4];
     u8 coPlanar;
-    s32 cullMode;
+    GSgfxCullType cullMode;
     s32 clipMode;
     u8 lightCount;
     u8* lights[8];

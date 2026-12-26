@@ -149,7 +149,7 @@ extern u8 fixAct_v35_1[11];
 extern u8 fixAct_v35_2[11];
 extern u8 fixAct_v18_1[11];
 extern u8 fixAct_t01_1[7];
-extern u8 fixAct_oore1[3];
+extern u8 fixAct_oore1[4];
 
 FixAiShell fixAiShell[17] = {
     {0, {0, 0}},
@@ -189,7 +189,7 @@ u8 fixAct_v35_1[11] = {4, 4, 3, 5, 2, 5, 4, 5, 4, 5, 6};
 u8 fixAct_v35_2[11] = {1, 5, 3, 4, 3, 3, 3, 3, 3, 3, 6};
 u8 fixAct_v18_1[11] = {1, 5, 1, 5, 1, 5, 1, 5, 2, 5, 6};
 u8 fixAct_t01_1[7] = {1, 5, 2, 5, 3, 5, 7};
-u8 fixAct_oore1[3] = {1, 2, 6};
+u8 fixAct_oore1[4] = {1, 2, 6};
 
 extern "C" {
 
@@ -520,10 +520,11 @@ static void _GetAllWazaTableValue_StatusDownWaza(FIGHT_TRAINER* t, FightOutPokem
     u8 k;
     u8 i;
     u8 j;
-    u32 cur;
-    u8 m;
+    u8 n;
     s16 val = *pval;
     u8 num;
+    u32 cur;
+    u8 m;
 
     tokusei[0] = 0x1D;
     tokusei[1] = 0x49;
@@ -616,8 +617,8 @@ static void _GetAllWazaTableValue_StatusDownWaza(FIGHT_TRAINER* t, FightOutPokem
                                 if ((u8)cur - (statusDownWazaTbl[j].limit - 1) <= 0) {
                                     val = 0;
                                 }
-                                for (u8 m_loop = 0; m_loop < num; m_loop++) {
-                                    if (fightAi_GetTokuseiHaveFlag(t, tbl->target[i], tokusei[m_loop]) >= 1) {
+                                for (n = 0; n < num; n++) {
+                                    if (fightAi_GetTokuseiHaveFlag(t, tbl->target[i], tokusei[n]) >= 1) {
                                         val = 0;
                                     }
                                 }

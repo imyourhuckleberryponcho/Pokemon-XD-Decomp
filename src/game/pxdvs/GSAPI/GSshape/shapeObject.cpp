@@ -51,6 +51,8 @@ struct Vec3 {
         y = _y;
         z = _z;
     }
+    inline Vec3 operator*(f32 s) const;
+    inline Vec3 operator+(const Vec3& b) const;
     Vec3& operator=(const Vec3& o) {
         x = o.x;
         y = o.y;
@@ -104,12 +106,22 @@ struct GSgfxTevOp {
     u32 reg;
 };
 
+enum GSgfxTunitKCSel { KCSel_dummy };
+enum GSgfxTunitKASel { KASel_dummy };
 struct GSgfxLayer : public GSgfxLayerData {
 public:
     void beginSurface(u16 n);
     void endSurface();
     void dlDraw(GSgfxDL* dl);
 
+    inline void tunitKColorSel(u8 stage, GSgfxTunitKCSel sel) {
+        hw.kcsel[stage] = sel;
+        GFX_DIRTY(20, 1 << stage, 0x10)
+    }
+    inline void tunitKAlphaSel(u8 stage, GSgfxTunitKASel sel) {
+        hw.kasel[stage] = sel;
+        GFX_DIRTY(21, 1 << stage, 0x10)
+    }
     void tunitAlphaOp(u8 unit, GSgfxTunitOp op, GSgfxTunitBias bias, GSgfxTunitScale scale, bool clamp,
                       GSgfxTunitReg reg) {
         hw.alphaOp[unit].op = op;
@@ -193,7 +205,7 @@ public:
         GFX_DIRTY(24, 4, 0x40)
     }
     void setCullMode(u32 mode) {
-        hw.cullMode = mode;
+        hw.cullMode = (GSgfxCullType)mode;
         GFX_DIRTY(3, 2, 2)
     }
     void blendMode(int type, u32 src, u32 dst) {
@@ -299,6 +311,9 @@ void GStextureSetWrap(GStexture* tex, u32 wrapS, u32 wrapT);
 void* GSmemAlloc(u32 size);
 void GSmemFree(void* p);
 void* memcpy(void* dst, const void* src, u32 n);
+#ifndef __MWERKS__
+#define __memcpy memcpy
+#endif
 void* memset(void* dst, int c, u32 n);
 void GSgfxVFSetArray(GSgfxVF* vf, s32, s32, void*, s32, s32);
 void GSgfxDLPrimitiveType(int type);
@@ -313,10 +328,24 @@ class GsShapeObject {
 public:
     int GetPolygonCount();
     bool FreeShapeDrawBuffer(s16 idx);
+    int GetDrawBufferSize() {
+        return data->vertCount * (data->texCount * 8 + 0x10);
+    }
     bool CreateShapeDrawBuffer(s16 idx);
     inline bool SetupVF(u16 n);
     inline f32 RimFromDot(f32 dot);
-    inline f32 RimFactor(Vec3* n, Vec3* v);
+    tagGScol4ub* GetColorPtr() {
+        return (tagGScol4ub*)colArray;
+    }
+    Vec3* GetNormalPtr() {
+        return data->pos2;
+    }
+    Vec3* GetVertexPtr() {
+        return (Vec3*)data->pos;
+    }
+    f32* GetTexCoordPtr(int i) {
+        return (f32*)texArray[i];
+    }
     void MakeMatrixBillboard(GSmtx* m, f32 f);
     bool DeformVertexCoordCylinderEx(bool useUV, const f32* A, const f32* B, bool own, f32 f1, f32 f2, bool angOwn,
                                      f32 f3, bool scaled, const f32* C);
@@ -409,15 +438,15 @@ inline float sqrtf(float x) {
     return x;
 }
 
-static inline Vec3 vscale(const Vec3* v, f32 s) {
+inline Vec3 Vec3::operator*(f32 s) const {
     Vec3 r;
-    PSVECScale(v, &r, s);
+    PSVECScale(this, &r, s);
     return r;
 }
 
-static inline Vec3 vadd(const Vec3& a, const Vec3& b) {
+inline Vec3 Vec3::operator+(const Vec3& b) const {
     Vec3 r;
-    PSVECAdd(&a, &b, &r);
+    PSVECAdd(this, &b, &r);
     return r;
 }
 
@@ -441,30 +470,27 @@ bool GsShapeObject::CreateShapeDrawBuffer(s16 idx) {
     if (idx < 0 || idx >= 0x100) {
         return false;
     }
-    drawBuf[idx] = GSmemAlloc(data->vertCount * (data->texCount * 8 + 0x10) * 2);
+    drawBuf[idx] = GSmemAlloc(GetDrawBufferSize() * 2);
     if (drawBuf[idx] == 0) {
         return false;
     }
-    u16 n = data->vertCount;
-    int i = 0;
-    int o;
+    int n;
+    int i;
     int t;
-    int size = n * 12;
-    int s4 = n * 4;
-    int s8 = n * 8;
-    for (; i < 2; i++) {
+    u8* base;
+    u8* p;
+    n = data->vertCount;
+    for (i = 0; i < 2; i++) {
         int off = 0;
         if (i != 0) {
             off = n * (data->texCount * 8 + 0x10);
         }
-        u8* base = (u8*)drawBuf[idx] + off;
-        memcpy(base, data->pos, size);
-        u8* p = base + size;
-        memcpy(p, data->col, s4);
-        t = 0;
-        o = 0;
-        for (; t < data->texCount; t++, o += 8) {
-            memcpy(p + n * (o + 4), data->tex, s8);
+        base = (u8*)drawBuf[idx] + off;
+        memcpy(base, data->pos, n * sizeof(Vec3));
+        p = base + n * sizeof(Vec3);
+        memcpy(p, data->col, n * sizeof(tagGScol4ub));
+        for (t = 0; t < data->texCount; t++) {
+            memcpy(p + n * (sizeof(tagGScol4ub) + t * (sizeof(f32) * 2)), data->tex, n * (sizeof(f32) * 2));
         }
     }
     return true;
@@ -500,18 +526,14 @@ inline bool GsShapeObject::SetupVF(u16 n) {
 void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStexture* override);
 #endif
 
-#pragma push
-#pragma dont_inline on
-#define LAYER_DIRTY(word, bits, group)     (&l->dirty[0].geom)[word] |= (bits);     l->dirty[0].groups |= (group);         (&l->dirty[1].geom)[word] |= (bits);     l->dirty[1].groups |= (group);
-#define KCOLOR(s, v) l->hw.kcsel[(u8)(s)] = (v); LAYER_DIRTY(20, 1 << (u8)(s), 0x10)
-#define KALPHA(s, v) l->hw.kasel[(u8)(s)] = (v); LAYER_DIRTY(21, 1 << (u8)(s), 0x10)
+#define KCOLOR(s, v) l->tunitKColorSel(s, (GSgfxTunitKCSel)(v))
+#define KALPHA(s, v) l->tunitKAlphaSel(s, (GSgfxTunitKASel)(v))
 #define CARG(s, a, b, c, d) l->tunitColorArg(s, (GSgfxTunitCArg)(a), (GSgfxTunitCArg)(b), (GSgfxTunitCArg)(c), (GSgfxTunitCArg)(d))
 #define AARG(s, a, b, c, d) l->tunitAlphaArg(s, (GSgfxTunitAArg)(a), (GSgfxTunitAArg)(b), (GSgfxTunitAArg)(c), (GSgfxTunitAArg)(d))
 #define COP(s, op, reg) l->tunitColorOp(s, (GSgfxTunitOp)(op), (GSgfxTunitBias)0, (GSgfxTunitScale)0, true, (GSgfxTunitReg)(reg))
 #define AOP(s, op, reg) l->tunitAlphaOp(s, (GSgfxTunitOp)(op), (GSgfxTunitBias)0, (GSgfxTunitScale)0, true, (GSgfxTunitReg)(reg))
 
-#pragma push
-#pragma optimize_for_size on
+enum GSshTexFilter { GSshTexFilter_NEAR = 1, GSshTexFilter_LINEAR = 2 };
 void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStexture* override) {
     const int kcolor[4] = {12, 13, 14, 15};
     const int kalpha[4] = {28, 29, 30, 31};
@@ -524,19 +546,7 @@ void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStext
         int map = ti;
         GsShapeTexInfo* info = data->texInfo[ti];
         GsShapeTexture* t = texes + info->index;
-        int mip = 1;
-        if (info->filter) {
-            mip = 2;
-        }
-        int mag = 1;
-        if (info->filterB) {
-            mag = 2;
-        }
-        int min = 1;
-        if (info->filter) {
-            min = 2;
-        }
-        GStextureSetFilter(t->tex, min, mag, mip);
+        GStextureSetFilter(t->tex, info->filter ? GSshTexFilter_LINEAR : GSshTexFilter_NEAR, info->filterB ? GSshTexFilter_LINEAR : GSshTexFilter_NEAR, info->filter ? GSshTexFilter_LINEAR : GSshTexFilter_NEAR);
         GStextureSetWrap(t->tex, info->wrapS, info->wrapT);
         GStexture* tex = t->tex;
         if (ti == 0 && override != 0) {
@@ -575,6 +585,7 @@ void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStext
                 KALPHA(stage, kalpha[i]);
                 KCOLOR(s1, kcolor[j]);
                 KALPHA(s1, kalpha[j]);
+                u8 lastStage = s2;
                 KALPHA(s2, kalphaLast);
                 l->texSelect(map, tex);
                 l->tunitMapping(stage, map, map, 0);
@@ -587,7 +598,7 @@ void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStext
                 COP(s1, 0, 2);
                 AARG(s1, 7, 7, 7, 1);
                 AOP(s1, 0, 2);
-                l->tunitMapping(s2, map, map, 0);
+                l->tunitMapping(lastStage, map, map, 0);
                 switch (info->kind) {
                 case 0:
                     CARG(s2, 15, 4, ti == 0 ? (GSgfxTunitCArg)12 : (GSgfxTunitCArg)0, 15);
@@ -615,7 +626,7 @@ void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStext
                     break;
                 case 5:
                     CARG(s2, 4, 15, 15, ti == 0 ? (GSgfxTunitCArg)15 : (GSgfxTunitCArg)0);
-                    COP(s2, ti != 0, 0);
+                    COP(s2, ti == 0 ? (GSgfxTunitOp)0 : (GSgfxTunitOp)1, 0);
                     AARG(s2, 2, 7, 7, ti == 0 ? (GSgfxTunitAArg)7 : (GSgfxTunitAArg)0);
                     AOP(s2, 0, 0);
                     break;
@@ -634,9 +645,10 @@ void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStext
                 }
                 stage += 3;
             } else {
+                int i = map * 2;
+                KCOLOR(stage, kcolor[i]);
+                KALPHA(stage, kalpha[i]);
                 int s1 = stage + 1;
-                KCOLOR(stage, kcolor[map * 2]);
-                KALPHA(stage, kalpha[map * 2]);
                 KALPHA(s1, kalphaLast);
                 l->texSelect(map, tex);
                 l->tunitMapping(stage, map, map, 0);
@@ -672,7 +684,7 @@ void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStext
                     break;
                 case 5:
                     CARG(s1, 2, 15, 15, ti == 0 ? (GSgfxTunitCArg)15 : (GSgfxTunitCArg)0);
-                    COP(s1, ti != 0, 0);
+                    COP(s1, ti == 0 ? (GSgfxTunitOp)0 : (GSgfxTunitOp)1, 0);
                     AARG(s1, 1, 7, 7, ti == 0 ? (GSgfxTunitAArg)7 : (GSgfxTunitAArg)0);
                     AOP(s1, 0, 0);
                     break;
@@ -750,16 +762,13 @@ void GsShapeObject::SetStateTexture(GSgfxLayer* l, GsShapeTexture* texes, GStext
         }
     }
 }
-#pragma pop
 
-#undef LAYER_DIRTY
 #undef KCOLOR
 #undef KALPHA
 #undef CARG
 #undef AARG
 #undef COP
 #undef AOP
-#pragma pop
 
 void GsShapeObject::SetStateMode(GSgfxLayer* l) {
     int b = data->unk5 != 0;
@@ -903,38 +912,43 @@ bool GsShapeObject::RefractTextureCoord(f32 u, f32 v, GSmtx* m1, GSmtx* m2, GSmt
 #endif
 
 inline f32 GsShapeObject::RimFromDot(f32 dot) {
-    f32 d = (f32)fabs(dot);
+    f32 r;
+    f64 a = fabs(dot);
+    f32 d = (f32)a;
     f32 sharp = data->sharp;
     if (d > 1.0f || sharp < 0.00001f) {
-        return 1.0f;
-    }
-    f32 s = sqrtf(1.0f - d);
-    f32 th = 1.0f - sharp;
-    f32 r;
-    if (s <= th) {
         r = 1.0f;
     } else {
-        f32 c = (f32)cos((1.5707964f * (s - th)) / sharp);
-        r = c * c;
+        f32 s = sqrtf(1.0f - d);
+        f32 th = 1.0f - sharp;
+        if (s <= th) {
+            r = 1.0f;
+        } else {
+            f32 c = (f32)cos((1.5707964f * (s - th)) / sharp);
+            r = c * c;
+        }
     }
     return r;
 }
 
-inline f32 GsShapeObject::RimFactor(Vec3* n, Vec3* v) {
-    if (PSVECSquareMag(n) > 9.9999994e-11f && PSVECSquareMag(v) > 9.9999994e-11f) {
-        PSVECNormalize(n, n);
-        PSVECNormalize(v, v);
-        return RimFromDot(PSVECDotProduct(n, v));
-    }
-    return 0.0f;
-}
-
 extern "C++" {
 bool GsShapeObject::RefractTextureCoord(f32 u, f32 v, GSmtx* m1, GSmtx* m2, GSmtx* m3, f32 f) {
+    int layer;
+    int x;
+    int y;
+    int cols1;
+    int rows1;
     int iu;
     int k;
+    int lastCol;
+    Vec3* src;
+    Vec3* pos;
+    int n;
+    f32* out;
+    int k2;
+    int iv;
     f32* proj = GSgfxMatrixGetPtr(4);
-    int layer = 0;
+    layer = 0;
     f32 projArr[7];
     f32 vp[6];
     projArr[0] = 0.0f;
@@ -945,22 +959,24 @@ bool GsShapeObject::RefractTextureCoord(f32 u, f32 v, GSmtx* m1, GSmtx* m2, GSmt
     projArr[5] = proj[10];
     projArr[6] = proj[11];
     vp[0] = 0.0f;
-    vp[2] = 640.0f;
     vp[1] = 0.0f;
+    vp[2] = 640.0f;
     vp[3] = 480.0f;
     vp[4] = 0.0f;
     vp[5] = 1.0f;
+    f32 w = vp[2];
+    f32 h = vp[3];
     Mtx34 tmp;
     Mtx34 viewMtx;
     int texBytes = data->vertCount * 8;
     for (; layer < data->texCount; layer++) {
-        Vec3* pos = data->pos2;
-        Vec3* src = (Vec3*)data->pos;
+        src = GetVertexPtr();
+        pos = GetNormalPtr();
         if (pos == 0) {
             continue;
         }
-        f32* out = (f32*)texArray[layer];
-        if (out == 0) {
+        out = GetTexCoordPtr(layer);
+        if (GetTexCoordPtr(layer) == 0) {
             continue;
         }
         if (layer == 0) {
@@ -972,8 +988,8 @@ bool GsShapeObject::RefractTextureCoord(f32 u, f32 v, GSmtx* m1, GSmtx* m2, GSmt
             PSMTXCopy(m2->m, tmp);
             memcpy(out, data->tex, texBytes);
         }
-        int cols1 = data->cols + 1;
-        int rows1 = data->rows + 1;
+        cols1 = data->cols + 1;
+        rows1 = data->rows + 1;
         if (u > 1.0f) {
             u -= (f32)(int)u;
         } else if (u < 0.0f) {
@@ -984,26 +1000,16 @@ bool GsShapeObject::RefractTextureCoord(f32 u, f32 v, GSmtx* m1, GSmtx* m2, GSmt
         } else if (v < 0.0f) {
             v -= (f32)((int)v - 1);
         }
-        int y;
-        int lastCol;
-        lastCol = cols1 - 1;
+        lastCol = cols1;
+        lastCol -= 1;
         y = 0;
-        int base = 0;
         iu = (int)(u * data->cols) % data->cols;
-        int iv = (int)(v * data->rows) % data->rows;
+        iv = (int)(v * data->rows) % data->rows;
         f32 fu = data->cols * (u - (f32)iu / data->cols);
-        f32 fv = (v - (f32)iv / data->rows);
-        fv *= data->rows;
+        f32 fv = data->rows * (v - (f32)iv / data->rows);
         fu = fu - (f32)(int)fu;
         fv = fv - (f32)(int)fv;
-        f32 w01 = fu * (1.0f - fv);
-        f32 w11 = (1.0f - fu) * (1.0f - fv);
-        f32 w00 = fv * fu;
-        f32 w10 = (1.0f - fu) * fv;
         for (; y < rows1; y++) {
-            int o2 = base * 8;
-            int o = base * 12;
-            int x;
             for (x = 0; x < cols1; x++) {
                 u16 r = data->rows;
                 u16 c = data->cols;
@@ -1021,38 +1027,20 @@ bool GsShapeObject::RefractTextureCoord(f32 u, f32 v, GSmtx* m1, GSmtx* m2, GSmt
                     if (b == rows1 - 1) {
                         p = pos[k];
                     } else {
-                        int k2 = k;
+                        k2 = k;
                         k2 += cols1;
-                        Vec3 s0 = vscale(&pos[k2 + 1], w00);
-                        Vec3 s1 = vscale(&pos[k2], w10);
-                        Vec3 s2 = vscale(&pos[k - 1], w01);
-                        Vec3 s3 = vscale(&pos[k], w11);
-                        Vec3 t0 = vadd(s3, s2);
-                        Vec3 t1 = vadd(t0, s1);
-                        p = vadd(t1, s0);
+                        p = pos[k] * ((1.0f - fu) * (1.0f - fv)) + pos[k - 1] * (fu * (1.0f - fv)) + pos[k2] * ((1.0f - fu) * fv) + pos[k2 + 1] * (fu * fv);
                     }
                 } else if (b == rows1 - 1) {
-                    int k2 = k - cols1;
-                    Vec3 s0 = vscale(&pos[k2 + 1], w00);
-                    Vec3 s1 = vscale(&pos[k2], w10);
-                    Vec3 s2 = vscale(&pos[k + 1], w01);
-                    Vec3 s3 = vscale(&pos[k], w11);
-                    Vec3 t0 = vadd(s3, s2);
-                    Vec3 t1 = vadd(t0, s1);
-                    p = vadd(t1, s0);
+                    k2 = k - cols1;
+                    p = pos[k] * ((1.0f - fu) * (1.0f - fv)) + pos[k + 1] * (fu * (1.0f - fv)) + pos[k2] * ((1.0f - fu) * fv) + pos[k2 + 1] * (fu * fv);
                 } else {
-                    int k2 = k + cols1;
-                    Vec3 s0 = vscale(&pos[k2 + 1], w00);
-                    Vec3 s1 = vscale(&pos[k2], w10);
-                    Vec3 s2 = vscale(&pos[k + 1], w01);
-                    Vec3 s3 = vscale(&pos[k], w11);
-                    Vec3 t0 = vadd(s3, s2);
-                    Vec3 t1 = vadd(t0, s1);
-                    p = vadd(t1, s0);
+                    k2 = k + cols1;
+                    p = pos[k] * ((1.0f - fu) * (1.0f - fv)) + pos[k + 1] * (fu * (1.0f - fv)) + pos[k2] * ((1.0f - fu) * fv) + pos[k2 + 1] * (fu * fv);
                 }
+                n = y * cols1 + x;
                 PSMTXMultVecSR(tmp, &p, &p);
-                Vec3* sv = (Vec3*)((u8*)src + o);
-                f32* q = (f32*)((u8*)out + o2);
+                Vec3* sv = &src[n];
                 if (layer == 0) {
                     f32 sx;
                     f32 sy;
@@ -1063,24 +1051,23 @@ bool GsShapeObject::RefractTextureCoord(f32 u, f32 v, GSmtx* m1, GSmtx* m2, GSmt
                         if (p.x <= 0.0f) {
                             sx = sx * (1.0f + p.x);
                         } else {
-                            sx = p.x * (640.0f - sx) + sx;
+                            sx = p.x * (w - sx) + sx;
                         }
                         if (p.y <= 0.0f) {
-                            sy = -p.y * (480.0f - sy) + sy;
+                            sy = -p.y * (h - sy) + sy;
                         } else {
                             sy = sy * (1.0f - p.y);
                         }
                     }
-                    q[0] = sx / 640.0f;
-                    q[1] = sy / 480.0f;
+                    f32* q = &out[n * 2];
+                    q[0] = sx / w;
+                    q[1] = sy / h;
                 } else {
+                    f32* q = &out[n * 2];
                     q[0] += p.x;
                     q[1] += p.y;
                 }
-                o2 += 8;
-                o += 12;
             }
-            base += cols1;
         }
     }
     return true;
@@ -1104,23 +1091,16 @@ bool GsShapeObject::ShadeVertexColor(GSmtx* m1, GSmtx* m2, GSmtx* m3, f32 f, boo
     PSMTXConcat(m3->m, m, m);
     Vec3* normals;
     Vec3* pos;
-    u8* col;
-    int o;
+    tagGScol4ub* col;
     int i;
     int n;
-    i = 0;
-    o = 0;
-    col = (u8*)colArray;
+    normals = GetNormalPtr();
+    pos = GetVertexPtr();
+    col = GetColorPtr();
     n = data->vertCount;
-    normals = data->pos2;
-    pos = (Vec3*)data->pos;
-    for (; i < n; i++, normals++, pos++, col += 4, o += 4) {
-        nIn.x = normals->x;
-        nIn.y = normals->y;
-        nIn.z = normals->z;
-        pIn.x = pos->x;
-        pIn.y = pos->y;
-        pIn.z = pos->z;
+    for (i = 0; i < n; i++) {
+        nIn = normals[i];
+        pIn = pos[i];
         PSMTXMultVecSR(m, &nIn, &nv);
         PSMTXMultVec(m, &pIn, &pv);
         f32 depth = pv.z;
@@ -1129,11 +1109,23 @@ bool GsShapeObject::ShadeVertexColor(GSmtx* m1, GSmtx* m2, GSmtx* m3, f32 f, boo
         if (data->unk9 == 1) {
             nv.y = 0.0f;
             pv.y = 0.0f;
-            factor = RimFactor(&nv, &pv);
+            if (PSVECSquareMag(&nv) > 9.9999994e-11f && PSVECSquareMag(&pv) > 9.9999994e-11f) {
+                PSVECNormalize(&nv, &nv);
+                PSVECNormalize(&pv, &pv);
+                factor = RimFromDot(PSVECDotProduct(&nv, &pv));
+            } else {
+                factor = 0.0f;
+            }
         } else if (data->unk9 == 2) {
             nv.x = 0.0f;
             pv.x = 0.0f;
-            factor = RimFactor(&nv, &pv);
+            if (PSVECSquareMag(&nv) > 9.9999994e-11f && PSVECSquareMag(&pv) > 9.9999994e-11f) {
+                PSVECNormalize(&nv, &nv);
+                PSVECNormalize(&pv, &pv);
+                factor = RimFromDot(PSVECDotProduct(&nv, &pv));
+            } else {
+                factor = 0.0f;
+            }
         } else if (data->unk9 == 3) {
             if ((data->kind == 31 && data->unkCE == 1 && b == 0) || (data->kind == 32 && data->unkCC % 2 == 0)) {
                 up.x = 0.0f;
@@ -1151,7 +1143,13 @@ bool GsShapeObject::ShadeVertexColor(GSmtx* m1, GSmtx* m2, GSmtx* m3, f32 f, boo
                     factor = 0.0f;
                 }
             } else {
-                factor = RimFactor(&nv, &pv);
+                if (PSVECSquareMag(&nv) > 9.9999994e-11f && PSVECSquareMag(&pv) > 9.9999994e-11f) {
+                    PSVECNormalize(&nv, &nv);
+                    PSVECNormalize(&pv, &pv);
+                    factor = RimFromDot(PSVECDotProduct(&nv, &pv));
+                } else {
+                    factor = 0.0f;
+                }
             }
         } else {
             factor = 1.0f;
@@ -1169,12 +1167,12 @@ bool GsShapeObject::ShadeVertexColor(GSmtx* m1, GSmtx* m2, GSmtx* m3, f32 f, boo
         case 2:
         case 8:
         case 10:
-            ((u8*)colArray)[o + 3] = (u8)(factor * col[3]);
+            GetColorPtr()[i].a = (u8)(factor * col[i].a);
             break;
         default:
-            ((u8*)colArray)[o] = (u8)(factor * col[0]);
-            ((u8*)colArray)[o + 1] = (u8)(factor * col[1]);
-            ((u8*)colArray)[o + 2] = (u8)(factor * col[2]);
+            GetColorPtr()[i].r = (u8)(factor * col[i].r);
+            GetColorPtr()[i].g = (u8)(factor * col[i].g);
+            GetColorPtr()[i].b = (u8)(factor * col[i].b);
             break;
         }
     }
@@ -1284,39 +1282,68 @@ static inline f32 reduceAngle(f32 x) {
     return a;
 }
 
+static inline f32 sinF(f32 x) {
+    return (f32)sin(x);
+}
+static inline f32 cosF(f32 x) {
+    return (f32)cos(x);
+}
 static inline void fastSinCos(f32 x, f32* ps, f32* pc) {
     f32 a = reduceAngle(x);
     f32 t = 2.0f * (a < -1.5707964f ? -3.1415927f - a : (a <= 1.5707964f ? a : 3.1415927f - a));
     f32 t2 = t * t;
-    f32 s = t * (t2 * (t2 * (-0.0000015500992f * t2 + 0.00026041668f) + -0.020833334f) + 0.5f);
-    f32 c = t2 * (t2 * (-0.00002170139f * t2 + 0.0026041667f) + -0.125f) + 1.0f;
+    *ps = t * (0.5f + t2 * (-0.020833334f + t2 * (0.00026041668f + t2 * -0.0000015500992f)));
+    *pc = 1.0f + t2 * (-0.125f + t2 * (0.0026041667f + t2 * -0.00002170139f));
     if (fabsFloat(a) > 1.5707964f) {
-        c = -c;
+        *pc = -*pc;
     }
-    *ps = s;
-    *pc = c;
+}
+
+static inline f32 clampAngle(f32 angle) {
+    if (angle < 0.00001f) {
+        angle = 0.00001f;
+    }
+    if (angle > 360.0f) {
+        angle = 360.0f;
+    }
+    return angle;
 }
 
 #pragma push
 #pragma optimize_for_size on
 bool GsShapeObject::WaveTextureCoord(u32 idx, f32 u, f32 v, const GSmtx* m, bool keep) {
+    int n;
+    int row;
+    int lastCol;
+    int base;
+    f32* out;
+    int k2;
+    Vec3* pos;
     int x;
-    f32* out = (f32*)texArray[idx];
+    int y;
+    int cols1;
+    int rows1;
+    int num;
+    int iu;
+    int iv;
+    int k;
+    out = (f32*)texArray[idx];
     if (out == 0) {
         return false;
     }
     if (idx == 0 && data->texCount >= 2) {
         return false;
     }
-    Vec3* pos = data->pos2;
+    pos = GetNormalPtr();
     if (pos == 0) {
         return false;
     }
+    num = data->vertCount;
     if (!keep) {
-        memcpy(out, data->tex, data->vertCount * 8);
+        memcpy(out, data->tex, num * 8);
     }
-    int cols1 = data->cols + 1;
-    int rows1 = data->rows + 1;
+    cols1 = data->cols + 1;
+    rows1 = data->rows + 1;
     if (u > 1.0f) {
         u -= (f32)(int)u;
     } else if (u < 0.0f) {
@@ -1327,31 +1354,25 @@ bool GsShapeObject::WaveTextureCoord(u32 idx, f32 u, f32 v, const GSmtx* m, bool
     } else if (v < 0.0f) {
         v -= (f32)((int)v - 1);
     }
-    int lastCol = cols1;
+    lastCol = cols1;
     lastCol -= 1;
-    int base;
-    int y;
     y = 0;
     base = 0;
-    int iu = (int)(u * data->cols) % data->cols;
-    int iv = (int)(v * data->rows) % data->rows;
+    iu = (int)(u * data->cols) % data->cols;
+    iv = (int)(v * data->rows) % data->rows;
     f32 fu = data->cols * (u - (f32)iu / data->cols);
     f32 fv = data->rows * (v - (f32)iv / data->rows);
     fu = fu - (f32)(int)fu;
     fv = fv - (f32)(int)fv;
-    f32 w10;
-    f32 w00;
-    w00 = fu;
-    w10 = (1.0f - fu) * fv;
 
     for (; y < rows1; y++) {
-        int o = base * 8;
-        for (x = 0; x < cols1; x++) {
-            s32 rf_t = data->cols;
-            u16 c = rf_t;
-            u16 r = data->rows;
+        n = base;
+        row = y + iv;
+        for (x = 0; x < cols1; n++, x++) {
+            int c = data->cols;
+            int r = data->rows;
             int a = (x + iu) % c;
-            int b = (y + iv) % r;
+            int b = row % r;
             Vec3 p;
             if (a == 0 && x == cols1 - 1) {
                 a = c;
@@ -1359,21 +1380,15 @@ bool GsShapeObject::WaveTextureCoord(u32 idx, f32 u, f32 v, const GSmtx* m, bool
             if (b == 0 && y == rows1 - 1) {
                 b = r;
             }
-            int k = a + b * cols1;
+            k = a + b * cols1;
             if (a == lastCol || b == rows1 - 1) {
                 p = pos[k];
             } else {
-                int k2 = k + cols1;
-                Vec3 s0 = vscale(&pos[k2 + 1], (w00 * fv));
-                Vec3 s3 = vscale(&pos[k], (1.0f - fu) * (1.0f - fv));
-                Vec3 s2 = vscale(&pos[k + 1], fu * (1.0f - fv));
-                Vec3 s1 = vscale(&pos[k2], w10);
-                Vec3 t0 = vadd(s3, s2);
-                p = vadd((Vec3)(vadd(t0, s1)), s0);
+                k2 = k + cols1;
+                p = pos[k] * ((1.0f - fu) * (1.0f - fv)) + pos[k + 1] * (fu * (1.0f - fv)) + pos[k2] * ((1.0f - fu) * fv) + pos[k2 + 1] * (fu * fv);
             }
             PSMTXMultVecSR(m->m, &p, &p);
-            f32* q = (f32*)((u8*)out + o);
-            o += 8;
+            f32* q = &out[n * 2];
             q[0] += p.x;
             q[1] += p.y;
         }
@@ -1387,15 +1402,14 @@ bool GsShapeObject::DeformTextureCoord(u32 idx, bool a, const f32* A, const f32*
     if (texArray[idx] == 0) {
         return false;
     }
-    int rows = data->rows;
     int j;
     int i = 0;
     int cols = data->cols + 1;
-    rows += 1;
-    f32* out = (f32*)texArray[idx];
-    f32 off = 0.0f;
+    int rows = data->rows + 1;
     f32* src = (f32*)data->tex;
-    for (; i < rows; B++, C++, i++) {
+    f32 off = 0.0f;
+    f32* out = (f32*)texArray[idx];
+    for (; i < rows; C++, B++, i++) {
         if (b == 1) {
             off = *C;
         }
@@ -1432,16 +1446,35 @@ void GsShapeObject::SetVertexColorAlpha(int mode, int type, f32 f, bool b);
 #endif
 
 extern "C++" {
-bool GsShapeObject::DeformVertexCoordTorus(bool useUV, const f32* A, const f32* B, bool own, f32 f1_in, f32 f2,
+bool GsShapeObject::DeformVertexCoordTorus(bool useUV, const f32* A, const f32* B, bool own, f32 f1, f32 f2,
                                            bool angOwn, f32 f3, f32 f4, bool scaled, const f32* C) {
+    const f32* a;
+    const f32* b;
+    int j;
+    int i;
+    int cols1;
+    int rows1;
+    Vec3* out;
+    f32 r;
+    f32 z;
+    f32 start;
+    f32 angStep;
+    f32 start2;
+    f32 angStep2;
     f32 ang;
-    f32 f1 = f1_in;
+    f32 ang2;
+    f32 sn;
+    f32 cs;
+    f32 cs2;
+    f32 sn2;
+    f32 t;
+    f32 u;
     if (posArray == 0) {
         return false;
     }
-    int cols1 = data->cols + 1;
-    int rows1 = data->rows + 1;
-    Vec3* out = (Vec3*)posArray;
+    cols1 = data->cols + 1;
+    rows1 = data->rows + 1;
+    out = (Vec3*)posArray;
     if (!own) {
         f1 = data->sizeX;
         f2 = data->sizeY;
@@ -1452,63 +1485,48 @@ bool GsShapeObject::DeformVertexCoordTorus(bool useUV, const f32* A, const f32* 
         f4 = data->angle2;
         break;
     }
-    if (f3 < 0.00001f) {
-        f3 = 0.00001f;
-    }
-    if (f3 > 360.0f) {
-        f3 = 360.0f;
-    }
-    if (f4 < 0.00001f) {
-        f4 = 0.00001f;
-    }
-    if (f4 > 360.0f) {
-        f4 = 360.0f;
-    }
-    f32 start;
+    f3 = clampAngle(f3);
+    f4 = clampAngle(f4);
     if (f3 < 0.00001f) {
         start = 0.0f;
     } else {
         start = 0.5f * (360.0f - f3);
     }
     start += 90.0f;
-    f32 start2;
     if (f4 < 0.00001f) {
         start2 = 0.0f;
     } else {
         start2 = 0.5f * (360.0f - f4);
     }
     start2 += 180.0f;
-    int i;
-    const f32* b = B;
+    start *= 0.017453292f;
+    angStep = f3;
+    angStep *= 0.017453292f;
+    start2 *= 0.017453292f;
+    angStep2 = f4;
+    angStep2 *= 0.017453292f;
+    b = B;
     for (i = 0; i < rows1; b++, i++) {
-        f32 t;
         if (useUV) {
             t = *b;
         } else {
             t = (f32)i / (f32)(rows1 - 1);
         }
-        f32 sn2;
-        f32 cs2;
-        f32 kc1059 = 0.017453292f;
-        f32 kc1094 = 0.017453292f;
-        fastSinCos(f4 * kc1059 * t + start2 * kc1094, &sn2, &cs2);
-        f32 r = f2 * cs2 + f1;
-        int j;
-        const f32* a = A;
-        f32 z = f2 * sn2;
-        for (j = 0; j < cols1; j++, a++, out++) {
-            f32 u;
+        ang2 = angStep2 * t + start2;
+        fastSinCos(ang2, &sn2, &cs2);
+        r = f2 * cs2 + f1;
+        z = f2 * sn2;
+        a = A;
+        for (j = 0; j < cols1; a++, j++, out++) {
             if (useUV) {
                 u = *a;
             } else {
                 u = (f32)j / (f32)(cols1 - 1);
             }
-            ang = f3 * 0.017453292f * u + start * 0.017453292f;
-            f32 sn;
-            f32 cs;
+            ang = angStep * u + start;
             if (j == 0 || j == cols1 - 1) {
-                sn = (f32)sin(ang);
-                cs = (f32)cos(ang);
+                sn = sinF(ang);
+                cs = cosF(ang);
             } else {
                 fastSinCos(ang, &sn, &cs);
             }
@@ -1524,13 +1542,36 @@ bool GsShapeObject::DeformVertexCoordTorus(bool useUV, const f32* A, const f32* 
 extern "C++" {
 bool GsShapeObject::DeformVertexCoordSphere(bool useUV, const f32* A, const f32* B, bool own, f32 f1, f32 f2,
                                             bool angOwn, f32 f3, f32 f4, bool scaled, const f32* C) {
+    const f32* a;
+    const f32* c;
+    const f32* b;
+    int j;
+    int i;
+    int cols1;
+    int rows1;
+    Vec3* out;
+    f32 r;
+    f32 z;
+    f32 start;
+    f32 angStep;
+    f32 start2;
+    f32 angStep2;
+    f32 rr;
+    f32 scale;
+    f32 ang;
+    f32 ang2;
+    f32 sn;
+    f32 cs;
+    f32 cs2;
+    f32 sn2;
+    f32 t;
+    f32 u;
     if (posArray == 0) {
         return false;
     }
-    int cols1 = data->cols + 1;
-    int rows1 = data->rows + 1;
-    Vec3* out = (Vec3*)posArray;
-    int j;
+    cols1 = data->cols + 1;
+    rows1 = data->rows + 1;
+    out = (Vec3*)posArray;
     switch (angOwn) {
     case 0:
         f3 = data->angle;
@@ -1549,30 +1590,27 @@ bool GsShapeObject::DeformVertexCoordSphere(bool useUV, const f32* A, const f32*
     if (f4 > 360.0f) {
         f4 = 360.0f;
     }
-    f32 start;
     if (f3 < 0.00001f) {
         start = 0.0f;
     } else {
         start = 0.5f * (360.0f - f3);
     }
     start += 90.0f;
-    f32 start2;
-    u8 rf_t = data->unkCF;
-    if (rf_t == 0) {
-        start2 = 0.017453292f;
-        start2 *= (0.5f * -f4);
+    start *= 0.017453292f;
+    angStep = f3;
+    angStep *= 0.017453292f;
+    if (data->unkCF == 0) {
+        start2 = 0.017453292f * (0.5f * -f4);
     } else {
         start2 = -1.5707964f;
     }
+    angStep2 = f4 * 0.017453292f;
     if (!own) {
         f1 = data->sizeX;
     }
-    int i;
-    const f32* c = C;
-    const f32* b = B;
-    f32 scale;
-    for (i = 0; i < rows1; i++, b++, c++) {
-        f32 t;
+    c = C;
+    b = B;
+    for (i = 0; i < rows1; c++, b++, i++) {
         if (scaled == 1) {
             scale = 1.0f + *c;
         }
@@ -1581,32 +1619,25 @@ bool GsShapeObject::DeformVertexCoordSphere(bool useUV, const f32* A, const f32*
         } else {
             t = (f32)i / (f32)(rows1 - 1);
         }
-        f32 sn2;
-        f32 cs2;
-        f32 kc1181 = 0.017453292f;
-        fastSinCos(kc1181 * f4 * t + start2, &sn2, &cs2);
-        f32 r = f1 * cs2;
-        f32 z = f1 * sn2;
-        const f32* a = A;
-        for (j = 0; j < cols1; j++, a++, out++) {
-            f32 u;
+        ang2 = angStep2 * t + start2;
+        fastSinCos(ang2, &sn2, &cs2);
+        r = f1 * cs2;
+        z = f1 * sn2;
+        a = A;
+        for (j = 0; j < cols1; a++, j++, out++) {
             if (useUV) {
                 u = *a;
             } else {
                 u = (f32)j / (f32)(cols1 - 1);
             }
-            f32 ang;
-            f32 rr;
+            ang = angStep * u + start;
             rr = r;
-            ang = f3 * 0.017453292f * u + start * 0.017453292f;
             if (scaled == 1) {
-                rr = r * scale;
+                rr *= scale;
             }
-            f32 sn;
-            f32 cs;
             if (j == 0 || j == cols1 - 1) {
-                sn = (f32)sin(ang);
-                cs = (f32)cos(ang);
+                sn = sinF(ang);
+                cs = cosF(ang);
             } else {
                 fastSinCos(ang, &sn, &cs);
             }
@@ -1621,18 +1652,49 @@ bool GsShapeObject::DeformVertexCoordSphere(bool useUV, const f32* A, const f32*
 
 bool GsShapeObject::DeformVertexCoordSpiral(bool useUV, const f32* A, const f32* B, bool own, f32 f1, f32 f2,
                                             bool angOwn, f32 f3, f32 f4, bool scaled, const f32* C) {
-    f32 z0;
-    f32 v2;
-    f32 ang;
+    const f32* a;
+    const f32* c;
+    const f32* b;
     int j;
-    f32 q;
+    int i;
+    int cols1;
+    int rows1;
+    Vec3* out;
+    Vec3* normals;
+    bool even;
+    u8 two;
+    f32 ang;
+    f32 cs;
+    f32 sn;
+    f32 m;
+    f32 t;
+    f32 len;
+    f32 inv;
+    f32 r;
+    f32 z0;
+    f32 height;
+    f32 scale;
+    f32 w;
+    f32 w2;
+    f32 pitchA;
+    f32 pitchB;
+    f32 ang0;
+    f32 dang;
+    f32 qh;
+    f32 shrink;
+    f32 u;
+    f32 mid;
+    f32 hz;
+    f32 diff;
+    f32 hh;
+    f32 dd;
     if (posArray == 0) {
         return false;
     }
-    Vec3* normals = 0;
-    int cols1 = data->cols + 1;
-    int rows1 = data->rows + 1;
-    Vec3* out = (Vec3*)posArray;
+    normals = 0;
+    cols1 = data->cols + 1;
+    rows1 = data->rows + 1;
+    out = (Vec3*)posArray;
     if (!own) {
         f1 = data->sizeX;
         f2 = data->sizeY;
@@ -1643,50 +1705,44 @@ bool GsShapeObject::DeformVertexCoordSpiral(bool useUV, const f32* A, const f32*
         f3 = data->angle;
         f4 = data->angle2;
     }
-    f32 diff = f2 - f1;
-    f32 height = data->height;
-    f32 scale;
-    f32 ang0 = 0.017453292f * f3;
-    f32 dang = 0.017453292f * (f4 - f3);
-    f32 hh = height * height;
-    f32 dd = diff * diff;
-    f32 pitchA = data->pitchA;
-    f32 pitchB = data->pitchB;
-    f32 len = sqrtf(hh + dd);
-    s32 ev = data->unkCC % 2 == 0;
-    u8 even = ev != 0;
-    u8 two = data->unkCC >= 2;
-    f32 qh = 0.25f * hh;
-    f32 shrink = 1.0f;
-    shrink -= 2.0f / (f32)data->cols;
-    int i;
-    for (i = 0; i < rows1; i++, B++, C++) {
-        f32 t;
+    diff = f2 - f1;
+    height = data->height;
+    ang0 = 0.017453292f * f3;
+    dang = 0.017453292f * (f4 - f3);
+    hh = height * height;
+    dd = diff * diff;
+    pitchA = data->pitchA;
+    pitchB = data->pitchB;
+    len = sqrtf(hh + dd);
+    qh = 0.25f * hh;
+    even = data->unkCC % 2 == 0 ? 1 : 0;
+    two = data->unkCC >= 2;
+    shrink = 1.0f - 2.0f / (f32)data->cols;
+    i = 0;
+    c = C;
+    b = B;
+    for (; i < rows1; c++, b++, i++) {
         if (scaled == 1) {
-            scale = 1.0f + *C;
+            scale = 1.0f + *c;
         }
-        t = (useUV) ? *B : (f32)i / (f32)(rows1 - 1);
-        const f32* a = A;
-        for (j = 0; j < cols1; j++, a++) {
-            f32 u;
+        t = useUV ? *b : (f32)i / (f32)(rows1 - 1);
+        a = A;
+        for (j = 0; j < cols1; a++, j++) {
             if (useUV) {
                 u = *a;
             } else {
                 u = (f32)j / (f32)(cols1 - 1);
             }
-            f32 inv = 1.0f - u;
-            f32 w = u;
             ang = dang * u + ang0;
+            inv = 1.0f - u;
             z0 = pitchA * inv + pitchB * u;
-            f32 sn;
-            f32 cs;
-            f32 r;
+            w = u;
             if (even == 1 || len < 0.00001f) {
                 if (two == 1) {
                     w = (u - 0.5f) * shrink + 0.5f;
                     r = f1 * (1.0f - w) + f2 * w;
                     f32 h = height * (f32)fabs(w - 0.5f);
-                    q = -(h * h - qh);
+                    f32 q = -(h * h - qh);
                     if (q > 0.0f) {
                         r += sqrtf(q);
                     }
@@ -1700,31 +1756,35 @@ bool GsShapeObject::DeformVertexCoordSpiral(bool useUV, const f32* A, const f32*
                 out->x = r * cs;
                 out->y = r * sn;
                 out->z = z0 * t + (height * w - 0.5f * z0);
+                out++;
             } else {
-                f32 w2 = z0 / len;
-                v2 = (u - 0.5f) * (1.0f - w2) + 0.5f;
-                f32 m = w2 * t + (v2 - 0.5f * w2);
                 if (two == 1) {
-                    m = ((m - 0.5f) * shrink) + 0.5f;
-                    r = f1 * (1.0f - m) + f2 * m;
-                    f32 h = height * (f32)fabs(m - 0.5f);
+                    w2 = z0 / len;
+                    inv = (u - 0.5f) * (1.0f - w2) + 0.5f;
+                    m = w2 * t + (inv - 0.5f * w2);
+                    mid = (m - 0.5f) * shrink + 0.5f;
+                    r = f1 * (1.0f - mid) + f2 * mid;
+                    f32 h = height * (f32)fabs(mid - 0.5f);
                     f32 q = -(h * h - qh);
                     if (q > 0.0f) {
                         r += sqrtf(q);
                     }
                 } else {
+                    w2 = z0 / len;
+                    inv = (u - 0.5f) * (1.0f - w2) + 0.5f;
+                    m = w2 * t + (inv - 0.5f * w2);
                     r = f1 * (1.0f - m) + f2 * m;
                 }
                 if (scaled == 1) {
                     r *= scale;
                 }
                 fastSinCos(ang, &sn, &cs);
-                f32 hz = height * w2;
+                hz = height * w2;
                 out->x = r * cs;
                 out->y = r * sn;
-                out->z = hz * t + (height * v2 - 0.5f * hz);
+                out->z = hz * t + (height * inv - 0.5f * hz);
+                out++;
             }
-            out++;
             if (normals != 0) {
                 normals->x = cs;
                 normals->y = sn;
@@ -1738,15 +1798,29 @@ bool GsShapeObject::DeformVertexCoordSpiral(bool useUV, const f32* A, const f32*
 
 bool GsShapeObject::DeformVertexCoordCylinderEx(bool useUV, const f32* A, const f32* B, bool own, f32 f1, f32 f2,
                                                 bool angOwn, f32 f3, bool scaled, const f32* C) {
-    f32 z;
+    const f32* a;
+    const f32* c;
+    const f32* b;
     int j;
+    int i;
+    int cols1;
+    int rows1;
+    Vec3* out;
+    f32 r;
+    f32 z;
+    f32 start;
+    f32 angStep;
+    f32 height;
+    f32 rad;
+    f32 rr;
+    f32 ang;
+    f32 scale;
     if (posArray == 0) {
         return false;
     }
-    int cols1 = data->cols + 1;
-    int rows1 = data->rows + 1;
-    f32 scale;
-    Vec3* out = (Vec3*)posArray;
+    cols1 = data->cols + 1;
+    rows1 = data->rows + 1;
+    out = (Vec3*)posArray;
     f3 = angOwn ? f3 : data->angle;
     if (f3 < 0.00001f) {
         f3 = 0.0f;
@@ -1754,57 +1828,53 @@ bool GsShapeObject::DeformVertexCoordCylinderEx(bool useUV, const f32* A, const 
     if (f3 > 360.0f) {
         f3 = 360.0f;
     }
-    f32 start;
     if (f3 < 0.00001f) {
         start = 0.0f;
     } else {
         start = 0.5f * (360.0f - f3);
     }
-    f32 kc443 = 0.017453292f;
-    f32 angStep = f3 * kc443;
-    start = (start + 90.0f) * 0.017453292f;
+    start += 90.0f;
+    angStep = f3;
+    angStep *= 0.017453292f;
+    start *= 0.017453292f;
     if (!own) {
         f1 = data->sizeX;
         f2 = data->sizeY;
     }
-    f32 height;
-    f32 rad;
     rad = f1 - f2;
     height = data->height;
-    int i;
-    const f32* c = C;
-    const f32* b = B;
-    for (i = 0; i < rows1; i++, c++, b++) {
-        f32 t;
-        const f32* a = A;
+    c = C;
+    b = B;
+    for (i = 0; i < rows1; c++, b++, i++) {
         if (scaled == 1) {
             scale = 1.0f + *c;
         }
+        f32 t;
         if (useUV) {
             t = *b;
         } else {
             t = (f32)i / (f32)(rows1 - 1);
         }
-        f32 r = rad * t + f2;
+        r = rad * t + f2;
         z = height * t;
-        for (j = 0; j < cols1; j++, a++, out++) {
+        a = A;
+        for (j = 0; j < cols1; a++, j++, out++) {
             f32 u;
+            f32 sn;
+            f32 cs;
             if (useUV) {
                 u = *a;
             } else {
                 u = (f32)j / (f32)(cols1 - 1);
             }
-            f32 ang = angStep * u + start;
-            f32 rr = r;
-            f32 sn;
-            f32 cs;
+            ang = angStep * u + start;
+            rr = r;
             if (scaled == 1) {
-                rr = scale;
-                rr *= r;
+                rr *= scale;
             }
             if (j == 0 || j == cols1 - 1) {
-                sn = (f32)sin(ang);
-                cs = (f32)cos(ang);
+                sn = sinF(ang);
+                cs = cosF(ang);
             } else {
                 fastSinCos(ang, &sn, &cs);
             }
@@ -1894,26 +1964,25 @@ bool GsShapeObject::DeformVertexCoord(bool useUV, const f32* A, const f32* B, bo
     return false;
 }
 
+static inline u8 premul(u8 c, u8 a, f32 f) {
+    return (u8)(f * (c * (a / 255.0f)));
+}
 void GsShapeObject::SetVertexColorGradation(u8 perVertex, const tagGScol4ub* colors, int mode, f32 f, bool b) {
     if (colArray != 0) {
-            const tagGScol4ub* s;
-            int cols = data->cols + 1;
+        int cols = data->cols + 1;
         int rows = data->rows + 1;
         tagGScol4ub* dst = (tagGScol4ub*)colArray;
         int i;
         int j;
         if (mode == 2 || mode == 4) {
             for (i = 0; i < rows; i++) {
-                s = colors;
-                if (perVertex == 0) {
-                    for (j = 0; j < cols; j++, s++, dst++) {
-                        dst->r = s->r;
-                        dst->g = s->g;
-                        dst->b = s->b;
-                        dst->a = (u8)(f * s->a);
-                    }
-                } else {
-                    for (j = 0; j < cols; j++, dst++) {
+                for (j = 0; j < cols; j++, dst++) {
+                    if (perVertex == 0) {
+                        dst->r = colors[j].r;
+                        dst->g = colors[j].g;
+                        dst->b = colors[j].b;
+                        dst->a = (u8)(f * colors[j].a);
+                    } else {
                         dst->r = colors[i].r;
                         dst->g = colors[i].g;
                         dst->b = colors[i].b;
@@ -1923,20 +1992,17 @@ void GsShapeObject::SetVertexColorGradation(u8 perVertex, const tagGScol4ub* col
             }
         } else {
             for (i = 0; i < rows; i++) {
-                const tagGScol4ub* s = colors;
-                if (perVertex == 0) {
-                    for (j = 0; j < cols; j++, s++, dst++) {
-                        dst->r = (u8)(f * ((f32)s->r * ((f32)s->a / 255.0f)));
-                        dst->g = (u8)(f * ((f32)s->g * ((f32)s->a / 255.0f)));
-                        dst->b = (u8)(f * ((f32)s->b * ((f32)s->a / 255.0f)));
-                        dst->a = s->a;
-                    }
-                } else {
-                    for (j = 0; j < cols; j++, dst++) {
-                        dst->r = (u8)(f * ((f32)colors[i].r * ((f32)colors[i].a / 255.0f)));
-                        dst->g = (u8)(f * ((f32)colors[i].g * ((f32)colors[i].a / 255.0f)));
-                        dst->b = (u8)(f * ((f32)colors[i].b * ((f32)colors[i].a / 255.0f)));
-                        dst->a = colors[i].a;
+                for (j = 0; j < cols; j++, dst++) {
+                    if (perVertex == 0) {
+                        dst->r = premul(colors[j].r, colors[j].a, f);
+                        dst->g = premul(colors[j].g, colors[j].a, f);
+                        dst->b = premul(colors[j].b, colors[j].a, f);
+                        __memcpy(&dst->a, &colors[j].a, sizeof(dst->a));
+                    } else {
+                        dst->r = premul(colors[i].r, colors[i].a, f);
+                        dst->g = premul(colors[i].g, colors[i].a, f);
+                        dst->b = premul(colors[i].b, colors[i].a, f);
+                        __memcpy(&dst->a, &colors[i].a, sizeof(dst->a));
                     }
                 }
             }
@@ -1949,60 +2015,58 @@ void GsShapeObject::SetVertexColorAlpha(int mode, int type, f32 f, bool b) {
     if (colArray != 0) {
         int cols = data->cols + 1;
         int rows = data->rows + 1;
-        tagGScol4ub* src = (tagGScol4ub*)data->col;
+        const u8* src = (const u8*)data->col;
         tagGScol4ub* dst = (tagGScol4ub*)colArray;
         int j;
         int i;
         if (mode == 0) {
             if (type != 5) {
                 u8 a = (u8)(255.0f * f);
-                for (i = 0; i < rows; i++) {
-                    for (j = 0; j < cols; j++) {
-                        dst->r = src->r;
-                        dst->g = src->g;
-                        dst->b = src->b;
-                        dst->a = a;
-                        dst++;
-                        src++;
-                    }
+            for (i = 0; i < rows; i++) {
+                for (j = 0; j < cols; j++) {
+                    dst->r = *src++;
+                    dst->g = *src++;
+                    dst->b = *src++;
+                    dst->a = a;
+                    src++;
+                    dst++;
                 }
+            }
             } else {
-                for (i = 0; i < rows; i++) {
-                    for (j = 0; j < cols; j++) {
-                        dst->r = (u8)(src->r * f);
-                        dst->g = (u8)(src->g * f);
-                        dst->b = (u8)(src->b * f);
-                        dst->a = 0xFF;
-                        dst++;
-                        src++;
-                    }
+            for (i = 0; i < rows; i++) {
+                for (j = 0; j < cols; j++) {
+                    dst->r = (u8)(*src++ * f);
+                    dst->g = (u8)(*src++ * f);
+                    dst->b = (u8)(*src++ * f);
+                    dst->a = 0xFF;
+                    src++;
+                    dst++;
                 }
+            }
             }
         } else if (type != 5) {
             for (i = 0; i < rows; i++) {
                 for (j = 0; j < cols; j++) {
-                    dst->r = src->r;
-                    dst->g = src->g;
-                    dst->b = src->b;
-                    dst->a = (u8)(src->a * f);
+                    dst->r = *src++;
+                    dst->g = *src++;
+                    dst->b = *src++;
+                    dst->a = (u8)(*src++ * f);
                     dst++;
-                    src++;
                 }
             }
         } else {
             for (i = 0; i < rows; i++) {
                 for (j = 0; j < cols; j++) {
-                    u8 a = src->a;
-                    u8 r = src->r;
-                    u8 g = src->g;
-                    u8 bl = src->b;
-                    f32 s = (a / 255.0f) * f;
-                    dst->r = (u8)(r * s);
+                    u8 r = *src;
+                    u16 g = *++src;
+                    u16 bl = *++src;
+                    u16 a = *++src;
+                    src++;
+                    f32 s;
+                    dst->r = (u8)(r * (s = (a / 255.0f) * f));
                     dst->g = (u8)(g * s);
                     dst->b = (u8)(bl * s);
-                    dst->a = a;
-                    dst++;
-                    src++;
+                    dst++->a = a;
                 }
             }
         }

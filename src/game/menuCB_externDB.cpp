@@ -197,6 +197,8 @@ struct RuleData {
     u8 f25;
     u8 f26;
     u8 f27;
+    u8 pad28[0x2A];
+    u8 ban[0x3E];
 };
 
 struct GCBEntry {
@@ -536,8 +538,7 @@ void windowDrawSprite3(s16, s16, s16, s16, u32, void*, u16, s16, s16, s16, s16, 
 }
 static s32 field_anime[12];
 static s32 _ruleCursol2;
-static s32 _ruleTempBuff_DB[0x1F];
-static s32 gap_ruleCursol_unused[5];
+static s32 _ruleTempBuff_DB[0x24];
 static s32 _ruleCursol[5];
 
 extern "C" {
@@ -6291,7 +6292,6 @@ void menuTool_Rule00_Ctrl(void * p0) {
     s32 temp_r8;
     s32 *var_r3;
     s32 var_ctr;
-    u8 *var_r7;
     u32 var_r5;
     u8 temp_r6_2;
     u8 temp_r7_2;
@@ -6353,9 +6353,8 @@ block_17:
                             return;
                         }
                         menuCB_SE_Play(0x11);
-                        var_r7 = (u8*)M2C_FIELD(&_CB, u8 **, 0x9C78);
-                        var_r7 += M2C_FIELD(&_CB, s32 *, 0xB02C) + 0x52;
-                        var_r7[M2C_FIELD(&_CB, s32 *, 0xB028)] ^= 1;
+                        u8* ban = &_CB.unk9C78->ban[M2C_FIELD(&_CB, s32 *, 0xB028) + M2C_FIELD(&_CB, s32 *, 0xB02C)];
+                        *ban ^= 1;
                         goto block_27;
                     }
 block_27:

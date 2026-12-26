@@ -83,6 +83,7 @@ struct CAnt {
     static f32 colorAnimationTimeDark;
     static f32 colorAnimationTimeReliveReady;
 
+    static void updateColorAnimation();
     void drawAndUpdateWithOffset(PocketVec<short> off);
     void drawAndUpdate(PocketVec<short> p);
     void drawAndUpdate();
@@ -351,10 +352,7 @@ void CAnt::systemUpdate(bool start) {
             }
         }
     }
-    colorAnimationTimeDark += timeGetLastFrameSec();
-    colorAnimationTimeReliveReady += timeGetLastFrameSec();
-    if (colorAnimationTimeDark > 1.0f) colorAnimationTimeDark -= 1.0f;
-    if (colorAnimationTimeReliveReady > 1.0f) colorAnimationTimeReliveReady -= 1.0f;
+    updateColorAnimation();
 }
 
 void CAnt::systemUsecountReset() {
@@ -521,4 +519,11 @@ void CAnt::drawAndUpdateWithOffset(PocketVec<short> off) {
         draw(o);
         update();
     }
+}
+
+void CAnt::updateColorAnimation() {
+    colorAnimationTimeDark += timeGetLastFrameSec();
+    colorAnimationTimeReliveReady += timeGetLastFrameSec();
+    if (colorAnimationTimeDark > 1.0f) colorAnimationTimeDark -= 1.0f;
+    if (colorAnimationTimeReliveReady > 1.0f) colorAnimationTimeReliveReady -= 1.0f;
 }

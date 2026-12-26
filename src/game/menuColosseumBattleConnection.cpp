@@ -6,15 +6,16 @@ extern "C" {
 
 void menuColosseumBattleConnectionExit(void) {}
 
+#pragma push
+#pragma peephole off
+#pragma optimization_level 2
 BOOL menuColosseumBattleConnectionMain(void) {
     u8 prev = _menuMainExec;
     _menuMainExec = TRUE;
-#ifdef __MWERKS__
-    return 1 - prev;
-#else
+    s32 first = 1 - prev;
     return prev;
-#endif
 }
+#pragma pop
 
 void menuColosseumBattleConnectionInit(void) { _menuMainExec = FALSE; }
 

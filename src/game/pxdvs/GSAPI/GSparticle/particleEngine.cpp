@@ -188,7 +188,6 @@ asm void PSMTXCopy(const register Mtx src, register Mtx dst);
 void PSMTXTranspose(const register Mtx src, register Mtx xPose);
 asm void PSVECCrossProduct(const register Vec* a, const register Vec* b, register Vec* axb);
 void PSVECNormalize(const register Vec* src, register Vec* unit);
-static void __sinit_particleEngine_cpp();
 void* memset(void* dst, int val, size_t n);
 void particleEngineInit();
 void particleEnginePostUpdate();
@@ -1024,11 +1023,6 @@ void particleEngineInit() {
 }
 }
 
-extern "C" {
-static void __sinit_particleEngine_cpp() {
-}
-DECL_SECTION(".ctors") extern void* const __sinit_particleEngine_cpp_reference = (void*)__sinit_particleEngine_cpp;
-}
 }
 }
 }

@@ -41,8 +41,9 @@ struct BlendState {
 enum GSgfxLayerID {};
 enum GSgfxLayerType {};
 #include <game/gsgfxlayer.h>
+#include <game/gsgfxlayerinl.h>
 
-struct GSgfxLayer : public GSgfxLayerData {
+struct GSgfxLayer : public GSgfxLayerInline {
 public:
     void SetLayerVisibility(bool visible);
     void setRenderStateAndSelect(GSgfxVF* vf);
@@ -350,18 +351,93 @@ static inline void _lfAdd(GSvec* out, const Vec* sun, const Vec* dir, f32 k) {
     _lfAddTo(out, sun, &u);
 }
 
+struct LfMtx {
+    f32 m[3][4];
+    f32 (*sdk())[4] { return m; }
+};
+struct LfStackEntry {
+    u32 flags;
+    LfMtx mtx;
+};
+struct LfStack {
+    u32 pad;
+    LfStackEntry* cur;
+};
+#define LF_STACK(l) (*(LfStack**)&(l)->matrixStack)
+static inline void lfIdentity(LfStack* stack) {
+    memcpy(&stack->cur->mtx, &mtxIdent, 0x30);
+    stack->cur->flags |= 1;
+}
+static inline void LensTranslate(LfStack* stack, f32 x, f32 y, f32 z) {
+    PSMTXTransApply(stack->cur->mtx.sdk(), stack->cur->mtx.sdk(), x, y, z);
+    stack->cur->flags |= 1;
+}
+static inline void LensRotate(LfStack* stack, f32 x, f32 y, f32 z) {
+    LfMtx rotation;
+    PSMTXRotRad(rotation.sdk(), 'X', x);
+    PSMTXConcat(stack->cur->mtx.sdk(), rotation.sdk(), stack->cur->mtx.sdk());
+    PSMTXRotRad(rotation.sdk(), 'Y', y);
+    PSMTXConcat(stack->cur->mtx.sdk(), rotation.sdk(), stack->cur->mtx.sdk());
+    PSMTXRotRad(rotation.sdk(), 'Z', z);
+    PSMTXConcat(stack->cur->mtx.sdk(), rotation.sdk(), stack->cur->mtx.sdk());
+    stack->cur->flags |= 1;
+}
+static inline u8 lfF32toU8(register f32 arg) {
+    f32 a;
+    register f32* ptr = &a;
+    u8 r;
+#ifdef __MWERKS__
+    asm { psq_st arg, 0(ptr), 1, 2 }
+#else
+    PSQ_STORE((u8*)ptr, 0, arg, 2);
+#endif
+    r = *(u8*)ptr;
+    return r;
+}
+static inline void lfOSf32tou8(f32* in, u8* out) {
+    *out = lfF32toU8(*in);
+}
+#ifdef __MWERKS__
+#define LF_FIFO (*(PPCWGPipe*)GXFIFO_ADDR)
+#else
+#define LF_FIFO GXWGFifo
+#endif
+struct LfColor {
+    u8 r, g, b, a;
+};
+static inline void DrawGlareVertex(f32 x, f32 y, LfColor& color, const f32& intensity, f32 visibility, f32 zero, f32 gain, f32 rounding) {
+    GXWGFifo.f32 = x;
+    GXWGFifo.f32 = y;
+    GXWGFifo.f32 = zero;
+    f32 alpha = gain * intensity;
+    alpha = alpha * visibility + rounding;
+    lfOSf32tou8(&alpha, &color.a);
+    LF_FIFO.u8 = color.r;
+    LF_FIFO.u8 = color.g;
+    LF_FIFO.u8 = color.b;
+    LF_FIFO.u8 = color.a;
+}
+static inline f32 LensMagnitude(const Vec& value) {
+    return PSVECMag(&value);
+}
+static inline f32 LensColorComponent(u8 component) {
+    f32 result;
+    result = __OSu8tof32(&component);
+    return result;
+}
+static inline u8 LensColorByte(f32 component) {
+    u8 result;
+    lfOSf32tou8(&component, &result);
+    return result;
+}
+
 #pragma peephole off
 static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
+    s32 id = (*(s32*)&layer->id);
     u8 projReady = 0;
     u8 orthoReady = 0;
-    s32 id = (*(s32*)&layer->id);
     u16 i;
     f32 dist, cx, cy;
-    f32 ang;
-    f32 mtx[16];
-    f32 m[12];
-    f32 m2[12];
-    bool hits[21];
     if (pass != 1 || (id != 6 && id != 5)) {
         return;
     }
@@ -375,7 +451,6 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
         GSvec up;
         GSvec right;
         GSvec camPos;
-        s32 status;
         f32 x0, y0, x1, sz, fade, k, step, bright, refSize, farDist, baseSize;
         if (lf == 0) {
             continue;
@@ -407,7 +482,7 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
             GSgfxProjectSetupParameters();
             projReady = 1;
         }
-        status = GSgfxProjectFast(&lf->m_sun, &proj);
+        s32 status = GSgfxProjectFast(&lf->m_sun, &proj);
         if (status == 0) {
             continue;
         }
@@ -422,9 +497,9 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
         if (d->flags & 0x10) {
             if (d->flags & 0x20) {
                 GSvec pts[21];
+                bool hits[21];
                 step = 0.2f * d->sunRadius;
-                u16 j;
-                for (j = 0; j < 5; j++) {
+                for (u16 j = 0; j < 5; j++) {
                     k = step * OSu16tof32(j);
                     _lfSub(&pts[j], &lf->m_sun, &up, k);
                     _lfAdd(&pts[j + 5], &lf->m_sun, &up, k);
@@ -436,7 +511,7 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
                 pts[20].z = lf->m_sun.z;
                 if (GScolsys2SunArray(hits, &camPos, pts, 21) == 1) {
                     bright = hits[20] ? 0.0f : 2.0f;
-                    for (j = 0; j < 20; j++) {
+                    for (u16 j = 0; j < 20; j++) {
                         bright += hits[j] ? 0.0f : 1.0f;
                     }
                     bright /= 22.0f;
@@ -449,79 +524,28 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
         }
         if (!orthoReady) {
             GScameraLoadActiveCameraMatrix(id);
-            GSmtx44Ortho(mtx, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
-            (*(s32*)&layer->hw.projType) = 1;
-            ((f32*)layer->hw.proj)[0] = mtx[0];
-            ((f32*)layer->hw.proj)[1] = mtx[3];
-            ((f32*)layer->hw.proj)[2] = mtx[5];
-            ((f32*)layer->hw.proj)[3] = mtx[7];
-            ((f32*)layer->hw.proj)[4] = mtx[10];
-            ((f32*)layer->hw.proj)[5] = mtx[11];
-            GSlayerCam* cam = (*(GSlayerCam**)&layer->matrixStack);
-            memcpy(cam->data + 1, &mtxIdent, 0x30);
-            cam->data[0] |= 1;
-            (*(f32*)&layer->hw.fogNear) = 0.0f;
-            (*(f32*)&layer->hw.fogFar) = 30000.0f;
-            if ((*(u8*)&layer->hw.fogEnable)) {
-                if ((*(u8*)&layer->hw.fogRangeEnable)) {
-                    (*(u32*)&layer->dirty[0].pe) |= 0x100;
-                    (*(u32*)&layer->dirty[1].pe) |= 0x100;
-                }
-                (*(u32*)&layer->dirty[0].pe) |= 0x40;
-                (*(u32*)&layer->dirty[0].groups) |= 0x40;
-                (*(u32*)&layer->dirty[1].pe) |= 0x40;
-                (*(u32*)&layer->dirty[1].groups) |= 0x40;
-            }
-            (*(u32*)&layer->dirty[0].geom) |= 0x20;
-            (*(u32*)&layer->dirty[0].groups) |= 1;
-            (*(u32*)&layer->dirty[1].geom) |= 0x20;
-            (*(u32*)&layer->dirty[1].groups) |= 1;
-            (*(u8*)&layer->hw.colorUpdate) = 1;
-            (*(u8*)&layer->hw.alphaUpdate) = 1;
-            (*(u8*)&layer->hw.zUpdate) = 0;
-            (*(u32*)&layer->dirty[0].pe) |= 4;
-            (*(u32*)&layer->dirty[0].groups) |= 0x40;
-            (*(u32*)&layer->dirty[1].pe) |= 4;
-            (*(u32*)&layer->dirty[1].groups) |= 0x40;
-            (*(u8*)&layer->hw.zEnable) = 0;
-            (*(s32*)&layer->hw.zFunc) = 3;
-            (*(u32*)&layer->dirty[0].pe) |= 8;
-            (*(u32*)&layer->dirty[0].groups) |= 0x40;
-            (*(u32*)&layer->dirty[1].pe) |= 8;
-            (*(u32*)&layer->dirty[1].groups) |= 0x40;
-            (*(s32*)&layer->hw.cullMode) = 2;
-            (*(u32*)&layer->dirty[0].raster) |= 2;
-            (*(u32*)&layer->dirty[0].groups) |= 2;
-            (*(u32*)&layer->dirty[1].raster) |= 2;
-            (*(u32*)&layer->dirty[1].groups) |= 2;
-            (*(u32*)&layer->unk1998) = 0x98;
-            if ((*(s32*)&layer->curPass) != 1) {
-                (*(s32*)&layer->curPass) = 1;
-                layer->curFifo = &layer->passes[layer->curPass];
-            }
-            (*(s32*)&layer->hw.blend[0]) = 1;
-            (*(s32*)&layer->hw.blend[1]) = 4;
-            (*(s32*)&layer->hw.blend[2]) = 1;
-            (*(s32*)&layer->hw.blend[3]) = 5;
-            (*(u32*)&layer->dirty[0].pe) |= 1;
-            (*(u32*)&layer->dirty[0].groups) |= 0x40;
-            (*(u32*)&layer->dirty[1].pe) |= 1;
-            (*(u32*)&layer->dirty[1].groups) |= 0x40;
+            f32 projectionMatrix[4][4];
+            GSmtx44Ortho((f32*)projectionMatrix, 0.0f, 480.0f, 0.0f, 640.0f, 0.0f, -30000.0f);
+            layer->orthographicProjection(projectionMatrix);
+            lfIdentity(LF_STACK(layer));
+            layer->projectionDepthRange(0.0f, 30000.0f);
+            layer->pixelMode(true, true, false);
+            layer->zCompare(false, 3);
+            layer->cullMode(2);
+            layer->primitiveType(0x98);
+            layer->blendMode(1, 4, 1, true);
             orthoReady = 1;
         }
         if (status == 2) {
             refSize = 1.0f;
-            LensFlareParam* e = lf->m_elems;
-            s32 n = d->elemCount;
-            bool anchored;
-            n = d->elemCount;
-            while (n != 0) {
-                n--;
-                if (e->flags & 1) {
-                    refSize = e->size;
+            LensFlareParam* sunElement = lf->m_elems;
+            s32 sunCount = d->elemCount;
+            while (sunCount--) {
+                if (sunElement->flags & 1) {
+                    refSize = sunElement->size;
                     break;
                 }
-                e++;
+                sunElement++;
             }
             farDist = dist;
             if (dist < d->minDist) {
@@ -530,109 +554,83 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
             if (dist < (f32)d->fadeStart) {
                 fade = 1.0f;
             } else {
-                fade = ((f32)(d->maxDist - d->fadeStart) - (dist - (f32)d->fadeStart)) / (f32)(d->maxDist - d->fadeStart);
+                u32 fadeRange = d->maxDist - d->fadeStart;
+                fade = ((f32)fadeRange - (dist - (f32)d->fadeStart)) / (f32)fadeRange;
                 if (fade < 0.0f) {
                     fade = 0.0f;
                 } else if (fade > 1.0f) {
                     fade = 1.0f;
                 }
             }
+            u32 anchored = d->flags & 1;
             baseSize = d->sizeRef;
-            anchored = d->flags & 1;
             layer->setRenderStateAndSelect(GSgfxVFGetPredef(5));
-            e = lf->m_elems;
-            n = d->elemCount;
-            while (n-- != 0) {
-                GSlayerCam* cam;
+            LensFlareParam* e = lf->m_elems;
+            s32 n = d->elemCount;
+            while (n--) {
                 GStexture* tex;
                 u8 cr, cg, cb, ca;
                 if ((*(s32*)&layer->type) == 1 && !(e->flags & 2)) {
                     e++;
                     continue;
                 }
-                cam = (*(GSlayerCam**)&layer->matrixStack);
-                tex = lf->m_textures[e->tex];
-                memcpy(cam->data + 1, &mtxIdent, 0x30);
-                cam->data[0] |= 1;
+                GStexture* texture = lf->m_textures[e->tex];
+                lfIdentity(LF_STACK(layer));
                 sz = e->size;
                 if (e->flags & 1) {
-                    GSlayerCam* c2 = (*(GSlayerCam**)&layer->matrixStack);
-                    PSMTXTransApply((f32(*)[4])(c2->data + 1), (f32(*)[4])(c2->data + 1), proj.x, proj.y, 0.0f);
-                    c2->data[0] |= 1;
+                    LensTranslate(LF_STACK(layer), proj.x, proj.y, 0.0f);
                 } else {
-                    GSlayerCam* c2;
                     PSVECScale(&scr, &off, 1.0f / e->pos);
                     if (anchored) {
-                        f32 t;
-                        if (e->pos > 0.0f && e->pos < 1.0f) {
-                            t = 1.0f / e->pos - 1.0f;
-                        } else {
-                            t = 1.0f - 1.0f / e->pos;
-                        }
-                        t *= 800.0f / farDist;
-                        t *= baseSize / refSize - 1.0f;
-                        sz *= 1.0f + t;
+                        f32 displacement;
+                        if (e->pos > 0.0f && e->pos < 1.0f)
+                            displacement = 1.0f / e->pos - 1.0f;
+                        else
+                            displacement = 1.0f - 1.0f / e->pos;
+                        displacement *= 800.0f / farDist;
+                        displacement *= baseSize / refSize - 1.0f;
+                        sz *= 1.0f + displacement;
                     } else {
-                        sz *= 1.0f + (baseSize - 1.0f) * PSVECMag(&off) / 800.0f;
+                        sz *= 1.0f + ((baseSize - 1.0f) * LensMagnitude(off)) / 800.0f;
                     }
-                    c2 = (*(GSlayerCam**)&layer->matrixStack);
-                    PSMTXTransApply((f32(*)[4])(c2->data + 1), (f32(*)[4])(c2->data + 1), off.x + cx, off.y + cy, 0.0f);
-                    c2->data[0] |= 1;
+                    LensTranslate(LF_STACK(layer), off.x + cx, off.y + cy, 0.0f);
                 }
-                x0 = -(sz * (f32)(GStextureGetXsize(tex) >> 1));
-                y0 = -(sz * (f32)(GStextureGetYsize(tex) >> 1));
-                x1 = sz * (f32)(GStextureGetXsize(tex) >> 1);
-                sz = sz * (f32)(GStextureGetYsize(tex) >> 1);
+                x0 = -(sz * (GStextureGetXsize(texture) >> 1));
+                y0 = -(sz * (GStextureGetYsize(texture) >> 1));
+                x1 = sz * (GStextureGetXsize(texture) >> 1);
+                f32 bottom = sz * (GStextureGetYsize(texture) >> 1);
                 if (d->flags & 2) {
                     if (d->flags & 4) {
-                        ang = (f32)atan2(scr.y, scr.x);
-                        cam = (*(GSlayerCam**)&layer->matrixStack);
-                        PSMTXRotRad((f32(*)[4])m, 'X', 0.0f);
-                        PSMTXConcat((f32(*)[4])(cam->data + 1), (f32(*)[4])m, (f32(*)[4])(cam->data + 1));
-                        PSMTXRotRad((f32(*)[4])m, 'Y', 0.0f);
-                        PSMTXConcat((f32(*)[4])(cam->data + 1), (f32(*)[4])m, (f32(*)[4])(cam->data + 1));
-                        PSMTXRotRad((f32(*)[4])m, 'Z', -ang);
-                        PSMTXConcat((f32(*)[4])(cam->data + 1), (f32(*)[4])m, (f32(*)[4])(cam->data + 1));
-                        cam->data[0] |= 1;
+                        f32 angle = (f32)atan2(scr.y, scr.x);
+                        LensRotate(LF_STACK(layer), 0.0f, 0.0f, -angle);
                     } else {
-                        ang = (f32)atan2(scr.y, scr.x);
-                        cam = (*(GSlayerCam**)&layer->matrixStack);
-                        PSMTXRotRad((f32(*)[4])m2, 'X', 0.0f);
-                        PSMTXConcat((f32(*)[4])(cam->data + 1), (f32(*)[4])m2, (f32(*)[4])(cam->data + 1));
-                        PSMTXRotRad((f32(*)[4])m2, 'Y', 0.0f);
-                        PSMTXConcat((f32(*)[4])(cam->data + 1), (f32(*)[4])m2, (f32(*)[4])(cam->data + 1));
-                        PSMTXRotRad((f32(*)[4])m2, 'Z', ang);
-                        PSMTXConcat((f32(*)[4])(cam->data + 1), (f32(*)[4])m2, (f32(*)[4])(cam->data + 1));
-                        cam->data[0] |= 1;
+                        f32 angle = (f32)atan2(scr.y, scr.x);
+                        LensRotate(LF_STACK(layer), 0.0f, 0.0f, angle);
                     }
                 }
-                cr = OSf32tou8(fade * OSu8tof32(e->r));
-                cg = OSf32tou8(fade * OSu8tof32(e->g));
-                cb = OSf32tou8(fade * OSu8tof32(e->b));
-                ca = OSf32tou8(bright * (lf->m_scale * (fade * OSu8tof32(e->a))) + 0.5f);
-                if ((*(GStexture**)&layer->dirty[0].tex[0]) != tex || (*(GStexture**)&layer->dirty[1].tex[0]) != tex || tex->unk7 != 0) {
-                    (*(GStexture**)&layer->dirty[0].tex[0]) = tex;
-                    (*(u32*)&layer->dirty[0].texMask) |= 1;
-                    (*(GStexture**)&layer->dirty[1].tex[0]) = tex;
-                    (*(u32*)&layer->dirty[1].texMask) |= 1;
-                }
+                f32 redValue = fade * LensColorComponent(e->r);
+                u8 red = LensColorByte(redValue);
+                f32 greenValue = fade * LensColorComponent(e->g);
+                u8 green = LensColorByte(greenValue);
+                f32 blueValue = fade * LensColorComponent(e->b);
+                u8 blue = LensColorByte(blueValue);
+                f32 alphaValue = bright * (lf->m_scale * (fade * LensColorComponent(e->a))) + 0.5f;
+                u8 alpha = LensColorByte(alphaValue);
+                layer->texSelect(0, texture);
                 layer->beginSurface(4);
-                {
-                    f32 zero = 0.0f;
-                    f32 one = 1.0f;
-                    GXWGFifo.f32 = x0; GXWGFifo.f32 = y0; GXWGFifo.f32 = zero;
-                    GXWGFifo.u8 = cr; GXWGFifo.u8 = cg; GXWGFifo.u8 = cb; GXWGFifo.u8 = ca;
-                    GXWGFifo.f32 = zero; GXWGFifo.f32 = zero;
-                    GXWGFifo.f32 = x1; GXWGFifo.f32 = y0; GXWGFifo.f32 = zero;
-                    GXWGFifo.u8 = cr; GXWGFifo.u8 = cg; GXWGFifo.u8 = cb; GXWGFifo.u8 = ca;
-                    GXWGFifo.f32 = one; GXWGFifo.f32 = zero;
-                    GXWGFifo.f32 = x0; GXWGFifo.f32 = sz; GXWGFifo.f32 = zero;
-                    GXWGFifo.u8 = cr; GXWGFifo.u8 = cg; GXWGFifo.u8 = cb; GXWGFifo.u8 = ca;
-                    GXWGFifo.f32 = zero; GXWGFifo.f32 = one;
-                    GXWGFifo.f32 = x1; GXWGFifo.f32 = sz; GXWGFifo.f32 = zero;
-                    GXWGFifo.u8 = cr; GXWGFifo.u8 = cg; GXWGFifo.u8 = cb; GXWGFifo.u8 = ca;
-                    GXWGFifo.f32 = one; GXWGFifo.f32 = one;
-                }
+                f32 zero = 0.0f, one = 1.0f;
+                GXWGFifo.f32 = x0; GXWGFifo.f32 = y0; GXWGFifo.f32 = zero;
+                GXWGFifo.u8 = red; GXWGFifo.u8 = green; GXWGFifo.u8 = blue; GXWGFifo.u8 = alpha;
+                GXWGFifo.f32 = zero; GXWGFifo.f32 = zero;
+                GXWGFifo.f32 = x1; GXWGFifo.f32 = y0; GXWGFifo.f32 = zero;
+                GXWGFifo.u8 = red; GXWGFifo.u8 = green; GXWGFifo.u8 = blue; GXWGFifo.u8 = alpha;
+                GXWGFifo.f32 = one; GXWGFifo.f32 = zero;
+                GXWGFifo.f32 = x0; GXWGFifo.f32 = bottom; GXWGFifo.f32 = zero;
+                GXWGFifo.u8 = red; GXWGFifo.u8 = green; GXWGFifo.u8 = blue; GXWGFifo.u8 = alpha;
+                GXWGFifo.f32 = zero; GXWGFifo.f32 = one;
+                GXWGFifo.f32 = x1; GXWGFifo.f32 = bottom; GXWGFifo.f32 = zero;
+                GXWGFifo.u8 = red; GXWGFifo.u8 = green; GXWGFifo.u8 = blue; GXWGFifo.u8 = alpha;
+                GXWGFifo.f32 = one; GXWGFifo.f32 = one;
                 layer->endSurface();
                 e++;
             }
@@ -642,7 +640,8 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
                     if (dist < (f32)d->glowStart) {
                         glow = d->glowStrength;
                     } else {
-                        glow = d->glowStrength * (((f32)(d->fadeStart - d->glowStart) - (dist - (f32)d->glowStart)) / (f32)(d->fadeStart - d->glowStart));
+                        u32 glareRange = d->fadeStart - d->glowStart;
+                        glow = d->glowStrength * (((f32)glareRange - (dist - (f32)d->glowStart)) / (f32)glareRange);
                         if (glow < 0.0f) {
                             glow = 0.0f;
                         } else if (glow > 1.0f) {
@@ -650,31 +649,19 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
                         }
                     }
                     {
-    s32 ga = (s32)(255.0f * glow);
-    GSlayerCam* cam;
+    s32 glareShade = (s32)(255.0f * glow);
     layer->setRenderStateAndSelect(GSgfxVFGetPredef(0));
-    cam = (*(GSlayerCam**)&layer->matrixStack);
-    memcpy(cam->data + 1, &mtxIdent, 0x30);
-    cam->data[0] |= 1;
+    lfIdentity(LF_STACK(layer));
     layer->beginSurface(4);
-    {
-        f32 zero = 0.0f;
-        f32 w = 640.0f;
-        f32 h = 480.0f;
-        u8 a0, a1, a2, a3;
-        GXWGFifo.f32 = zero; GXWGFifo.f32 = zero; GXWGFifo.f32 = zero;
-        a0 = OSf32tou8(255.0f * lf->m_scale * bright + 0.5f);
-        GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = a0;
-        GXWGFifo.f32 = w; GXWGFifo.f32 = zero; GXWGFifo.f32 = zero;
-        a1 = OSf32tou8(255.0f * lf->m_scale * bright + 0.5f);
-        GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = a1;
-        GXWGFifo.f32 = zero; GXWGFifo.f32 = h; GXWGFifo.f32 = zero;
-        a2 = OSf32tou8(255.0f * lf->m_scale * bright + 0.5f);
-        GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = a2;
-        GXWGFifo.f32 = w; GXWGFifo.f32 = h; GXWGFifo.f32 = zero;
-        a3 = OSf32tou8(255.0f * lf->m_scale * bright + 0.5f);
-        GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = a3;
-    }
+    f32 zero = 0.0f, gain = 255.0f, rounding = 0.5f, width = 640.0f, height = 480.0f;
+    LfColor color;
+    color.r = glareShade;
+    color.g = glareShade;
+    color.b = glareShade;
+    DrawGlareVertex(zero, zero, color, lf->m_scale, bright, zero, gain, rounding);
+    DrawGlareVertex(width, zero, color, lf->m_scale, bright, zero, gain, rounding);
+    DrawGlareVertex(zero, height, color, lf->m_scale, bright, zero, gain, rounding);
+    DrawGlareVertex(width, height, color, lf->m_scale, bright, zero, gain, rounding);
     layer->endSurface();
                     }
                 }
@@ -692,7 +679,8 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
                     if (dist < (f32)d->glowStart) {
                         glow = d->glowStrengthBack;
                     } else {
-                        glow = d->glowStrengthBack * (((f32)(d->fadeStart - d->glowStart) - (dist - (f32)d->glowStart)) / (f32)(d->fadeStart - d->glowStart));
+                        u32 glareRange = d->fadeStart - d->glowStart;
+                        glow = d->glowStrengthBack * (((f32)glareRange - (dist - (f32)d->glowStart)) / (f32)glareRange);
                         if (glow < 0.0f) {
                             glow = 0.0f;
                         } else if (glow > 1.0f) {
@@ -700,31 +688,19 @@ static void _lensFlareRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
                         }
                     }
                     {
-    s32 ga = (s32)(255.0f * glow);
-    GSlayerCam* cam;
+    s32 glareShade = (s32)(255.0f * glow);
     layer->setRenderStateAndSelect(GSgfxVFGetPredef(0));
-    cam = (*(GSlayerCam**)&layer->matrixStack);
-    memcpy(cam->data + 1, &mtxIdent, 0x30);
-    cam->data[0] |= 1;
+    lfIdentity(LF_STACK(layer));
     layer->beginSurface(4);
-    {
-        f32 zero = 0.0f;
-        f32 w = 640.0f;
-        f32 h = 480.0f;
-        u8 a0, a1, a2, a3;
-        GXWGFifo.f32 = zero; GXWGFifo.f32 = zero; GXWGFifo.f32 = zero;
-        a0 = OSf32tou8(255.0f * lf->m_scale * bright + 0.5f);
-        GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = a0;
-        GXWGFifo.f32 = w; GXWGFifo.f32 = zero; GXWGFifo.f32 = zero;
-        a1 = OSf32tou8(255.0f * lf->m_scale * bright + 0.5f);
-        GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = a1;
-        GXWGFifo.f32 = zero; GXWGFifo.f32 = h; GXWGFifo.f32 = zero;
-        a2 = OSf32tou8(255.0f * lf->m_scale * bright + 0.5f);
-        GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = a2;
-        GXWGFifo.f32 = w; GXWGFifo.f32 = h; GXWGFifo.f32 = zero;
-        a3 = OSf32tou8(255.0f * lf->m_scale * bright + 0.5f);
-        GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = ga; GXWGFifo.u8 = a3;
-    }
+    f32 zero = 0.0f, gain = 255.0f, rounding = 0.5f, width = 640.0f, height = 480.0f;
+    LfColor color;
+    color.r = glareShade;
+    color.g = glareShade;
+    color.b = glareShade;
+    DrawGlareVertex(zero, zero, color, lf->m_scale, bright, zero, gain, rounding);
+    DrawGlareVertex(width, zero, color, lf->m_scale, bright, zero, gain, rounding);
+    DrawGlareVertex(zero, height, color, lf->m_scale, bright, zero, gain, rounding);
+    DrawGlareVertex(width, height, color, lf->m_scale, bright, zero, gain, rounding);
     layer->endSurface();
                     }
                 }

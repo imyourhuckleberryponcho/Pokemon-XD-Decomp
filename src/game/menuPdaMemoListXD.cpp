@@ -232,7 +232,7 @@ u8 winSeqCheckMove(s32 menuID);
 void winSeqSetMenu(s32 menuID, s32);
 s32 winSpriteGetLayerID(tagWINDOW_WORK*, tagSPRITE_WORK*);
 void winSpriteSetDisp(tagSPRITE_WORK*, s32);
-void windowDrawSprite2(s16, s32, s32, s32, u32, tagWINDOW_WORK*, s32, s32, s32);
+void windowDrawSprite2(s16, s32, s32, s32, u32, tagWINDOW_WORK*, s32, s32, int);
 WindowKeyInfo* windowGetKeyInfo(void);
 u16 windowGetKeyRepeat(void);
 s32 zokuseiBiosGetSmallSpriteID(u16);
@@ -599,7 +599,7 @@ void pdaMemoList::DispList(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
         }
         y += 27.0f;
     }
-    spriteClearScissor((u32) layer);
+    spriteClearScissor(layer);
 }
 #pragma pop
 

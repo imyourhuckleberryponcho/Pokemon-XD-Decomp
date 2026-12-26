@@ -2977,10 +2977,10 @@ game/pxdvs/app/fight/fightWazaHitKakurituData.c:
 game/pxdvs/app/fight/fightTrainerAi_ComboId.c:
 	.data       start:0x803F4BB8 end:0x803F4E10
 
-game/pxdvs/app/fight/fightSeq/fightSeqItem.c:
+game/pxdvs/app/fight/fightSeq/fightSeqItem.s:
 	.data       start:0x803F4E10 end:0x803F4F60
 
-game/pxdvs/app/fight/fightSeq/fightSeqWaza.c:
+game/pxdvs/app/fight/fightSeq/fightSeqWaza.s:
 	.data       start:0x803F4F60 end:0x803F9110
 
 game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp:

@@ -157,7 +157,7 @@ void PSMTXCopy(const GSmtx* src, GSmtx* dst);
 
 
 
-static s32 HSD_JObjMtxIsDirty(HSD_JObj* jobj);
+static inline s32 HSD_JObjMtxIsDirty(HSD_JObj* jobj);
 static void HSD_JObjSetupMatrix(HSD_JObj* jobj);
 
 }
@@ -385,7 +385,7 @@ static void HSD_JObjSetupMatrix(HSD_JObj* jobj) {
     HSD_JObjSetupMatrixSub(jobj);
 }
 
-static s32 HSD_JObjMtxIsDirty(HSD_JObj* jobj) {
+static inline s32 HSD_JObjMtxIsDirty(HSD_JObj* jobj) {
     if (!jobj) {
         __assert("jobj.h", 605, "jobj");
     }
